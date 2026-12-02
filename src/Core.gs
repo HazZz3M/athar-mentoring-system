@@ -814,7 +814,7 @@ function apiPlanHtml(sessionId) {
   });
   if (P.paused.length) o.push('<h2>⏸ مهام موقوفة مؤقتًا</h2><div class="muted">' + P.paused.map(function (c) { return esc_(c.TaskName); }).join('، ') + '</div>');
   o.push('<h2>📌 الجلسة القادمة</h2><div class="card"><div class="kv"><b>الموعد:</b> ' + esc_(P.nextSession) + '</div><div class="kv">يُرجى إحضار الأدلة المطلوبة (صور، الدفتر، لقطات شاشة) وأرقام الأسبوع لمراجعة كل مهمة معًا.</div>' +
-    (P.mentorSummary ? '<div class="kv"><b>كلمة المنتور:</b> ' + esc_(P.mentorSummary) + '</div>' : '') + '</div>');
+    (P.mentorSummary ? '<div class="kv"><b>رأي المنتور في المشروع:</b> ' + esc_(P.mentorSummary) + '</div>' : '') + '</div>');
   o.push('<p class="muted">تم إنشاء الخطة من نظام أثر لإدارة المنتورينج — ' + esc_(DB.today()) + '</p></div></body></html>');
   return o.join('');
 }

@@ -53,7 +53,7 @@ function coordinatorData_(today) {
   for (var i = 1; i <= maxS; i++) head.push('جلسة ' + i + ' — التاريخ', 'جلسة ' + i + ' — المنتور', 'جلسة ' + i + ' — التطور');
   var overview = [head];
   var log = [['تاريخ الجلسة', 'صاحب المشروع', 'اسم المشروع', 'الدورة', 'رقم الجلسة', 'المنتور', 'المهام السابقة المنجزة', 'الالتزام بالروتين',
-    'المشكلة محل التركيز', 'المهام الجديدة', 'كلمة المنتور']];
+    'المشكلة محل التركيز', 'المهام الجديدة', 'رأي المنتور في المشروع']];
 
   projects.slice().sort(function (a, b) {
     return String(mName(a.MentorID)).localeCompare(String(mName(b.MentorID)), 'ar') || String(a.OwnerName).localeCompare(String(b.OwnerName), 'ar');

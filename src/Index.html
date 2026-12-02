@@ -691,7 +691,7 @@ function ssSections(){var c=S.ctx,d=S.d,errs=ssChecks(),bad={};errs.forEach(func
   L.push(['sec_kpi','الأرقام',kpiFilled?'done':'opt']);
   L.push(['sec_problem','المشكلة والمهام',bad.sec_problem?'todo':(d.newTasks.length||c.openAssignments.length?'done':'opt')]);
   L.push(['sec_newrt','روتين جديد',bad.sec_newrt?'todo':(d.newRoutines.length?'done':'opt')]);
-  L.push(['sec_note','كلمة المنتور',String(d.mentorSummary||'').trim()?'done':'opt']);
+  L.push(['sec_note','رأي المنتور في المشروع',String(d.mentorSummary||'').trim()?'done':'opt']);
   S.secState={};L.forEach(function(x){S.secState[x[0]]=x[2]});return {list:L,errs:errs};}
 var CHIP_CLS={'مكتملة':'ok','مكتملة جزئيًا':'warn','قيد التنفيذ':'warn','لم تبدأ':'bad','متعثرة':'bad','إلغاء لعدم الملاءمة':'bad','إنهاء':'bad','نعم':'ok','لا':'bad'};
 function chipsL(path,pairs,deflt){var v=getP(S.d,path)||deflt||'';return pairs.map(function(o){return '<span class="chip '+(CHIP_CLS[o[0]]||'')+(v===o[0]?' on':'')+'" data-act="chip" data-path="'+path+'" data-v="'+esc(o[0])+'">'+esc(o[1])+'</span>'}).join('');}
@@ -752,7 +752,7 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
     (S.openCards[ka]?'<div class="bd">'+L.LIB_Areas.map(function(a){var it=lst.filter(function(r){return r.AreaID===a.AreaID});return it.length?'<h4>'+esc(a.AreaName)+'</h4><div class="grid g2">'+it.map(function(r){return routineLibCard(r.RoutineID)}).join('')+'</div>':''}).join('')+'</div>':'')+'</div>';
   h+=sec(++n,'روتين جديد',rb,'يُسند الروتين مرة واحدة ويستمر، ويُراجَع في كل جلسة.','sec_newrt');
   // 8 mentor note
-  h+=sec(++n,'كلمة المنتور',ta('mentorSummary','رسالة لصاحب المشروع تظهر في ورقة الجلسة')+'<div style="margin-top:6px"><span class="sm">تقدير صاحب المشروع لقدرته على التنفيذ (اختياري): </span>'+[1,2,3,4,5].map(function(x){return '<span class="chip'+(String(d.readiness)===String(x)?' on':'')+'" data-act="readiness" data-v="'+x+'">'+x+'</span>'}).join('')+'</div>','','sec_note');
+  h+=sec(++n,'رأي المنتور في المشروع',ta('mentorSummary','اكتب رأيك في المشروع: مستوى التقدم، ونقاط القوة، والتحديات، وتوصيتك للفترة القادمة')+'<div style="margin-top:6px"><span class="sm">تقدير صاحب المشروع لقدرته على التنفيذ (اختياري): </span>'+[1,2,3,4,5].map(function(x){return '<span class="chip'+(String(d.readiness)===String(x)?' on':'')+'" data-act="readiness" data-v="'+x+'">'+x+'</span>'}).join('')+'</div>','','sec_note');
   if(S.ssErr)h+='<div class="card box bad" id="ssErrBox"><b>يلزم استكمال ما يلي قبل الحفظ (اضغط على أي بند للانتقال إليه):</b><ul class="errlist">'+S.ssErr.map(function(x){return '<li data-act="jumpErr" data-v="'+esc(x.a||'ssErrBox')+'">'+esc(x.m)+'</li>'}).join('')+'</ul></div>';
   return h+'<div style="height:70px"></div>';}
 function vSSBar(){var e=ssChecks();

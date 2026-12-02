@@ -17,13 +17,14 @@ const esc = t => run(`esc_(${J(t)})`);
 
 console.log('== Checklist and roadmap are gone');
 const L = run('lib_()');
-ok(!L.roadmap && !L.checklist && !L.checkItem && !Object.keys(L.routine).some(id => /^RM-/.test(id)), 'library has no roadmap tasks or checklist');
+ok(!L.checklist && !L.checkItem, 'library has no checklist');
+ok(Object.keys(L.roadmap).length === 145 && L.routine['RM-D01'] && L.routine['RM-D01'].IsTaskList && !L.routine['RM-D01'].Code, 'the 145 practical tasks are offered as routines, without codes');
 ok(!run('SCHEMA').DB_ChecklistScores && run('DB_TABLES').indexOf('DB_ChecklistScores') < 0 && run('SCHEMA').DB_Projects.indexOf('ProjectMode') < 0 &&
   run('SCHEMA').DB_Sessions.indexOf('ChecklistScorePct') < 0 && run('SCHEMA').DB_RoutineAssignments.indexOf('RoadmapCode') < 0, 'schema has no checklist / roadmap tables or columns');
 const boot = run('apiBootstrap({})');
-ok(!('LIB_RoadmapTasks' in boot.library) && !boot.constants.checklistValues && !boot.constants.roadmapGovs, 'bootstrap sends nothing about them');
+ok(boot.library.LIB_RoadmapTasks.length === 145 && !('LIB_RoadmapChecklist' in boot.library) && !boot.constants.checklistValues && !boot.constants.roadmapGovs, 'bootstrap sends the task list but nothing about the checklist');
 const code = ['Core.gs', 'Code.gs', 'Index.html'].map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n');
-ok(!/roadmap|checklist|isRoadmap|ProjectMode|projectMode/i.test(code.replace(/routine list/g, '').replace('delete d.checklist;delete d.projectMode;', '')), 'no checklist / roadmap code left in the server or the page');
+ok(!/checklist|isRoadmap|ProjectMode|projectMode|RoadmapCode/i.test(code.replace('delete d.checklist;delete d.projectMode;', '')), 'no checklist / project-type code left in the server or the page');
 
 console.log('== Sessions save without any checklist (Assiut project too)');
 const mentor = run(`apiCreateMentor({MentorName:'منار محمود'})`);
@@ -32,7 +33,7 @@ X.DB.tables.DB_Projects.find(p => p.ProjectID === pA.ProjectID).ProjectName = ''
 const c1 = run(`apiStartSession('${pA.ProjectID}','','2026-10-05')`);
 ok(!('isRoadmap' in c1) && !('checklistItems' in c1), 'session context has no checklist');
 const tasks = L.LIB_Actions.filter(a => a.ProblemID === 'P-FN01').slice(0, 2).map(a => ({ TaskID: a.TaskID, Deadline: '2026-10-11' }));
-const routines = L.LIB_Routines.filter(r => r.FrequencyCode === 'DAILY').slice(0, 1).concat(L.LIB_Routines.filter(r => r.FrequencyCode === 'WEEKLY').slice(0, 1));
+const routines = L.LIB_Routines.filter(r => r.FrequencyCode === 'DAILY').slice(0, 1).concat([L.routine['RM-W05']]);   // a library routine + a practical task
 const r1 = run(`apiFinalizeSession('${c1.session.SessionID}', ${J({ mode: 'simple', planEnd: '2026-10-12', diagnosis: { ProblemID: 'P-FN01' }, newTasks: tasks,
   newRoutines: [{ RoutineID: routines[0].RoutineID, WhenWhere: 'كل يوم قبل النوم' }, { RoutineID: routines[1].RoutineID }],
   checklist: [{ ItemID: 'RC-01', Value: 'لأ' }], projectMode: 'بينتج', reviews: [], routineReviews: [] })})`);
@@ -64,6 +65,7 @@ run(`apiFinalizeSession('${c2.session.SessionID}', ${J({ mode: 'simple', planEnd
 const d2 = run(`apiSessionSheet('${c2.session.SessionID}')`);
 ok(d2.tasks.length === 1 && d2.tasks[0].tag === 'مكمّلة من الجلسة 1' && d2.tasks[0].deadline === '2026-10-19', 'the unfinished task is on session 2\'s sheet, marked as carried over, new deadline');
 ok(d2.routines.length === 2, 'active routines stay on the sheet');
+ok(d1.routines.some(r => r.name === L.roadmap['RM-W05'].TaskText && r.freq === L.roadmap['RM-W05'].FrequencyText), 'a practical task prints as a routine with its frequency');
 
 console.log('== Blank template');
 const b = run('apiBlankSheetHtml()'), tb = text(b);

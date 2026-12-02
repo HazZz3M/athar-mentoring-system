@@ -168,6 +168,9 @@ function indexLib(lib){var L={};Object.keys(lib).forEach(function(k){L[k]=lib[k]
   L.area=idx(lib.LIB_Areas,'AreaID');L.problem=idx(lib.LIB_Problems,'ProblemID');L.cause=idx(lib.LIB_Causes,'CauseID');L.strategy=idx(lib.LIB_Strategies,'StrategyID');
   L.action=idx(lib.LIB_Actions,'TaskID');L.routine=idx(lib.LIB_Routines,'RoutineID');L.kpi=idx(lib.LIB_KPIs,'KPIID');L.steps=grp(lib.LIB_ActionSteps,'TaskID');L.rsteps=grp(lib.LIB_RoutineSteps,'RoutineID');
   L.lists={};(lib.LIB_Lists||[]).forEach(function(r){(L.lists[r.ListName]=L.lists[r.ListName]||[]).push(r.Value)});
+  L.roadmapList=(lib.LIB_RoadmapTasks||[]).filter(function(r){return r.RoadmapID&&r.Active!=='لا'});L.roadmap=idx(L.roadmapList,'RoadmapID');
+  L.roadmapList.forEach(function(t){if(!L.routine[t.RoadmapID])L.routine[t.RoadmapID]={RoutineID:t.RoadmapID,AreaID:t.AreaID,RoutineName:t.TaskText,Purpose:t.ExpectedResult,RoutineType:'مهمة عملية',
+    FrequencyCode:t.FrequencyCode,FrequencyText:t.FrequencyText,Responsible:'صاحب المشروع',SummaryEg:t.ExpectedResult,Evidence:t.Indicator,Domain:t.Domain,IsTaskList:true}});
   return L;}
 function normAr(s){return String(s||'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim();}
 function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
@@ -472,7 +475,7 @@ function taskCard(tid,openA,doneA,addedT){var a=S.L.action[tid];if(!a)return '';
 function routineFinal(r){var rr=S.d.routineReviews[r.RAID]||{};var dc=rr.Decision;if(dc==='إنهاء')return 'منتهي';if(dc==='إيقاف مؤقت')return 'متوقف مؤقتًا';if(dc==='إعادة تفعيل')return 'نشط';return r.Status;}
 function st7(){var d=S.d,L=S.L,c=S.ctx,cs=chosenStrats();var active={};c.routines.forEach(function(r){var f=routineFinal(r);if(f!=='منتهي')active[r.RoutineID]=f});var added={};d.newRoutines.forEach(function(r){added[r.RoutineID]=1});
   var h='<div class="card"><h3>7. الروتينات</h3><div class="sm mut">الروتين يُسند مرة واحدة ويستمر بين الجلسات، ويُسجل تنفيذه مرة بمرة. اختر فقط ما يناسب المشروع.</div>';
-  ['روتين أساسي','روتين مرتبط بالاستراتيجية'].forEach(function(tp){var rs=c.routines.filter(function(r){return r.RoutineType===tp});h+='<h4>'+(tp==='روتين أساسي'?'روتينات أساسية مستمرة':'روتينات مرتبطة باستراتيجية')+' ('+rs.length+')</h4>';
+  ['روتين أساسي','روتين مرتبط بالاستراتيجية','مهمة عملية'].forEach(function(tp){var rs=c.routines.filter(function(r){return r.RoutineType===tp});h+='<h4>'+(tp==='روتين أساسي'?'روتينات أساسية مستمرة':tp==='مهمة عملية'?'مهام عملية مستمرة':'روتينات مرتبطة باستراتيجية')+' ('+rs.length+')</h4>';
     h+=rs.length?rs.map(function(r){var f=routineFinal(r);var warn=tp!=='روتين أساسي'&&r.StrategyID&&cs.indexOf(r.StrategyID)<0&&f==='نشط';return '<div class="row sm" style="padding:4px 0;border-bottom:1px dashed var(--line)"><span class="grow">'+esc(r.RoutineName)+' <span class="mut">('+esc(r.FrequencyText)+')</span>'+(r.stable?' <span class="tag ok">ثابت ✓</span>':'')+'</span><span class="tag '+(f==='نشط'?'ok':'gray')+'">'+esc(f)+'</span>'+(warn?'<span class="tag warn">الاستراتيجية تغيرت — راجع قرار هذا الروتين في الخطوة 2</span>':'')+'</div>'}).join(''):'<div class="sm mut">لا يوجد.</div>';});
   
   if(d.newRoutines.length)h+='<h4>روتينات جديدة ستُضاف</h4>'+d.newRoutines.map(function(r,i){var lr=L.routine[r.RoutineID];var P='newRoutines|'+i+'|';return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(lr.RoutineName)+'</b><span class="tag acc">'+esc(lr.RoutineType)+'</span><span class="tag gray">'+esc(lr.FrequencyText)+'</span><button class="btn sm danger" data-act="delRoutine" data-i="'+i+'">إزالة</button></div>'+
@@ -482,32 +485,29 @@ function st7(){var d=S.d,L=S.L,c=S.ctx,cs=chosenStrats();var active={};c.routine
   var areaOf=d.diagnosis.ProblemID?L.problem[d.diagnosis.ProblemID].AreaID:'';
   var core=L.LIB_Routines.filter(function(r){return r.RoutineType==='روتين أساسي'&&r.AreaID===areaOf&&rec.indexOf(r.RoutineID)<0}).map(function(r){return r.RoutineID});
   var show=function(list,title){var items=list.filter(function(x){return !active[x]&&!added[x]});if(!items.length)return '';return '<h4>'+title+'</h4><div class="grid g2">'+items.map(routineLibCard).join('')+'</div>';};
+  h+=vRoadmapPicker(active,added);
   h+=show(rec,'روتينات مقترحة للاستراتيجية المختارة')+show(core,'روتينات أساسية في نفس المجال');
   var key='allR';h+='<div class="acc '+(S.openCards[key]?'open':'')+'"><div class="hd" data-act="toggle" data-v="'+key+'"><span class="caret">◀</span><b>كل مكتبة الروتينات ('+L.LIB_Routines.length+')</b></div>'+(S.openCards[key]?'<div class="bd">'+L.LIB_Areas.map(function(a){var items=L.LIB_Routines.filter(function(r){return r.AreaID===a.AreaID&&!active[r.RoutineID]&&!added[r.RoutineID]});return '<h4>'+esc(a.AreaName)+'</h4><div class="grid g2">'+items.map(function(r){return routineLibCard(r.RoutineID)}).join('')+'</div>'}).join('')+'</div>':'')+'</div>';
   return h;}
 
-/** Routine library as a ready list: suggestions first, then every routine grouped by area, filterable by frequency. */
-function vRoutinePicker(active,added,rec){var L=S.L,f=S.rmf||(S.rmf={freq:'',dom:'',q:''});rec=rec||[];
-  var ok=function(id){var r=L.routine[id];return r&&r.Active!=='لا'&&!active[id]&&!added[id]};
-  var sug=rec.filter(ok),q=normAr(f.q);
+/** Practical tasks list: everything shown as a ready list, grouped by area, with frequency / area filters. */
+function vRoadmapPicker(active,added){var L=S.L,f=S.rmf||(S.rmf={freq:'',dom:'',q:''});
+  var ok=function(id){var t=L.roadmap[id];return t&&!active[id]&&!added[id]};
+  var h='<div class="card" id="rmpick"><h3>مهام عملية — اختار من القائمة</h3><div class="sm mut">دوس على أي مهمة عشان تشوف تفاصيلها، وعلى «+ إضافة» عشان تتسند. الأفضل روتين أو اتنين بس في الجلسة، والأولوية للفلوس.</div>';
+  var doms=[];L.roadmapList.forEach(function(t){if(doms.indexOf(t.Domain)<0)doms.push(t.Domain)});var q=normAr(f.q);
   var fc=function(k,val,lbl){return '<span class="chip'+(f[k]===val?' on':'')+'" data-act="rmfc" data-k="'+k+'" data-v="'+esc(val)+'">'+esc(lbl)+'</span>'};
-  var h='<div id="rpick"><div class="sm mut">دوس على أي روتين عشان تشوف خطواته، وعلى «+ إضافة» عشان يتسند. الأفضل روتين أو اتنين في الجلسة.</div>';
-  if(sug.length)h+='<div class="rmdom" style="background:var(--acc-l);color:#8a6418"><span>مقترحة للمشكلة والمهام اللي اخترتها</span><span>'+sug.length+'</span></div>'+sug.map(function(id){return rRow(id,true)}).join('');
-  var freqs=[['DAILY','يومي'],['WEEKLY','أسبوعي'],['BIWEEKLY','كل أسبوعين'],['MONTHLY','شهري']].filter(function(x){return L.LIB_Routines.some(function(r){return r.FrequencyCode===x[0]})});
-  h+='<div class="rmdom"><span>كل الروتينات</span></div><div class="rmfil">'+fc('freq','','كل التكرارات')+freqs.map(function(x){return fc('freq',x[0],x[1])}).join('')+'</div>'+
-    '<div class="rmfil">'+fc('dom','','كل المجالات')+L.LIB_Areas.map(function(a){return fc('dom',a.AreaID,a.AreaName)}).join('')+'</div>'+
+  h+='<div class="rmdom"><span>كل المهام</span></div><div class="rmfil">'+fc('freq','','كل التكرارات')+[['DAILY','يومي'],['WEEKLY','أسبوعي'],['BIWEEKLY','كل أسبوعين'],['MONTHLY','شهري']].map(function(x){return fc('freq',x[0],x[1])}).join('')+'</div>'+
+    '<div class="rmfil">'+fc('dom','','كل المجالات')+doms.map(function(x){return fc('dom',x,x)}).join('')+'</div>'+
     '<input type="text" id="rmq" data-act="rmq" value="'+esc(f.q)+'" placeholder="تصفية بكلمة (اختياري)" style="margin:2px 0 4px">';
-  var list=L.LIB_Routines.filter(function(r){return ok(r.RoutineID)&&sug.indexOf(r.RoutineID)<0&&(!f.freq||r.FrequencyCode===f.freq)&&(!f.dom||r.AreaID===f.dom)&&(!q||normAr(r.RoutineName+' '+r.Purpose+' '+r.SummaryEg).indexOf(q)>=0)});
-  h+='<div class="sm mut">'+list.length+' روتين</div>';
-  L.LIB_Areas.forEach(function(a){var items=list.filter(function(r){return r.AreaID===a.AreaID});if(!items.length)return;
-    h+='<div class="rmdom"><span>'+esc(a.AreaName)+'</span><span>'+items.length+'</span></div>'+items.map(function(r){return rRow(r.RoutineID)}).join('');});
-  if(!list.length)h+='<div class="sm mut" style="padding:8px">مفيش روتينات بالاختيار ده — غيّر التصفية.</div>';
+  var list=L.roadmapList.filter(function(t){return ok(t.RoadmapID)&&(!f.freq||t.FrequencyCode===f.freq)&&(!f.dom||t.Domain===f.dom)&&(!q||normAr(t.TaskText+' '+t.ExpectedResult+' '+t.Indicator).indexOf(q)>=0)});
+  h+='<div class="sm mut">'+list.length+' مهمة</div>';
+  doms.forEach(function(dm){var items=list.filter(function(t){return t.Domain===dm});if(!items.length)return;
+    h+='<div class="rmdom"><span>'+esc(dm)+'</span><span>'+items.length+'</span></div>'+items.map(function(t){return rmRow(t.RoadmapID)}).join('');});
+  if(!list.length)h+='<div class="sm mut" style="padding:8px">مفيش مهام بالاختيار ده — غيّر التصفية.</div>';
   return h+'</div>';}
-function rRow(id,sug){var r=S.L.routine[id];if(!r)return '';var st=S.L.rsteps[id]||[];
-  return '<div class="rmrow'+(sug?' sug':'')+'"><div class="rmmain" data-act="rmx"><span class="tag gray">'+esc(r.FrequencyText)+'</span><div class="txt">'+esc(r.RoutineName)+'</div>'+
-    '<div class="more">'+(r.Purpose?'<div><b>ليه:</b> '+esc(r.Purpose)+'</div>':'')+(r.SummaryEg?'<div class="eg">'+esc(r.SummaryEg)+'</div>':'')+
-    (st.length?'<ol class="steps">'+st.map(function(x){return '<li><b>'+esc(x.StepTitle)+':</b> '+esc(x.Instruction)+'</li>'}).join('')+'</ol>':'')+
-    (r.Evidence?'<div><b>الدليل:</b> '+esc(r.Evidence)+'</div>':'')+'</div></div>'+
+function rmRow(id){var t=S.L.roadmap[id];if(!t)return '';
+  return '<div class="rmrow"><div class="rmmain" data-act="rmx"><span class="tag gray">'+esc(t.FrequencyText)+'</span><div class="txt">'+esc(t.TaskText)+'</div>'+
+    '<div class="more"><div><b>النتيجة:</b> '+esc(t.ExpectedResult)+'</div><div><b>هنتابعه بـ:</b> '+esc(t.Indicator)+'</div><div class="mut">'+esc(t.Domain)+(t.AppliesTo&&t.AppliesTo!=='كل المشاريع'?' · '+esc(t.AppliesTo):'')+'</div></div></div>'+
     '<button class="btn sm" data-act="addRoutine" data-v="'+esc(id)+'">+ إضافة</button></div>';}
 function routineLibCard(rid){var r=S.L.routine[rid];if(!r)return '';var key='rl_'+rid,open=S.openCards[key];return '<div class="card" style="margin:0"><div class="row"><b class="grow">'+esc(r.RoutineName)+'</b><span class="tag acc">'+esc(r.RoutineType)+'</span><span class="tag gray">'+esc(r.FrequencyText)+'</span></div><div class="sm">'+esc(r.Purpose)+'</div><div class="eg sm">'+esc(r.SummaryEg)+'</div><div class="sm mut">الملاءمة: '+esc(r.Applicability)+'</div>'+
   (open?'<ol class="steps sm">'+(S.L.rsteps[rid]||[]).map(function(s){return '<li><b>'+esc(s.StepTitle)+':</b> '+esc(s.Instruction)+'</li>'}).join('')+'</ol><div class="sm"><b>بديل ورقي:</b> '+esc(r.PaperAlternative)+'</div>':'')+
@@ -670,10 +670,10 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';
   var active={};c.routines.forEach(function(r){var f=routineFinal(r);if(f!=='منتهي')active[r.RoutineID]=f});var addedR={};d.newRoutines.forEach(function(r){addedR[r.RoutineID]=1});
   var rec=[];d.newTasks.forEach(function(t){var a=L.action[t.TaskID];if(a)ids(a.StrategyIDs).forEach(function(sid){var st=L.strategy[sid];if(st)ids(st.RoutineIDs).forEach(function(r){if(rec.indexOf(r)<0)rec.push(r)})})});
   var areaOf=D.ProblemID&&L.problem[D.ProblemID]?L.problem[D.ProblemID].AreaID:D.AreaID;L.LIB_Routines.forEach(function(r){if(r.RoutineType==='روتين أساسي'&&r.AreaID===areaOf&&rec.indexOf(r.RoutineID)<0)rec.push(r.RoutineID)});
-  rec=rec.filter(function(r){return !active[r]&&!addedR[r]&&L.routine[r]});
+  rec=rec.filter(function(r){return !active[r]&&!addedR[r]&&L.routine[r]&&!L.routine[r].IsTaskList});
   var rb=d.newRoutines.length?d.newRoutines.map(function(r,i){var lr=L.routine[r.RoutineID],P='newRoutines|'+i+'|';return '<div class="card flat" id="nr_'+i+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(lr.RoutineName)+'</b><span class="sm mut">'+esc(lr.FrequencyText)+'</span><button class="btn sm danger" data-act="delRoutine" data-i="'+i+'">شيله</button></div>'+
     '<div class="grid g2"><div><label class="f'+''+'">إمتى وفين</label>'+inp(P+'WhenWhere','text','مثال: كل يوم قبل النوم')+'</div><div><label class="f">ملاحظة</label>'+inp(P+'CustomNote')+'</div></div></div>'}).join(''):'';
-  rb+=vRoutinePicker(active,addedR,rec);
+  rb+=(rec.length?'<h4>روتين مقترح</h4><div class="grid g2">'+rec.map(routineLibCard).join('')+'</div>':'')+vRoadmapPicker(active,addedR);
   h+=sec(++n,'روتين جديد',rb,'الروتين بيتسند مرة واحدة ويفضل مستمر، وبيتراجع كل جلسة.');
   // 8 mentor note
   h+=sec(++n,'كلمة المنتور',ta('mentorSummary','رسالة لصاحب المشروع تظهر في ورقة الجلسة')+'<div style="margin-top:6px"><span class="sm">صاحب المشروع شايف إنه يقدر ينفذ (اختياري): </span>'+[1,2,3,4,5].map(function(x){return '<span class="chip'+(String(d.readiness)===String(x)?' on':'')+'" data-act="readiness" data-v="'+x+'">'+x+'</span>'}).join('')+'</div>');

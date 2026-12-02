@@ -62,7 +62,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
 vm.runInContext('setupSystem()', ctx);
 ok(ctx.DB_TABLES.every(t => sheets[t] && sheets[t].data[1].join() === ctx.SCHEMA[t].join()), 'setup created every DB sheet with label row + key row');
 ok(sheets.DB_Mentors.getLastRow() === 3, 'default mentor created');
-ok(!sheets.LIB_RoadmapTasks && !sheets.LIB_RoadmapChecklist && !sheets.DB_ChecklistScores, 'setup no longer creates the roadmap / checklist sheets');
+ok(!sheets.LIB_RoadmapChecklist && !sheets.DB_ChecklistScores, 'setup no longer creates the checklist sheets');
 const call = (fn, ...a) => JSON.parse(vm.runInContext(`api(${JSON.stringify(fn)}, ${JSON.stringify(JSON.stringify(a))})`, ctx));
 const r1 = call('loadTestData');
 ok(r1.ok, 'loadTestData through api bridge: ' + (r1.error || ''));

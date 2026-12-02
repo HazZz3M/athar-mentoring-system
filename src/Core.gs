@@ -20,7 +20,8 @@ var C = {
   WEEKEND: [5],          // Friday (0=Sunday). Change if the business rests on another day.
   MAX_DAILY_SLOTS: 31,
   NEW_TASKS_SOFT_LIMIT: 3,
-  PROGRAM_NAME: 'برنامج جذور النمو · تدريب أصحاب المشاريع'
+  PROGRAM_NAME: 'برنامج جذور النمو · تدريب أصحاب المشاريع',
+  T_ROADMAP: 'مهمة عملية'   // practical tasks list (LIB_RoadmapTasks), assigned and tracked as routines
 };
 C.CLOSING_DECISIONS = [C.DEC_DONE, C.DEC_CANCEL, C.DEC_SPLIT];
 C.TASK_STATUSES = [C.ST_DONE, C.ST_PART, C.ST_PROG, C.ST_NOT, C.ST_BLOCK];
@@ -76,10 +77,18 @@ function lib_() {
   L.rsteps = group_(L.LIB_RoutineSteps, 'RoutineID');
   Object.keys(L.steps).forEach(function (k) { L.steps[k].sort(function (a, b) { return a.StepNo - b.StepNo; }); });
   Object.keys(L.rsteps).forEach(function (k) { L.rsteps[k].sort(function (a, b) { return a.StepNo - b.StepNo; }); });
+  // practical tasks list (LIB_RoadmapTasks): offered as routines to choose from, tracked like any routine
+  L.roadmap = index_((L.LIB_RoadmapTasks || []).filter(function (r) { return r.RoadmapID && r.Active !== C.NO; }), 'RoadmapID');
+  Object.keys(L.roadmap).forEach(function (id) { if (!L.routine[id]) L.routine[id] = taskAsRoutine_(L.roadmap[id]); });
   LIBX_ = L;
   return L;
 }
 function resetLibCache_() { LIBX_ = null; }
+function taskAsRoutine_(t) {
+  return { RoutineID: t.RoadmapID, AreaID: t.AreaID, RoutineName: t.TaskText, Purpose: t.ExpectedResult, RoutineType: C.T_ROADMAP,
+    FrequencyCode: t.FrequencyCode, TimesPerPeriod: 1, FrequencyText: t.FrequencyText, Responsible: 'صاحب المشروع', Output: t.ExpectedResult,
+    Evidence: t.Indicator, AdherenceMeasure: t.Indicator, SummaryEg: t.ExpectedResult, Domain: t.Domain, IsTaskList: true };
+}
 /** Arabic text for a frequency code (used when a routine is no longer in the library). */
 function freqText_(code) {
   return { DAILY: 'يومي', WEEKLY: 'أسبوعي', BIWEEKLY: 'كل أسبوعين', MONTHLY: 'شهري' }[code] || '';
@@ -98,7 +107,7 @@ function apiBootstrap(opts) {
   if (!(opts && ver && opts.libVersion === ver)) {   // the browser already has this library version → skip ~350 KB
     library = {};
   ['LIB_Areas', 'LIB_Problems', 'LIB_Causes', 'LIB_Strategies', 'LIB_Actions', 'LIB_ActionSteps', 'LIB_Routines',
-    'LIB_RoutineSteps', 'LIB_KPIs', 'LIB_Sources', 'LIB_Lists'].forEach(function (t) { library[t] = L[t] || []; });
+    'LIB_RoutineSteps', 'LIB_KPIs', 'LIB_Sources', 'LIB_Lists', 'LIB_RoadmapTasks'].forEach(function (t) { library[t] = L[t] || []; });
   }
   return { library: library, libVersion: ver, projects: opts && opts.withProjects ? apiListProjects({ includeTest: !!opts.includeTest }) : undefined, mentors: DB.all('DB_Mentors').filter(function (m) { return m.Active !== C.NO; }),
     user: DB.user(), today: DB.today(), constants: { barriers: C.BARRIERS, statuses: C.TASK_STATUSES, decisions: C.TASK_DECISIONS,

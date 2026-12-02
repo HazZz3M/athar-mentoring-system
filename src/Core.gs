@@ -878,7 +878,8 @@ function apiSessionSheet(sessionId) {
     return r.ProjectID === s.ProjectID && r.StartDate <= s.PlanEnd && (r.Status === C.RS_ACTIVE || (r.EndDate && r.EndDate > s.SessionDate)); })
     .sort(function (a, b) { return (order[a.FrequencyCode] || 9) - (order[b.FrequencyCode] || 9); })
     .map(function (r) { var lr = L.routine[r.RoutineID] || {};
-      return { name: r.RoutineName, freq: lr.FrequencyText || freqText_(r.FrequencyCode), when: str_(r.WhenWhere), note: str_(r.CustomNote) }; });
+      return { name: r.RoutineName, freq: lr.FrequencyText || freqText_(r.FrequencyCode), when: str_(r.WhenWhere), note: str_(r.CustomNote),
+        steps: (L.rsteps[r.RoutineID] || []).map(function (x) { return { title: str_(x.StepTitle), text: str_(x.Instruction) }; }) }; });
   return { project: str_(p.OwnerName) || str_(p.ProjectName), projectName: str_(p.OwnerName) && str_(p.ProjectName) ? str_(p.ProjectName) : '',
     mentor: mentor.MentorName || '', sessionNo: s.SessionNo, sessionDate: s.SessionDate, nextSession: s.PlanEnd, tasks: tasks, routines: routines };
 }
@@ -906,7 +907,7 @@ var SHEET_CSS_ = '@page{size:A4;margin:9mm 9mm 10mm}*{box-sizing:border-box}html
   '.st{display:flex;gap:2mm;align-items:flex-start;margin:0 0 1.6mm;font-size:9.8pt}.st:last-child{margin-bottom:0}.st b{font-weight:700}' +
   '.blank .st{min-height:5.6mm;align-items:center}.blank .ft img{height:17mm}.blank .ft{margin-top:-3mm}.blank table.g{margin-bottom:3.5mm}.blank .hd{margin-bottom:3mm}' +
   'table.r td.d{width:9.5mm;text-align:center;vertical-align:middle;padding:1.5mm 0}table.r th.d{width:9.5mm;text-align:center;padding:2mm 0;font-size:9pt}' +
-  'table.r td.f{width:22mm;font-size:9.5pt;vertical-align:middle}table.r td.rn{vertical-align:middle}table.r td.rn .m{color:#666;font-size:8.8pt}.blank table.r td{height:8.6mm}' +
+  'table.r td.f{width:22mm;font-size:9.5pt;vertical-align:middle}table.r td.rn{vertical-align:top}table.r td.rn .m{color:#666;font-size:8.8pt}table.r td.rn .rs{font-size:8.6pt;line-height:1.35;margin-top:1mm;color:#222}table.r td.rn .rs b{font-weight:700}.blank table.r td{height:8.6mm}' +
   '.ft{display:flex;justify-content:space-between;align-items:flex-end;gap:6mm;break-inside:avoid;page-break-inside:avoid}.ft img{height:24mm;opacity:.9}.ft .nx{font-size:10pt;color:#444;padding-bottom:3mm}' +
   '.toolbar{position:sticky;top:0;background:#fff;padding:8px 0;border-bottom:1px solid #eee;margin-bottom:8px;text-align:left}' +
   '.toolbar button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #b72b35;background:#b72b35;color:#fff;cursor:pointer}' +
@@ -945,7 +946,8 @@ function sheetBody_(d) {
   if (!routines.length) o.push('<tr><td colspan="9" style="color:#777;text-align:center;padding:4mm">لا توجد روتينات بعد.</td></tr>');
   routines.forEach(function (r) {
     var sub = [r.note || ''].filter(String);
-    o.push('<tr><td class="rn">' + (blank ? '' : '<b>' + esc_(r.name) + '</b>' + (sub.length ? '<div class="m">' + esc_(sub.join(' · ')) + '</div>' : '')) + '</td><td class="f">' + esc_(r.freq || '') + '</td>' +
+    var rs = (r.steps || []).map(function (x, k) { return '<div class="rs">' + (k + 1) + '. ' + (x.title ? '<b>' + esc_(x.title) + (x.text ? ':' : '') + '</b> ' : '') + esc_(x.text) + '</div>'; }).join('');
+    o.push('<tr><td class="rn">' + (blank ? '' : '<b>' + esc_(r.name) + '</b>' + rs + (sub.length ? '<div class="m">' + esc_(sub.join(' · ')) + '</div>' : '')) + '</td><td class="f">' + esc_(r.freq || '') + '</td>' +
       SHEET_DAYS_.map(function () { return '<td class="d">' + cb + '</td>'; }).join('') + '</tr>');
   });
   o.push('</tbody></table>');

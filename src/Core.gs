@@ -20,17 +20,8 @@ var C = {
   WEEKEND: [5],          // Friday (0=Sunday). Change if the business rests on another day.
   MAX_DAILY_SLOTS: 31,
   NEW_TASKS_SOFT_LIMIT: 3,
-  // ---- Assiut roadmap (مكتبة خريطة الطريق + تشيك ليست الروتينات)
-  ROADMAP_GOVS: ['أسيوط'],          // default scope; override with LIB_Lists «محافظات خريطة الطريق»
-  ROADMAP_GOVS_LIST: 'محافظات خريطة الطريق',
-  T_ROADMAP: 'مهمة خريطة الطريق',
-  CL_DOES: 'بيعملها', CL_SOME: 'ساعات', CL_NO: 'لأ', CL_NA: 'مش بيخصه',
-  MODE_PRODUCE: 'بينتج', MODE_TRADE: 'بيشتري ويبيع', MODE_BOTH: 'الاتنين',
-  ROADMAP_NEW_LIMIT: 2               // warning only (not enforced): «مفيش أكتر من روتينين جداد في الجلسة»
+  PROGRAM_NAME: 'برنامج جذور النمو · تدريب أصحاب المشاريع'
 };
-C.CL_VALUES = [C.CL_DOES, C.CL_SOME, C.CL_NO, C.CL_NA];
-C.CL_SCORE = {}; C.CL_SCORE[C.CL_DOES] = 2; C.CL_SCORE[C.CL_SOME] = 1; C.CL_SCORE[C.CL_NO] = 0;
-C.MODES = [C.MODE_PRODUCE, C.MODE_TRADE, C.MODE_BOTH];
 C.CLOSING_DECISIONS = [C.DEC_DONE, C.DEC_CANCEL, C.DEC_SPLIT];
 C.TASK_STATUSES = [C.ST_DONE, C.ST_PART, C.ST_PROG, C.ST_NOT, C.ST_BLOCK];
 C.TASK_DECISIONS = [C.DEC_DONE, C.DEC_CONT, C.DEC_CARRY, C.DEC_MOD, C.DEC_SPLIT, C.DEC_PAUSE, C.DEC_CANCEL, C.DEC_ESC];
@@ -85,46 +76,15 @@ function lib_() {
   L.rsteps = group_(L.LIB_RoutineSteps, 'RoutineID');
   Object.keys(L.steps).forEach(function (k) { L.steps[k].sort(function (a, b) { return a.StepNo - b.StepNo; }); });
   Object.keys(L.rsteps).forEach(function (k) { L.rsteps[k].sort(function (a, b) { return a.StepNo - b.StepNo; }); });
-  // roadmap library: indexed on its own AND exposed as routines, so assignment/occurrence tracking is shared
-  L.roadmap = index_((L.LIB_RoadmapTasks || []).filter(function (r) { return r.RoadmapID && r.Active !== C.NO; }), 'RoadmapID');
-  L.checklist = (L.LIB_RoadmapChecklist || []).filter(function (r) { return r.ItemID; }).sort(function (a, b) { return (+a.SortOrder || 0) - (+b.SortOrder || 0); });
-  L.checkItem = index_(L.checklist, 'ItemID');
-  Object.keys(L.roadmap).forEach(function (id) { if (!L.routine[id]) L.routine[id] = roadmapAsRoutine_(L.roadmap[id]); });
   LIBX_ = L;
   return L;
 }
 function resetLibCache_() { LIBX_ = null; }
-function roadmapAsRoutine_(t) {
-  return { RoutineID: t.RoadmapID, AreaID: t.AreaID, RoutineName: t.TaskText, Purpose: t.ExpectedResult, RoutineType: C.T_ROADMAP,
-    FrequencyCode: t.FrequencyCode, TimesPerPeriod: 1, FrequencyText: t.FrequencyText, Responsible: 'صاحب المشروع', Output: t.ExpectedResult,
-    Evidence: t.Indicator, AdherenceMeasure: t.Indicator, SummaryEg: t.ExpectedResult, Code: t.Code, Domain: t.Domain, ProgramDay: t.ProgramDay,
-    AppliesTo: t.AppliesTo, IsRoadmap: true };
+/** Arabic text for a frequency code (used when a routine is no longer in the library). */
+function freqText_(code) {
+  return { DAILY: 'يومي', WEEKLY: 'أسبوعي', BIWEEKLY: 'كل أسبوعين', MONTHLY: 'شهري' }[code] || '';
 }
 function normAr_(s) { return str_(s).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim(); }
-function roadmapGovs_() {
-  var custom = (lib_().LIB_Lists || []).filter(function (r) { return r.ListName === C.ROADMAP_GOVS_LIST && str_(r.Value); }).map(function (r) { return r.Value; });
-  return custom.length ? custom : C.ROADMAP_GOVS;
-}
-/** The roadmap (checklist + 145-task library) applies only to projects in the configured governorates (Assiut by default). */
-function isRoadmapProject_(p) {
-  var g = normAr_(p && p.Governorate);
-  return !!g && roadmapGovs_().some(function (x) { return normAr_(x) === g; });
-}
-/** «لمين» column: كل المشاريع / اللي بينتج / اللي بيشتري ويبيع. Unknown project type shows everything. */
-function appliesToMode_(appliesTo, mode) {
-  var a = str_(appliesTo);
-  if (!a || a === 'كل المشاريع' || !mode || mode === C.MODE_BOTH) return true;
-  if (a.indexOf('بينتج') >= 0) return mode === C.MODE_PRODUCE;
-  if (a.indexOf('بيشتري') >= 0) return mode === C.MODE_TRADE;
-  return true;
-}
-function checklistPct_(rows) {   // rows: [{Value}] → {pct, applicable, sum}
-  var scored = rows.filter(function (r) { return C.CL_SCORE[r.Value] !== undefined; });
-  var sum = scored.reduce(function (s, r) { return s + C.CL_SCORE[r.Value]; }, 0);
-  return { pct: scored.length ? Math.round(sum / (2 * scored.length) * 1000) / 10 : null, applicable: scored.length, sum: sum,
-    does: rows.filter(function (r) { return r.Value === C.CL_DOES; }).length, some: rows.filter(function (r) { return r.Value === C.CL_SOME; }).length,
-    no: rows.filter(function (r) { return r.Value === C.CL_NO; }).length };
-}
 function stepsText_(taskId) {
   var s = lib_().steps[taskId] || [];
   return s.map(function (x) { return x.StepNo + '. ' + x.StepTitle + ': ' + x.Instruction; }).join('\n');
@@ -138,12 +98,11 @@ function apiBootstrap(opts) {
   if (!(opts && ver && opts.libVersion === ver)) {   // the browser already has this library version → skip ~350 KB
     library = {};
   ['LIB_Areas', 'LIB_Problems', 'LIB_Causes', 'LIB_Strategies', 'LIB_Actions', 'LIB_ActionSteps', 'LIB_Routines',
-    'LIB_RoutineSteps', 'LIB_KPIs', 'LIB_Sources', 'LIB_Lists', 'LIB_RoadmapTasks', 'LIB_RoadmapChecklist'].forEach(function (t) { library[t] = L[t] || []; });
+    'LIB_RoutineSteps', 'LIB_KPIs', 'LIB_Sources', 'LIB_Lists'].forEach(function (t) { library[t] = L[t] || []; });
   }
   return { library: library, libVersion: ver, projects: opts && opts.withProjects ? apiListProjects({ includeTest: !!opts.includeTest }) : undefined, mentors: DB.all('DB_Mentors').filter(function (m) { return m.Active !== C.NO; }),
     user: DB.user(), today: DB.today(), constants: { barriers: C.BARRIERS, statuses: C.TASK_STATUSES, decisions: C.TASK_DECISIONS,
-      routineDecisions: C.ROUTINE_DECISIONS, occStatuses: C.OCC_STATUSES, newTasksSoftLimit: C.NEW_TASKS_SOFT_LIMIT,
-      roadmapGovs: roadmapGovs_(), checklistValues: C.CL_VALUES, modes: C.MODES, roadmapNewLimit: C.ROADMAP_NEW_LIMIT, roadmapType: C.T_ROADMAP } };
+      routineDecisions: C.ROUTINE_DECISIONS, occStatuses: C.OCC_STATUSES, newTasksSoftLimit: C.NEW_TASKS_SOFT_LIMIT } };
 }
 
 function apiListProjects(opts) {
@@ -158,7 +117,6 @@ function apiListProjects(opts) {
     var last = saved[saved.length - 1];
     var open = (asg[p.ProjectID] || []).filter(function (a) { return a.IsOpen === C.YES; }).length;
     return { ProjectID: p.ProjectID, ProjectName: p.ProjectName, OwnerName: p.OwnerName, BusinessType: p.BusinessType, Governorate: p.Governorate,
-      ProjectMode: p.ProjectMode || '', IsRoadmap: isRoadmapProject_(p),
       Round: p.Round, Status: p.Status, DataType: p.DataType, MentorID: p.MentorID, MentorName: (mentors[p.MentorID] || {}).MentorName || '',
       SessionsCount: saved.length, LastSessionNo: last ? last.SessionNo : 0, LastSessionDate: last ? last.SessionDate : '',
       NextSessionDate: last ? last.PlanEnd : '', OpenTasks: open, DraftSessionID: draft ? draft.SessionID : '',
@@ -180,7 +138,7 @@ function apiCreateProject(p) {
     var row = { ProjectID: gen(), ProjectName: str_(p.ProjectName), OwnerName: str_(p.OwnerName), Phone: str_(p.Phone),
       BusinessType: str_(p.BusinessType), Governorate: str_(p.Governorate), Location: str_(p.Location), Round: str_(p.Round),
       MentorID: str_(p.MentorID), StartDate: isDate_(p.StartDate) ? p.StartDate : DB.today(), Status: str_(p.Status) || 'نشط',
-      Description: str_(p.Description), ProjectMode: C.MODES.indexOf(str_(p.ProjectMode)) >= 0 ? str_(p.ProjectMode) : '',
+      Description: str_(p.Description),
       DataType: isTest ? C.TEST : C.REAL, CreatedAt: DB.now(), CreatedBy: DB.user() };
     DB.insert('DB_Projects', [row]);
     var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
@@ -234,7 +192,6 @@ function apiGetJourney(projectId) {
   var pk = DB.all('DB_ProjectKPIs').filter(function (k) { return k.ProjectID === projectId; });
   var kv = DB.all('DB_KPIValues').filter(function (k) { return k.ProjectID === projectId; });
   var evid = DB.all('DB_Evidence').filter(function (e) { return e.ProjectID === projectId; });
-  var cls = DB.all('DB_ChecklistScores').filter(function (c) { return c.ProjectID === projectId; });
 
   asg.forEach(function (a) {
     a.reviews = (revBy[a.AssignmentID] || []).sort(function (x, y) { return x.SessionNo - y.SessionNo; });
@@ -252,12 +209,11 @@ function apiGetJourney(projectId) {
     r.planned = st.planned; r.done = st.done; r.rate = st.rate;
     r.occurrences = st.occurrences.sort(function (a, b) { return a.DueDate < b.DueDate ? -1 : 1; });
     var lr = L.routine[r.RoutineID] || {};
-    r.Purpose = lr.Purpose || ''; r.FrequencyText = lr.FrequencyText || '';
+    r.Purpose = lr.Purpose || ''; r.FrequencyText = lr.FrequencyText || freqText_(r.FrequencyCode);
     r.AreaName = (L.area[r.AreaID] || {}).AreaName || '';
     r.StrategyName = (L.strategy[r.StrategyID] || {}).StrategyName || '';
     var stab = routineStability_(r, st.occurrences);
     r.stable = stab.stable; r.evidenceSessions = stab.evidenceSessions; r.reviewedSessions = stab.reviewedSessions;
-    if (lr.IsRoadmap) { r.IsRoadmap = true; r.Code = r.RoadmapCode || lr.Code; r.Indicator = lr.Evidence; r.Domain = lr.Domain; }
   });
   sessions.forEach(function (s) {
     s.MentorName = (mentors[s.MentorID] || {}).MentorName || '';
@@ -266,7 +222,6 @@ function apiGetJourney(projectId) {
     s.SupportingStrategyName = (L.strategy[s.SupportingStrategyID] || {}).StrategyName || '';
     s.diagnoses = diags.filter(function (d) { return d.SessionID === s.SessionID; }).map(function (d) {
       d.CauseText = (L.cause[d.CauseID] || {}).CauseText || ''; return d; });
-    s.checklist = cls.filter(function (c) { return c.SessionID === s.SessionID; });
     delete s.DraftJSON;
   });
   var kpis = pk.map(function (k) {
@@ -295,14 +250,8 @@ function apiGetJourney(projectId) {
     evidenceCount: evid.length
   };
   p.MentorName = (mentors[p.MentorID] || {}).MentorName || '';
-  p.IsRoadmap = isRoadmapProject_(p);
-  var savedS = sessions.filter(function (s) { return s.Status === C.SES_SAVED; });
-  var clHist = savedS.filter(function (s) { return s.checklist.length; }).map(function (s) {
-    var c = checklistPct_(s.checklist); return { SessionID: s.SessionID, SessionNo: s.SessionNo, SessionDate: s.SessionDate, pct: c.pct, does: c.does, some: c.some, no: c.no, applicable: c.applicable }; });
-  var lastCl = clHist.length ? savedS.filter(function (s) { return s.SessionID === clHist[clHist.length - 1].SessionID; })[0].checklist : [];
   stats.stableRoutines = ras.filter(function (r) { return r.stable && r.Status === C.RS_ACTIVE; }).length;
-  return { project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, stats: stats, evidence: evid,
-    checklist: { history: clHist, latest: index_(lastCl, 'ItemID') } };
+  return { project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, stats: stats, evidence: evid };
 }
 
 /* ------------------------------------------------------------------ session start / draft */
@@ -351,10 +300,8 @@ function sessionContext_(session) {
   });
   var saved = j.sessions.filter(function (s) { return s.Status === C.SES_SAVED; });
   var prev = saved[saved.length - 1] || null;
-  var isRm = isRoadmapProject_(j.project);
   return { session: session, project: j.project, openAssignments: open, routines: routines, previousSession: prev,
-    journey: j, isFirstSession: saved.length === 0, isRoadmap: isRm,
-    checklistItems: isRm ? L.checklist : [], previousChecklist: isRm ? j.checklist.latest : {} };
+    journey: j, isFirstSession: saved.length === 0 };
 }
 
 function apiStartSession(projectId, mentorId, sessionDate) {
@@ -472,7 +419,6 @@ function validateFinalize_(ctx, P) {
     if (!rr || C.ROUTINE_DECISIONS.indexOf(rr.Decision) < 0) { errs.push('حدد قرار الروتين «' + r.RoutineName + '»'); return; }
     (rr.occurrences || []).forEach(function (o) { if (C.OCC_STATUSES.indexOf(o.Status) < 0) errs.push('حدد حالة كل مرة مستحقة في روتين «' + r.RoutineName + '» (' + o.PeriodLabel + ')'); });
     if (r.slots.length && (rr.occurrences || []).length !== r.slots.length) errs.push('سجل كل المرات المستحقة لروتين «' + r.RoutineName + '»');
-    if (r.IsRoadmap && r.slots.length && [C.YES, C.NO].indexOf(rr.EvidenceSeen) < 0) errs.push('حدد هل الدليل اتشاف لروتين «' + r.RoutineName + '»');
   });
   var D = P.diagnosis || {};
   if (!L.problem[D.ProblemID]) errs.push('اختر المشكلة ذات الأولوية');
@@ -519,8 +465,6 @@ function validateFinalize_(ctx, P) {
   (P.newRoutines || []).forEach(function (r) {
     var lr = L.routine[r.RoutineID];
     if (!lr) { errs.push('روتين غير موجود في المكتبة (ممكن يكون اتشال) — شيله واختار غيره'); return; }
-    if (lr.IsRoadmap && !ctx.isRoadmap) errs.push('مكتبة خريطة الطريق متاحة لمشروعات ' + roadmapGovs_().join('، ') + ' فقط: «' + lr.RoutineName + '»');
-    if (lr.IsRoadmap && !str_(r.WhenWhere)) errs.push('اكتب «إمتى وفين» لروتين «' + lr.RoutineName + '»');
     if (seenR[r.RoutineID]) errs.push('الروتين مكرر: «' + lr.RoutineName + '»');
     seenR[r.RoutineID] = 1;
     if (activeAfter[r.RoutineID]) errs.push('الروتين «' + lr.RoutineName + '» مسند بالفعل لهذا المشروع؛ عدّله أو أعد تفعيله بدل تكراره');
@@ -531,14 +475,6 @@ function validateFinalize_(ctx, P) {
   if (!isDate_(P.planEnd) || P.planEnd <= P.sessionDate) errs.push('حدد موعد الجلسة التالية بعد تاريخ هذه الجلسة');
   if (!simple && !ctx.isFirstSession && !str_(P.businessResultNote)) errs.push('اكتب النتيجة الفعلية للأعمال منذ الجلسة السابقة (حتى لو: لا تغيير بعد)');
   (P.kpiValues || []).forEach(function (k) { if (!L.kpi[k.KPIID]) errs.push('رقم متابعة غير موجود في المكتبة — شيله'); else if (num_(k.Value) === null) errs.push('قيمة غير رقمية للمؤشر «' + L.kpi[k.KPIID].KPIName + '»'); });
-  if (ctx.isRoadmap) {
-    var mode = str_(P.projectMode) || str_(ctx.project.ProjectMode);
-    if (C.MODES.indexOf(mode) < 0) errs.push('حدد نوع المشروع: بينتج / بيشتري ويبيع / الاتنين (لتشيك ليست الروتينات)');
-    var cl = index_(P.checklist || [], 'ItemID');
-    var missing = ctx.checklistItems.filter(function (it) { return C.CL_VALUES.indexOf((cl[it.ItemID] || {}).Value) < 0; });
-    if (missing.length) errs.push('قيّم كل بنود تشيك ليست الروتينات (ناقص ' + missing.length + ' من ' + ctx.checklistItems.length + '): ' + missing.slice(0, 3).map(function (it) { return '«' + it.RoutineText + '»'; }).join('، ') + (missing.length > 3 ? '…' : ''));
-    (P.checklist || []).forEach(function (c) { if (!L.checkItem[c.ItemID]) errs.push('بند في التشيك ليست مش موجود في المكتبة — حدّث الصفحة'); });
-  } else if ((P.checklist || []).length) errs.push('تشيك ليست الروتينات خاصة بمشروعات ' + roadmapGovs_().join('، '));
   return errs;
 }
 
@@ -562,8 +498,8 @@ function apiFinalizeSession(sessionId, P) {
         gEv = nextId_('DB_Evidence', 'EvidenceID', 'EVD-', 6), gOcc = nextId_('DB_RoutineOccurrences', 'OccurrenceID', 'OCC-', 7),
         gRA = nextId_('DB_RoutineAssignments', 'RAID', 'RA-', 5), gKV = nextId_('DB_KPIValues', 'ValueID', 'KV-', 6),
         gPK = nextId_('DB_ProjectKPIs', 'PKID', 'PK-', 5), gDx = nextId_('DB_Diagnoses', 'DiagnosisID', 'DX-', 6),
-        gLog = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), gCS = nextId_('DB_ChecklistScores', 'ScoreID', 'CS-', 7);
-    var reviews = [], evidence = [], newAsg = [], occRows = [], logs = [], asgUpdates = [], raUpdates = [], clRows = [];
+        gLog = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
+    var reviews = [], evidence = [], newAsg = [], occRows = [], logs = [], asgUpdates = [], raUpdates = [];
     var rv = index_(P.reviews || [], 'AssignmentID');
 
     // 1) review of previous tasks (append-only) + refresh of derived cache columns
@@ -683,32 +619,13 @@ function apiFinalizeSession(sessionId, P) {
     var raRows = (P.newRoutines || []).map(function (r) {
       var lr = L.routine[r.RoutineID];
       var id = gRA();
-      logs.push(log_(gLog, p.ProjectID, s.SessionID, 'إسناد روتين', 'Routine', id, (lr.IsRoadmap ? lr.Code + ' ' : '') + lr.RoutineName, dt));
+      logs.push(log_(gLog, p.ProjectID, s.SessionID, 'إسناد روتين', 'Routine', id, lr.RoutineName, dt));
       return Object.assign({ RAID: id, ProjectID: p.ProjectID, RoutineID: r.RoutineID, RoutineName: lr.RoutineName, RoutineType: lr.RoutineType, AreaID: lr.AreaID,
         StrategyID: lr.RoutineType === C.T_LINKED ? (str_(r.StrategyID) || S.PrimaryStrategyID) : str_(r.StrategyID), FrequencyCode: lr.FrequencyCode,
         TimesPerPeriod: num_(lr.TimesPerPeriod) || 1, StartDate: isDate_(r.StartDate) ? r.StartDate : date, StartSessionID: s.SessionID,
         Responsible: str_(r.Responsible) || lr.Responsible, CustomNote: str_(r.CustomNote), Status: C.RS_ACTIVE, StatusSessionID: s.SessionID,
-        EndDate: '', WhenWhere: str_(r.WhenWhere), RoadmapCode: lr.IsRoadmap ? lr.Code : '', CreatedAt: now }, common);
+        EndDate: '', WhenWhere: str_(r.WhenWhere), CreatedAt: now }, common);
     });
-
-    // 6b) Assiut roadmap: routine checklist scored every session (append-only) + project type
-    var clStat = null, projPatch = null;
-    if (ctx.isRoadmap) {
-      var clBy = index_(P.checklist || [], 'ItemID');
-      clRows = ctx.checklistItems.map(function (it) {
-        var c = clBy[it.ItemID], v = c.Value;
-        return { ScoreID: gCS(), ProjectID: p.ProjectID, SessionID: s.SessionID, SessionNo: s.SessionNo, ItemID: it.ItemID, Value: v,
-          Score: C.CL_SCORE[v] === undefined ? '' : C.CL_SCORE[v], Note: str_(c.Note), AreaID: it.AreaID, MentorID: s.MentorID, Round: s.Round, DataType: dt, CreatedAt: now };
-      });
-      clStat = checklistPct_(clRows);
-      logs.push(log_(gLog, p.ProjectID, s.SessionID, 'تشيك ليست الروتينات', 'Session', s.SessionID, 'الدرجة ' + (clStat.pct === null ? '—' : clStat.pct + '%') +
-        ' (بيعملها ' + clStat.does + '، ساعات ' + clStat.some + '، لأ ' + clStat.no + ')', dt));
-      var mode = str_(P.projectMode);
-      if (C.MODES.indexOf(mode) >= 0 && mode !== str_(p.ProjectMode)) {
-        projPatch = { ProjectMode: mode };
-        logs.push(log_(gLog, p.ProjectID, s.SessionID, 'تعديل نوع المشروع', 'Project', p.ProjectID, (p.ProjectMode || '—') + ' ← ' + mode, dt));
-      }
-    }
 
     // 7) session record
     var continuing = ctx.openAssignments.filter(function (a) { return C.CLOSING_DECISIONS.indexOf(rv[a.AssignmentID].Decision) < 0; }).length;
@@ -719,8 +636,7 @@ function apiFinalizeSession(sessionId, P) {
       ContinuedFocus: D.ContinuedFocus ? C.YES : C.NO, Readiness: num_(P.readiness), WorkloadNote: str_(P.workloadNote),
       NewTasksCount: (P.newTasks || []).length + newAsg.filter(function (a) { return a.ParentAssignmentID; }).length,
       ContinuingTasksCount: continuing, ActiveRoutinesCount: activeRoutines, BusinessResultNote: str_(P.businessResultNote),
-      MentorSummary: str_(P.mentorSummary), DraftJSON: '', SavedAt: now, AfterTrainingDay: str_(P.afterTrainingDay), SessionMode: P.mode === 'simple' ? 'بسيطة' : 'متقدمة',
-      ChecklistScorePct: clStat ? clStat.pct : '', ChecklistApplicable: clStat ? clStat.applicable : '' };
+      MentorSummary: str_(P.mentorSummary), DraftJSON: '', SavedAt: now, AfterTrainingDay: str_(P.afterTrainingDay), SessionMode: P.mode === 'simple' ? 'بسيطة' : 'متقدمة' };
     logs.push(log_(gLog, p.ProjectID, s.SessionID, 'حفظ جلسة', 'Session', s.SessionID, 'مراجعة ' + reviews.length + ' مهمة، ' + newAsg.length + ' مهمة جديدة، ' + raRows.length + ' روتين جديد', dt));
 
     // writes (all validated above)
@@ -734,12 +650,9 @@ function apiFinalizeSession(sessionId, P) {
     if (kvRows.length) DB.insert('DB_KPIValues', kvRows);
     if (dxRows.length) DB.insert('DB_Diagnoses', dxRows);
     if (evidence.length) DB.insert('DB_Evidence', evidence);
-    if (clRows.length) DB.insert('DB_ChecklistScores', clRows);
-    if (projPatch) DB.update('DB_Projects', 'ProjectID', p.ProjectID, projPatch);
     DB.update('DB_Sessions', 'SessionID', s.SessionID, sp);
     DB.insert('DB_SessionHistory', logs);
-    return { ok: true, sessionId: s.SessionID, reviews: reviews.length, newTasks: newAsg.length, newRoutines: raRows.length, occurrences: occRows.length,
-      checklistPct: clStat ? clStat.pct : null };
+    return { ok: true, sessionId: s.SessionID, reviews: reviews.length, newTasks: newAsg.length, newRoutines: raRows.length, occurrences: occRows.length };
   });
 }
 
@@ -776,8 +689,8 @@ function apiGetPlan(sessionId) {
   var groups = { DAILY: [], WEEKLY: [], BIWEEKLY: [], MONTHLY: [], PERIODIC: [] };
   ras.forEach(function (r) {
     var lr = L.routine[r.RoutineID] || {};
-    (groups[r.FrequencyCode] || groups.PERIODIC).push({ RAID: r.RAID, RoutineName: r.RoutineName, RoutineType: r.RoutineType, Frequency: lr.FrequencyText,
-      IsRoadmap: !!lr.IsRoadmap, Code: r.RoadmapCode || lr.Code || '', WhenWhere: r.WhenWhere || '', Indicator: lr.IsRoadmap ? lr.Evidence : '',
+    (groups[r.FrequencyCode] || groups.PERIODIC).push({ RAID: r.RAID, RoutineName: r.RoutineName, RoutineType: r.RoutineType, Frequency: lr.FrequencyText || freqText_(r.FrequencyCode),
+      WhenWhere: r.WhenWhere || '',
       Summary: lr.SummaryEg, Steps: (L.rsteps[r.RoutineID] || []).map(function (x) { return { no: x.StepNo, title: x.StepTitle, text: x.Instruction }; }),
       Output: lr.Output, Evidence: lr.Evidence, Responsible: r.Responsible, CustomNote: r.CustomNote, Paper: lr.PaperAlternative, IsNew: r.StartSessionID === s.SessionID });
   });
@@ -790,23 +703,9 @@ function apiGetPlan(sessionId) {
       Supporting: (L.strategy[s.SupportingStrategyID] || {}).StrategyName || '', Continued: s.ContinuedFocus === C.YES },
     newTasks: newTasks, continuing: continuing.filter(function (c) { return !c.Paused; }), paused: continuing.filter(function (c) { return c.Paused; }),
     routines: groups, mentorSummary: s.MentorSummary, nextSession: s.PlanEnd,
-    checklist: planChecklist_(s), businessResult: s.BusinessResultNote, afterTrainingDay: s.AfterTrainingDay || ''
+    businessResult: s.BusinessResultNote, afterTrainingDay: s.AfterTrainingDay || ''
   };
 }
-/** Checklist summary for a saved session: score now vs first session, and the items still «لأ/ساعات». */
-function planChecklist_(s) {
-  var L = lib_();
-  var all = DB.all('DB_ChecklistScores').filter(function (c) { return c.ProjectID === s.ProjectID; });
-  var mine = all.filter(function (c) { return c.SessionID === s.SessionID; });
-  if (!mine.length) return null;
-  var nos = uniq_(all.map(function (c) { return String(c.SessionNo); })).map(Number).sort(function (a, b) { return a - b; });
-  var first = all.filter(function (c) { return +c.SessionNo === nos[0]; });
-  var now = checklistPct_(mine), base = checklistPct_(first);
-  var gaps = mine.filter(function (c) { return c.Value === C.CL_NO || c.Value === C.CL_SOME; }).map(function (c) {
-    var it = L.checkItem[c.ItemID] || {}; return { text: it.RoutineText, domain: it.Domain, value: c.Value }; });
-  return { pct: now.pct, does: now.does, some: now.some, no: now.no, applicable: now.applicable, firstPct: base.pct, firstSessionNo: nos[0], gaps: gaps };
-}
-
 function esc_(t) { return str_(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
 function apiPlanHtml(sessionId) {
@@ -863,7 +762,6 @@ function apiPlanHtml(sessionId) {
       o.push('<div class="card"><h3>' + esc_(r.RoutineName) + (r.IsNew ? '<span class="tag">جديد</span>' : '') + '<span class="tag">' + esc_(r.Frequency) + '</span></h3>');
       if (r.Summary) o.push('<div class="eg">' + esc_(r.Summary) + '</div>');
       if (r.WhenWhere) o.push('<div class="kv"><b>إمتى وفين:</b> ' + esc_(r.WhenWhere) + '</div>');
-      if (r.Indicator) o.push('<div class="kv"><b>هنتابعه بـ:</b> ' + esc_(r.Indicator) + '</div>');
       if (r.CustomNote) o.push('<div class="kv"><b>ملاحظة المنتور:</b> ' + esc_(r.CustomNote) + '</div>');
       o.push('<ol>' + r.Steps.map(function (x) { return '<li><b>' + esc_(x.title) + ':</b> ' + esc_(x.text) + '</li>'; }).join('') + '</ol>');
       o.push('<div class="kv"><b>المسؤول:</b> ' + esc_(r.Responsible) + ' &nbsp; <b>الدليل:</b> ' + esc_(r.Evidence) + '</div>');
@@ -871,12 +769,6 @@ function apiPlanHtml(sessionId) {
       o.push('</div>');
     });
   });
-  if (P.checklist) {
-    var ck = P.checklist;
-    o.push('<h2>📋 تشيك ليست الروتينات</h2><div class="card"><div class="kv"><b>الدرجة النهارده:</b> ' + (ck.pct === null ? '—' : ck.pct + '%') +
-      ' (بيعملها ' + ck.does + ' · ساعات ' + ck.some + ' · لأ ' + ck.no + ')' + (ck.firstSessionNo !== h.SessionNo && ck.firstPct !== null ? ' &nbsp; <b>في أول جلسة:</b> ' + ck.firstPct + '%' : '') + '</div>' +
-      (ck.gaps.length ? '<div class="kv"><b>روتينات لسه محتاجة شغل:</b> ' + ck.gaps.map(function (g) { return esc_(g.text) + ' <span class="muted">(' + esc_(g.value) + ')</span>'; }).join('؛ ') + '</div>' : '') + '</div>');
-  }
   if (P.paused.length) o.push('<h2>⏸ مهام موقوفة مؤقتًا</h2><div class="muted">' + P.paused.map(function (c) { return esc_(c.TaskName); }).join('، ') + '</div>');
   o.push('<h2>📌 الجلسة الجاية</h2><div class="card"><div class="kv"><b>الميعاد:</b> ' + esc_(P.nextSession) + '</div><div class="kv">هات معاك الأدلة المطلوبة (صور، الدفتر، لقطات شاشة) وأرقام الأسبوع، وهنراجع كل مهمة مع بعض.</div>' +
     (P.mentorSummary ? '<div class="kv"><b>كلمة المنتور:</b> ' + esc_(P.mentorSummary) + '</div>' : '') + '</div>');
@@ -902,160 +794,133 @@ function apiPlanText(sessionId) {
   var any = false;
   ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'PERIODIC'].forEach(function (k) { if (P.routines[k].length) { if (!any) { o.push(''); o.push('*📅 الروتين:*'); any = true; }
     o.push(names[k] + ': ' + P.routines[k].map(function (r) { return r.RoutineName + (r.WhenWhere ? ' (' + r.WhenWhere + ')' : ''); }).join('، ')); } });
-  if (P.checklist && P.checklist.pct !== null) { o.push(''); o.push('📋 تشيك ليست الروتينات: ' + P.checklist.pct + '%' + (P.checklist.firstSessionNo !== h.SessionNo && P.checklist.firstPct !== null ? ' (أول جلسة ' + P.checklist.firstPct + '%)' : '')); }
   o.push(''); o.push('📌 الجلسة الجاية: ' + P.nextSession + ' — هات الأدلة والأرقام معاك.');
   return o.join('\n');
 }
 
 /* ------------------------------------------------------------------ session sheet (print) */
 /**
- * Everything from one saved session, in full, for printing (several A4 pages if needed — nothing is hidden or shortened).
- * Task and routine texts come straight from the libraries (or the instruction snapshot taken when the task was assigned).
+ * The printed sheet «خطتك لحد الجلسة الجاية» (program template): project, mentor, session number,
+ * every open task with all of its library steps (one tick box per step) and its evidence, and every active routine
+ * with a tick box for each day of the week. The same layout prints empty as a handwritten template.
  */
 function apiSessionSheet(sessionId) {
-  var P = apiGetPlan(sessionId), L = lib_();
+  var L = lib_();
   var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
+  if (!s) throw AppError('الجلسة غير موجودة');
+  if (s.Status !== C.SES_SAVED) throw AppError('الورقة بتطلع بعد حفظ الجلسة');
+  var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === s.ProjectID; })[0] || {};
+  var mentor = DB.all('DB_Mentors').filter(function (m) { return m.MentorID === s.MentorID; })[0] || {};
   var asgAll = DB.all('DB_TaskAssignments').filter(function (a) { return a.ProjectID === s.ProjectID; });
-  var asg = index_(asgAll, 'AssignmentID');
-  var fullTask = function (a, base) {   // every library field for a task, in its order
+  var revBy = index_(DB.all('DB_TaskReviews').filter(function (r) { return r.SessionID === sessionId; }), 'AssignmentID');
+  var task = function (a, extra) {
     var act = L.action[a.TaskID] || {};
-    var lib = (L.steps[a.TaskID] || []).map(function (x) { return { no: x.StepNo, title: x.StepTitle, text: x.Instruction, check: x.CheckQuestion }; });
-    return Object.assign({}, base || {}, { TaskID: a.TaskID, TaskName: a.TaskName, Purpose: act.Purpose || '', Summary: act.SummaryEg || '', Prerequisites: act.Prerequisites || '',
-      Time: act.EstimatedTime || '', Frequency: act.FrequencyText || '', Steps: lib, Snapshot: lib.length ? '' : (a.StepsSnapshot || a.CustomInstructions || ''),
-      Deliverable: a.Deliverable || act.Deliverable || '', Evidence: a.EvidenceRequired || act.Evidence || '', Completion: act.CompletionIndicator || '', Outcome: act.OutcomeIndicator || '',
-      Cautions: act.Cautions || '', Alternative: act.LowResourceAlternative || '', ReviewQuestion: act.ReviewQuestion || '', Responsible: a.Responsible || act.Responsible || '',
-      CustomInstructions: a.TaskID === 'CUSTOM' ? '' : (a.CustomInstructions || ''), Target: a.TargetNote || '', Origin: a.Origin || '' });
+    var steps = (L.steps[a.TaskID] || []).map(function (x) { return { title: str_(x.StepTitle), text: str_(x.Instruction) }; });
+    if (!steps.length) steps = str_(a.StepsSnapshot || a.CustomInstructions).split(/\n+/).map(function (l) { return l.replace(/^\s*\d+[.)\-]\s*/, '').trim(); })
+      .filter(String).map(function (l) { return { title: '', text: l }; });
+    var notes = [];
+    if (a.TaskID !== 'CUSTOM' && str_(a.CustomInstructions)) notes.push('ملاحظة المنتور: ' + str_(a.CustomInstructions));
+    if (str_(a.TargetNote)) notes.push('المستهدف: ' + str_(a.TargetNote));
+    var deliverable = str_(a.Deliverable || act.Deliverable), evidence = str_(a.EvidenceRequired || act.Evidence);
+    return { name: a.TaskName, deadline: extra.deadline || '', tag: extra.tag || '', notes: notes, steps: steps,
+      evidence: evidence, deliverable: deliverable && deliverable !== evidence ? deliverable : '' };
   };
-  P.newTasks = asgAll.filter(function (a) { return a.SessionID === sessionId; }).map(function (a) { return fullTask(a, { Deadline: a.OriginalDeadline }); });
-  P.continuing = P.continuing.map(function (c) { var a = asg[c.AssignmentID] || {}; return fullTask(a, c); });
-  P.reviews = DB.all('DB_TaskReviews').filter(function (r) { return r.SessionID === sessionId; }).map(function (r) {
-    var a = asg[r.AssignmentID] || {};
-    return { TaskName: a.TaskName || r.TaskID, Status: r.Status, Decision: r.Decision, Note: r.ImplementationNote, Result: r.ActualResult, NewDeadline: r.NewDeadline,
-      Barriers: r.BarrierCategories, Evidence: r.EvidenceNote || r.EvidenceLink, HasEvidence: r.HasEvidence === C.YES, Adjustment: r.Adjustment };
-  });
-  Object.keys(P.routines).forEach(function (k) { P.routines[k] = P.routines[k].map(function (r) {
-    var ra = DB.all('DB_RoutineAssignments').filter(function (x) { return x.RAID === r.RAID; })[0] || {}, lr = L.routine[ra.RoutineID] || {};
-    return Object.assign(r, { Purpose: lr.Purpose || '', WhenToDo: lr.WhenToDo || '', Mechanism: lr.Mechanism || '', Output: lr.Output || '', Evidence: lr.Evidence || r.Evidence || '',
-      Steps: (L.rsteps[ra.RoutineID] || []).map(function (x) { return { no: x.StepNo, title: x.StepTitle, text: x.Instruction, check: x.CheckQuestion }; }),
-      Responsible: r.Responsible || lr.Responsible || '', Paper: lr.PaperAlternative || '', ExpectedResult: lr.IsRoadmap ? lr.Purpose : '', Domain: lr.Domain || '' });
-  }); });
-  var allKv = DB.all('DB_KPIValues').filter(function (v) { return v.ProjectID === s.ProjectID; });
-  P.kpis = allKv.filter(function (v) { return v.SessionID === sessionId; }).map(function (v) {
-    var k = L.kpi[v.KPIID] || {};
-    var prev = allKv.filter(function (x) { return x.KPIID === v.KPIID && +x.SessionNo < +s.SessionNo; }).sort(function (a, b) { return a.SessionNo - b.SessionNo; });
-    return { name: k.KPIName || v.KPIID, unit: k.Unit || '', value: v.Value, prev: prev.length ? prev[prev.length - 1].Value : null, direction: k.Direction || '' };
-  });
-  var cl = DB.all('DB_ChecklistScores').filter(function (c) { return c.SessionID === sessionId; });
-  P.checklistItems = cl.length ? L.checklist.map(function (it) { var c = cl.filter(function (x) { return x.ItemID === it.ItemID; })[0] || {};
-    return { Domain: it.Domain, text: it.RoutineText, freq: it.FrequencyText, ask: it.EvidenceToAsk, value: c.Value || '', note: c.Note || '' }; }) : [];
-  P.readiness = s.Readiness; P.workloadNote = s.WorkloadNote; P.isFirst = +s.SessionNo === 1;
-  return P;
+  var tasks = asgAll.filter(function (a) { return a.SessionID === sessionId; }).map(function (a) { return task(a, { deadline: a.OriginalDeadline }); });
+  asgAll.filter(function (a) { var r = revBy[a.AssignmentID]; return r && C.CLOSING_DECISIONS.indexOf(r.Decision) < 0 && r.Decision !== C.DEC_PAUSE; })
+    .forEach(function (a) { var r = revBy[a.AssignmentID]; tasks.push(task(a, { deadline: r.NewDeadline || a.CurrentDeadline, tag: 'مكمّلة من الجلسة ' + a.SessionNo })); });
+  var order = { DAILY: 1, WEEKLY: 2, BIWEEKLY: 3, MONTHLY: 4 };
+  var routines = DB.all('DB_RoutineAssignments').filter(function (r) {
+    return r.ProjectID === s.ProjectID && r.StartDate <= s.PlanEnd && (r.Status === C.RS_ACTIVE || (r.EndDate && r.EndDate > s.SessionDate)); })
+    .sort(function (a, b) { return (order[a.FrequencyCode] || 9) - (order[b.FrequencyCode] || 9); })
+    .map(function (r) { var lr = L.routine[r.RoutineID] || {};
+      return { name: r.RoutineName, freq: lr.FrequencyText || freqText_(r.FrequencyCode), when: str_(r.WhenWhere), note: str_(r.CustomNote) }; });
+  return { project: str_(p.OwnerName) || str_(p.ProjectName), projectName: str_(p.OwnerName) && str_(p.ProjectName) ? str_(p.ProjectName) : '',
+    mentor: mentor.MentorName || '', sessionNo: s.SessionNo, sessionDate: s.SessionDate, nextSession: s.PlanEnd, tasks: tasks, routines: routines };
 }
 
 function dt_(d) { return '<bdi dir="ltr">' + esc_(d) + '</bdi>'; }
-function apiSessionSheetHtml(sessionId, forPdf) {
-  var P = apiSessionSheet(sessionId), h = P.header, f = P.focus, o = [];
-  var cb = '<span class="cb"></span>';
-  var kv = function (label, val) { return str_(val) ? '<div class="kv"><span class="lbl">' + label + ':</span> ' + esc_(val) + '</div>' : ''; };
-  var steps = function (list) { return '<ol class="steps">' + list.map(function (x) {
-    return '<li>' + cb + '<span class="no">' + x.no + '.</span> <b>' + esc_(x.title) + '</b>' + (x.text ? ': ' + esc_(x.text) : '') + (x.check ? '<div class="chk">سؤال التأكد: ' + esc_(x.check) + '</div>' : '') + '</li>'; }).join('') + '</ol>'; };
-  o.push('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>ورقة الجلسة ' + h.SessionNo + ' — ' + esc_(h.OwnerName || h.ProjectName) + '</title><style>' +
-    '@page{size:A4;margin:14mm 13mm}*{box-sizing:border-box}html,body{margin:0;background:#fff}bdi{white-space:nowrap}' +
-    'body{font-family:"Noto Sans Arabic","Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;color:#26343a;font-size:11.5pt;line-height:1.6}' +
-    '.page{max-width:184mm;margin:0 auto;padding:6mm 0}' +
-    'h1{font-size:17pt;margin:0;color:#1f5f68}.sub{color:#5f6e73;margin-top:2px}' +
-    '.meta{margin:8px 0 4px;padding:8px 10px;border:1px solid #dbe4e6;border-radius:6px}.meta div{display:inline-block;margin-inline-end:16px}.meta b{font-weight:600}' +
-    'h2{font-size:13pt;color:#1f5f68;margin:18px 0 6px;padding-bottom:3px;border-bottom:1.5px solid #c9d8db;page-break-after:avoid}' +
-    'h3{font-size:12pt;margin:0 0 4px}.lbl{color:#5f6e73}.kv{margin:2px 0}.mut{color:#7a878b}' +
-    '.task{border:1px solid #dbe4e6;border-radius:6px;padding:8px 11px;margin:9px 0}.task h3{break-after:avoid;page-break-after:avoid}.kv{break-inside:avoid}' +
-    '.task .eg{background:#f5f8f6;border-inline-start:3px solid #8db89c;padding:4px 8px;margin:5px 0;border-radius:3px}' +
-    'ol.steps{list-style:none;margin:5px 0;padding:0}ol.steps li{margin:4px 0;padding-inline-start:1.5em;text-indent:-1.5em;page-break-inside:avoid}' +
-    '.chk{color:#5f6e73;font-size:.92em;text-indent:0}.no{color:#5f6e73}' +
-    '.cb{display:inline-block;width:.85em;height:.85em;border:1.4px solid #7d8b90;border-radius:2px;margin-inline-end:.5em;vertical-align:-.08em;text-indent:0}' +
-    '.days{white-space:nowrap}.days .cb{width:.75em;height:.75em;margin-inline-end:3px}' +
-    'table.t{width:100%;border-collapse:collapse;font-size:.95em;margin:4px 0}table.t td,table.t th{border:1px solid #dbe4e6;padding:4px 6px;text-align:right;vertical-align:top}table.t th{background:#f3f6f7;font-weight:600}' +
-    '.good{color:#2f7a4f}.bad{color:#a8463f}.warnc{color:#8a5a10}' +
-    '.note{border-inline-start:3px solid #c9a35a;background:#fbf8f1;padding:7px 10px;margin:8px 0;border-radius:3px}' +
-    '.toolbar{position:sticky;top:0;background:#fff;padding:8px 0;border-bottom:1px solid #eee;margin-bottom:6px;text-align:left}' +
-    '.toolbar button{font:inherit;padding:6px 16px;border-radius:6px;border:1px solid #1f5f68;background:#1f5f68;color:#fff;cursor:pointer}' +
-    '@media print{.toolbar{display:none}.page{padding:0}}</style></head><body><div class="page">');
-  if (!forPdf) o.push('<div class="toolbar"><button onclick="window.print()">طباعة</button></div>');
-  o.push('<h1>' + esc_(h.OwnerName || h.ProjectName) + '</h1><div class="sub">' + esc_(h.ProjectName) + (h.BusinessType ? ' — ' + esc_(h.BusinessType) : '') + (h.DataType === C.TEST ? ' — بيانات تجريبية' : '') + '</div>');
-  o.push('<div class="meta"><div><b>الجلسة رقم:</b> ' + h.SessionNo + '</div><div><b>تاريخ الجلسة:</b> ' + dt_(h.SessionDate) + '</div><div><b>الجلسة الجاية:</b> ' + dt_(P.nextSession) + '</div>' +
-    '<div><b>المنتور:</b> ' + esc_(h.MentorName) + '</div>' + (h.Round ? '<div><b>الدورة:</b> ' + esc_(h.Round) + '</div>' : '') + (P.afterTrainingDay ? '<div><b>بعد يوم التدريب:</b> ' + esc_(P.afterTrainingDay) + '</div>' : '') +
-    (h.Readiness ? '<div><b>استعداد صاحب المشروع:</b> ' + esc_(h.Readiness) + ' من 5</div>' : '') + '</div>');
-  // 1. what happened
-  o.push('<h2>اللي حصل من الجلسة اللي فاتت</h2>');
-  if (P.businessResult) o.push('<div class="kv">' + esc_(P.businessResult) + '</div>');
-  if (P.kpis.length) o.push('<table class="t"><tr><th>الرقم</th><th>دلوقتي</th><th>قبل كده</th></tr>' + P.kpis.map(function (k) {
-    var ch = k.prev !== null && k.value !== null ? k.value - k.prev : null;
-    var good = ch === null || ch === 0 ? '' : (k.direction === 'أعلى أفضل' ? (ch > 0 ? 'good' : 'bad') : k.direction === 'أقل أفضل' ? (ch < 0 ? 'good' : 'bad') : '');
-    return '<tr><td>' + esc_(k.name) + '</td><td class="' + good + '"><b>' + esc_(k.value) + '</b> ' + esc_(k.unit) + '</td><td>' + (k.prev === null ? '—' : esc_(k.prev) + ' ' + esc_(k.unit)) + '</td></tr>'; }).join('') + '</table>');
-  if (P.reviews.length) o.push('<table class="t"><tr><th>المهمة اللي فاتت</th><th>اتعملت؟</th><th>القرار</th><th>حصل إيه / الدليل</th></tr>' + P.reviews.map(function (r) {
-    var cls = r.Status === C.ST_DONE ? 'good' : (r.Status === C.ST_NOT || r.Status === C.ST_BLOCK) ? 'bad' : 'warnc';
-    return '<tr><td>' + esc_(r.TaskName) + '</td><td class="' + cls + '">' + esc_(r.Status) + '</td><td>' + esc_(r.Decision) + (r.NewDeadline ? '<div class="mut">لحد ' + dt_(r.NewDeadline) + '</div>' : '') + '</td><td>' +
-      [r.Note, r.Result, r.Evidence ? 'الدليل: ' + r.Evidence : '', r.Barriers ? 'العائق: ' + r.Barriers : '', r.Adjustment ? 'التعديل: ' + r.Adjustment : ''].filter(Boolean).map(esc_).join('<br>') + '</td></tr>'; }).join('') + '</table>');
-  if (!P.businessResult && !P.kpis.length && !P.reviews.length) o.push('<div class="mut">' + (P.isFirst ? 'دي أول جلسة (جلسة التشخيص).' : 'متسجلش حاجة.') + '</div>');
-  // 2. focus
-  if (f.Problem) {
-    o.push('<h2>تركيزنا الفترة دي</h2>' + kv('المشكلة', f.Problem) + (f.Causes.length ? '<div class="kv"><span class="lbl">السبب:</span> ' + f.Causes.map(function (c) { return esc_(c.text); }).join('؛ ') + '</div>' : '') +
-      kv('الطريقة', f.Strategy + (f.Supporting ? ' + ' + f.Supporting : '')) + kv('هدفها', f.StrategyAim) + kv('التحسن المتوقع', f.Expected));
-  }
-  // 3. new tasks — complete, as in the library
-  var taskBlock = function (t, i, extra) {
-    var b = '<div class="task"><h3>' + cb + (i + 1) + '. ' + esc_(t.TaskName) + '</h3>' + (extra || '');
-    b += kv('ليه المهمة دي', t.Purpose);
-    if (t.Summary) b += '<div class="eg">' + esc_(t.Summary) + '</div>';
-    if (t.CustomInstructions) b += kv('ملاحظة المنتور', t.CustomInstructions);
-    b += kv('محتاج إيه قبل ما تبدأ', t.Prerequisites) + kv('الوقت التقريبي', t.Time) + kv('التكرار', t.Frequency);
-    if (t.Steps.length) b += '<div class="kv"><span class="lbl">الخطوات:</span></div>' + steps(t.Steps);
-    else if (t.Snapshot) b += '<div class="kv"><span class="lbl">الخطوات:</span></div><ol class="steps">' + str_(t.Snapshot).split('\n').filter(function (x) { return str_(x); }).map(function (x) { return '<li>' + cb + esc_(x) + '</li>'; }).join('') + '</ol>';
-    b += kv('المطلوب في الآخر', t.Deliverable) + kv('الدليل اللي يجيبه الجلسة الجاية', t.Evidence) + kv('نعرف إنها خلصت لما', t.Completion) + kv('النتيجة اللي بنستناها', t.Outcome) + kv('الرقم المستهدف', t.Target) +
-      kv('لو الإمكانيات محدودة', t.Alternative) + kv('خلي بالك', t.Cautions) + kv('هنسأل في الجلسة الجاية', t.ReviewQuestion);
-    return b + '</div>';
-  };
-  o.push('<h2>المهام الجديدة (' + P.newTasks.length + ')</h2>');
-  if (!P.newTasks.length) o.push('<div class="mut">مفيش مهام جديدة الجلسة دي.</div>');
-  P.newTasks.forEach(function (t, i) { o.push(taskBlock(t, i, '<div class="kv"><span class="lbl">آخر ميعاد:</span> <b>' + dt_(t.Deadline) + '</b>' + (t.Responsible ? ' &nbsp;·&nbsp; <span class="lbl">المسؤول:</span> ' + esc_(t.Responsible) : '') + '</div>')); });
-  // 4. continuing tasks — also complete
-  if (P.continuing.length) {
-    o.push('<h2>مهام مستمرة من جلسات قبل كده (' + P.continuing.length + ')</h2>');
-    P.continuing.forEach(function (t, i) { o.push(taskBlock(t, i, '<div class="kv"><span class="lbl">من جلسة:</span> ' + esc_(t.AssignedSessionNo) + ' &nbsp;·&nbsp; <span class="lbl">الميعاد الجديد:</span> <b>' + dt_(t.Deadline) + '</b>' +
-      (t.Adjustment ? ' &nbsp;·&nbsp; <span class="lbl">التعديل:</span> ' + esc_(t.Adjustment) : '') + '</div>')); });
-  }
-  if (P.paused.length) o.push('<div class="kv"><span class="lbl">مهام موقوفة مؤقتًا:</span> ' + P.paused.map(function (c) { return esc_(c.TaskName); }).join('، ') + '</div>');
-  // 5. routines — complete
-  var names = { DAILY: 'كل يوم', WEEKLY: 'كل أسبوع', BIWEEKLY: 'كل أسبوعين', MONTHLY: 'كل شهر', PERIODIC: 'عند الحاجة' };
-  var rc = 0; Object.keys(P.routines).forEach(function (k) { rc += P.routines[k].length; });
-  o.push('<h2>الروتين المستمر (' + rc + ')</h2>');
-  if (!rc) o.push('<div class="mut">مفيش روتين.</div>');
-  ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'PERIODIC'].forEach(function (k) { P.routines[k].forEach(function (r) {
-    var n = k === 'DAILY' ? 7 : 1, days = ''; for (var d = 0; d < n; d++) days += '<span class="cb"></span>';
-    var b = '<div class="task"><h3>' + esc_(r.RoutineName) + ' <span class="mut" style="font-weight:400">(' + names[k] + (r.IsNew ? '، جديد' : '') + ')</span></h3>' +
-      '<div class="kv"><span class="lbl">علّم كل مرة تعملها:</span> <span class="days">' + days + '</span></div>';
-    b += kv('إمتى وفين', r.WhenWhere) + kv('ليه', r.Purpose) + (r.Summary && r.Summary !== r.Purpose ? '<div class="eg">' + esc_(r.Summary) + '</div>' : '') + kv('إمتى تتعمل', r.WhenToDo) + kv('إزاي باختصار', r.Mechanism);
-    if (r.Steps.length) b += '<div class="kv"><span class="lbl">الخطوات:</span></div>' + steps(r.Steps);
-    b += kv('المسؤول', r.Responsible) + kv('المخرج', r.Output) + kv(r.Code ? 'هنتابعه بـ' : 'الدليل', r.Indicator || r.Evidence) + kv('ملاحظة المنتور', r.CustomNote) + kv('بديل بسيط', r.Paper);
-    o.push(b + '</div>'); }); });
-  // 6. Assiut checklist — every item
-  if (P.checklistItems.length) {
-    var ck = P.checklist || {};
-    o.push('<h2>تشيك ليست الروتينات — الدرجة ' + (ck.pct === null || ck.pct === undefined ? '—' : ck.pct + '%') + (ck.firstSessionNo && ck.firstSessionNo !== h.SessionNo && ck.firstPct !== null ? ' (أول جلسة ' + ck.firstPct + '%)' : '') + '</h2>');
-    o.push('<table class="t"><tr><th>المجال</th><th>الروتين</th><th>التكرار</th><th>الوضع</th><th>ملاحظة</th></tr>' + P.checklistItems.map(function (c) {
-      var cls = c.value === C.CL_DOES ? 'good' : c.value === C.CL_NO ? 'bad' : c.value === C.CL_SOME ? 'warnc' : 'mut';
-      return '<tr><td>' + esc_(c.Domain) + '</td><td>' + esc_(c.text) + '</td><td>' + esc_(c.freq) + '</td><td class="' + cls + '">' + esc_(c.value) + '</td><td>' + esc_(c.note) + '</td></tr>'; }).join('') + '</table>');
-  }
-  // 7. mentor message + next session
-  var bring = uniq_(P.newTasks.concat(P.continuing).map(function (t) { return str_(t.Evidence); }));
-  o.push('<h2>كلمة المنتور والجلسة الجاية</h2>');
-  if (P.mentorSummary) o.push('<div class="note">' + esc_(P.mentorSummary) + '</div>');
-  if (P.workloadNote) o.push(kv('اتفقنا على', P.workloadNote));
-  o.push('<div class="kv"><span class="lbl">الجلسة الجاية:</span> <b>' + dt_(P.nextSession) + '</b></div>');
-  o.push('<div class="kv"><span class="lbl">هات معاك:</span></div><ul style="margin:2px 0;padding-inline-start:20px">' + bring.map(function (x) { return '<li>' + esc_(x) + '</li>'; }).join('') +
-    '<li>أرقام الفترة (البيع، المصاريف، الطلبات…)</li><li>دليل الروتين: الكارت أو الدفتر أو صور</li></ul>');
-  o.push('</div></body></html>');
+
+var SHEET_DAYS_ = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
+var SHEET_CSS_ = '@page{size:A4;margin:9mm 9mm 10mm}*{box-sizing:border-box}html,body{margin:0;background:#fff}' +
+  'body{font-family:Tajawal,"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;color:#1a1a1a;font-size:10.5pt;line-height:1.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+  '.sheet{max-width:192mm;margin:0 auto;padding:4mm 0}' +
+  '.hd{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #b72b35;padding-bottom:4mm;margin-bottom:4mm}' +
+  '.hd img.a{height:12mm}.hd img.s{height:16mm}.hd .t{text-align:center;flex:1}.hd h1{color:#b72b35;font-size:21pt;margin:0;line-height:1.2;font-weight:800}.hd .sub{color:#777;font-size:9pt}' +
+  '.meta{display:flex;align-items:center;gap:3mm;margin:0 0 4mm}.meta b{white-space:nowrap;font-size:10.5pt}' +
+  '.pill{border:1.3px solid #b72b35;border-radius:6mm;min-height:9mm;padding:1mm 4mm;display:flex;align-items:center;font-weight:600}' +
+  '.meta .p1{flex:3}.meta .p2{flex:2.2}.meta .p3{flex:0 0 17mm;justify-content:center}' +
+  '.sec{display:flex;align-items:center;gap:3mm;margin:2mm 0 3mm;break-after:avoid;page-break-after:avoid}' +
+  '.sec .pill{color:#b72b35;font-weight:800;font-size:12.5pt;min-height:8.5mm;padding:0 7mm}.sec .note{color:#555;font-size:9pt}' +
+  'table.g{width:100%;border-collapse:collapse;margin-bottom:5mm}table.g thead{display:table-header-group}' +
+  'table.g th{background:#b72b35;color:#fff;font-weight:700;text-align:right;padding:2.2mm 2.5mm;font-size:10.5pt;border:1px solid #b72b35}' +
+  'table.g td{border:1px solid #d9c3c5;vertical-align:top;padding:2mm 2.5mm}table.g tr{break-inside:avoid;page-break-inside:avoid}' +
+  'table.g td.done{width:13mm;vertical-align:middle;text-align:center}.big{display:inline-block;width:8.5mm;height:8.5mm;border:1.4px solid #b72b35;border-radius:2.2mm}' +
+  'table.g td.num{width:8mm;text-align:center;vertical-align:middle;color:#b72b35;font-weight:800;font-size:13pt}' +
+  'td.task{width:24%}td.task .n{font-weight:700;font-size:11pt}td.task .m{color:#666;font-size:8.8pt;margin-top:1mm}td.ev{width:19%;font-size:9.5pt}td.ev .m{color:#666;font-size:8.8pt;margin-top:1.5mm}' +
+  '.cb{display:inline-block;flex:none;width:3.6mm;height:3.6mm;border:1.2px solid #b72b35;border-radius:1mm;margin-top:.9mm}' +
+  '.st{display:flex;gap:2mm;align-items:flex-start;margin:0 0 1.6mm;font-size:9.8pt}.st:last-child{margin-bottom:0}.st b{font-weight:700}' +
+  '.blank .st{min-height:5.6mm;align-items:center}.blank .ft img{height:17mm}.blank .ft{margin-top:-3mm}.blank table.g{margin-bottom:3.5mm}.blank .hd{margin-bottom:3mm}' +
+  'table.r td.d{width:9.5mm;text-align:center;vertical-align:middle;padding:1.5mm 0}table.r th.d{width:9.5mm;text-align:center;padding:2mm 0;font-size:9pt}' +
+  'table.r td.f{width:22mm;font-size:9.5pt;vertical-align:middle}table.r td.rn{vertical-align:middle}table.r td.rn .m{color:#666;font-size:8.8pt}.blank table.r td{height:8.6mm}' +
+  '.ft{display:flex;justify-content:space-between;align-items:flex-end;gap:6mm;break-inside:avoid;page-break-inside:avoid}.ft img{height:24mm;opacity:.9}.ft .nx{font-size:10pt;color:#444;padding-bottom:3mm}' +
+  '.toolbar{position:sticky;top:0;background:#fff;padding:8px 0;border-bottom:1px solid #eee;margin-bottom:8px;text-align:left}' +
+  '.toolbar button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #b72b35;background:#b72b35;color:#fff;cursor:pointer}' +
+  '.sheetbreak{break-before:page;page-break-before:always}@media print{.toolbar{display:none}.sheet{padding:0}}';
+
+/** One sheet's body (no <html>): d = apiSessionSheet() result, or null for the empty handwritten template. */
+function sheetBody_(d) {
+  var blank = !d, A = typeof SHEET_ASSETS_ !== 'undefined' ? SHEET_ASSETS_ : {};
+  d = d || { project: '', mentor: '', sessionNo: '', tasks: [], routines: [] };
+  var cb = '<span class="cb"></span>', o = [];
+  o.push('<div class="sheet' + (blank ? ' blank' : '') + '"><div class="hd">' + (A.athar ? '<img class="a" src="' + A.athar + '" alt="athar">' : '<span></span>') +
+    '<div class="t"><h1>خطتك لحد الجلسة الجاية</h1><div class="sub">' + esc_(C.PROGRAM_NAME) + '</div></div>' +
+    (A.stc ? '<img class="s" src="' + A.stc + '" alt="Save the Children">' : '<span></span>') + '</div>');
+  o.push('<div class="meta"><b>اسم المشروع</b><div class="pill p1">' + esc_(d.project) +
+    '</div><b>المنتور</b><div class="pill p2">' + esc_(d.mentor) + '</div><b>رقم الجلسة</b><div class="pill p3">' + esc_(d.sessionNo) + '</div></div>');
+  // tasks
+  o.push('<div class="sec"><span class="pill">المهام</span><span class="note">علّم ✓ في المربع الكبير لما المهمة تخلص، وفي الصغير لما تخلص كل خطوة.</span></div>');
+  o.push('<table class="g"><thead><tr><th style="width:13mm">خلصت</th><th style="width:8mm;text-align:center">#</th><th>المهمة</th><th>الخطوات</th><th>الدليل</th></tr></thead><tbody>');
+  var tasks = blank ? [{}, {}, {}, {}] : d.tasks;
+  if (!tasks.length) o.push('<tr><td colspan="5" style="color:#777;text-align:center;padding:4mm">مفيش مهام جديدة الفترة دي — التركيز على الروتينات.</td></tr>');
+  tasks.forEach(function (t, i) {
+    var steps = blank ? [{}, {}, {}, {}] : (t.steps.length ? t.steps : [{ text: 'نفّذ المهمة زي ما اتفقنا في الجلسة' }]);
+    var sub = [];
+    if (t.tag) sub.push(esc_(t.tag));
+    if (t.deadline) sub.push('آخر ميعاد: ' + dt_(t.deadline));
+    o.push('<tr><td class="done"><span class="big"></span></td><td class="num">' + (i + 1) + '</td><td class="task">' + (blank ? '' : '<div class="n">' + esc_(t.name) + '</div>' +
+      (sub.length ? '<div class="m">' + sub.join(' · ') + '</div>' : '') + (t.notes || []).map(function (n) { return '<div class="m">' + esc_(n) + '</div>'; }).join('')) +
+      '</td><td>' + steps.map(function (x) {
+        return '<div class="st">' + cb + '<div>' + (x.title ? '<b>' + esc_(x.title) + (x.text ? ':' : '') + '</b> ' : '') + esc_(x.text || '') + '</div></div>'; }).join('') +
+      '</td><td class="ev">' + (blank ? '' : esc_(t.evidence) + (t.deliverable ? '<div class="m">المطلوب في الآخر: ' + esc_(t.deliverable) + '</div>' : '')) + '</td></tr>');
+  });
+  o.push('</tbody></table>');
+  // routines
+  o.push('<div class="sec"><span class="pill">الروتينات</span><span class="note">علّم ✓ في كل يوم تعمل فيه الروتين.</span></div>');
+  o.push('<table class="g r"><thead><tr><th>الروتين</th><th style="width:22mm">التكرار</th>' + SHEET_DAYS_.map(function (x) { return '<th class="d">' + x + '</th>'; }).join('') + '</tr></thead><tbody>');
+  var routines = blank ? [{}, {}, {}, {}, {}] : d.routines;
+  if (!routines.length) o.push('<tr><td colspan="9" style="color:#777;text-align:center;padding:4mm">مفيش روتينات لسه.</td></tr>');
+  routines.forEach(function (r) {
+    var sub = [r.when ? 'إمتى وفين: ' + r.when : '', r.note || ''].filter(String);
+    o.push('<tr><td class="rn">' + (blank ? '' : '<b>' + esc_(r.name) + '</b>' + (sub.length ? '<div class="m">' + esc_(sub.join(' · ')) + '</div>' : '')) + '</td><td class="f">' + esc_(r.freq || '') + '</td>' +
+      SHEET_DAYS_.map(function () { return '<td class="d">' + cb + '</td>'; }).join('') + '</tr>');
+  });
+  o.push('</tbody></table>');
+  o.push('<div class="ft">' + (A.art ? '<img src="' + A.art + '" alt="">' : '<span></span>') +
+    '<div class="nx">' + (blank ? '' : (d.nextSession ? 'الجلسة الجاية: ' + dt_(d.nextSession) : '')) + '</div></div>');
+  o.push('</div>');
   return o.join('');
 }
+function sheetDoc_(title, body, withToolbar) {
+  return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + esc_(title) + '</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">' +
+    '<style>' + SHEET_CSS_ + '</style></head><body>' + (withToolbar ? '<div class="toolbar"><button onclick="window.print()">طباعة</button></div>' : '') + body + '</body></html>';
+}
+function apiSessionSheetHtml(sessionId, forPdf) {
+  var d = apiSessionSheet(sessionId);
+  return sheetDoc_('خطتك لحد الجلسة الجاية — ' + d.project + ' — جلسة ' + d.sessionNo, sheetBody_(d), !forPdf);
+}
+/** The same sheet with nothing filled in, for writing by hand. */
+function apiBlankSheetHtml() { return sheetDoc_('خطتك لحد الجلسة الجاية — نموذج فاضي', sheetBody_(null), false); }
 
 /* ------------------------------------------------------------------ dashboard */
 function inRange_(d, from, to) { return d && (!from || d >= from) && (!to || d <= to); }
@@ -1140,37 +1005,7 @@ function apiDashboard(F) {
       routineAdherence: rate_(o.filter(function (x) { return x.IsDone === C.YES; }).length, o.filter(function (x) { return x.IsPlanned === C.YES; }).length) };
   }).filter(function (x) { return x.projects || x.sessions; });
 
-  // Assiut roadmap: checklist score first vs latest per project, stable roadmap routines
-  var rmProjects = projects.filter(isRoadmapProject_);
-  var cls = DB.all('DB_ChecklistScores').filter(function (c) { return okRow(c, null, null); });
-  var raAll = DB.all('DB_RoutineAssignments').filter(function (r) { return pset[r.ProjectID]; });
-  var occAll = DB.all('DB_RoutineOccurrences').filter(function (o) { return pset[o.ProjectID]; });
-  var occByRA = group_(occAll, 'RAID');
-  var rmRows = rmProjects.map(function (p) {
-    var mine = cls.filter(function (c) { return c.ProjectID === p.ProjectID; });
-    var nos = uniq_(mine.map(function (c) { return String(c.SessionNo); })).map(Number).sort(function (a, b) { return a - b; });
-    var at = function (n) { return checklistPct_(mine.filter(function (c) { return +c.SessionNo === n; })).pct; };
-    var ras = raAll.filter(function (r) { return r.ProjectID === p.ProjectID && r.RoadmapCode; });
-    var active = ras.filter(function (r) { return r.Status === C.RS_ACTIVE; });
-    return { ProjectID: p.ProjectID, ProjectName: p.ProjectName, ProjectMode: p.ProjectMode || '', sessions: nos.length,
-      first: nos.length ? at(nos[0]) : null, last: nos.length ? at(nos[nos.length - 1]) : null,
-      roadmapRoutines: active.length, stable: active.filter(function (r) { return routineStability_(r, occByRA[r.RAID] || []).stable; }).length };
-  });
-  rmRows.forEach(function (r) { r.change = r.first !== null && r.last !== null && r.sessions > 1 ? Math.round((r.last - r.first) * 10) / 10 : null; });
-  var avg = function (k) { var v = rmRows.filter(function (r) { return r[k] !== null && r.sessions; }).map(function (r) { return r[k]; });
-    return v.length ? Math.round(v.reduce(function (a, b) { return a + b; }, 0) / v.length * 10) / 10 : null; };
-  var itemGaps = {};
-  rmRows.forEach(function (r) {
-    var mine = cls.filter(function (c) { return c.ProjectID === r.ProjectID; });
-    var lastNo = Math.max.apply(null, [0].concat(mine.map(function (c) { return +c.SessionNo; })));
-    mine.filter(function (c) { return +c.SessionNo === lastNo && (c.Value === C.CL_NO || c.Value === C.CL_SOME); }).forEach(function (c) { itemGaps[c.ItemID] = (itemGaps[c.ItemID] || 0) + 1; });
-  });
-  var roadmap = rmProjects.length ? { projects: rmRows.length, scored: rmRows.filter(function (r) { return r.sessions; }).length,
-    avgFirst: avg('first'), avgLast: avg('last'), roadmapRoutines: rmRows.reduce(function (a, r) { return a + r.roadmapRoutines; }, 0),
-    stable: rmRows.reduce(function (a, r) { return a + r.stable; }, 0), rows: rmRows,
-    gaps: Object.keys(itemGaps).map(function (k) { return { id: k, name: (L.checkItem[k] || {}).RoutineText || k, count: itemGaps[k] }; }).sort(function (a, b) { return b.count - a.count; }) } : null;
-
-  return { filters: F, metrics: m, roadmap: roadmap, barriers: Object.keys(barriers).map(function (k) { return { name: k, count: barriers[k] }; }).sort(function (a, b) { return b.count - a.count; }),
+  return { filters: F, metrics: m, barriers: Object.keys(barriers).map(function (k) { return { name: k, count: barriers[k] }; }).sort(function (a, b) { return b.count - a.count; }),
     topProblems: topProblems, topStrategies: topStrategies, topCauses: topCauses.slice(0, 10), performance: perf, byMentor: byMentor,
     rounds: uniq_(DB.all('DB_Projects').map(function (p) { return str_(p.Round); })) };
 }
@@ -1224,7 +1059,7 @@ function apiListSessions(opts) {
       OwnerName: p.OwnerName || '', ProjectName: p.ProjectName || '', Governorate: p.Governorate || '', Location: p.Location || '',
       MentorID: s.MentorID, MentorName: (mentors[s.MentorID] || {}).MentorName || '',
       ProblemName: s.FocusProblemID ? (L.problem[s.FocusProblemID] || {}).ProblemName || '' : '',
-      NewTasks: (tasks[s.SessionID] || []).length, ChecklistScorePct: s.ChecklistScorePct, MentorSummary: s.MentorSummary || '',
+      NewTasks: (tasks[s.SessionID] || []).length, MentorSummary: s.MentorSummary || '',
       DataType: s.DataType, SavedAt: s.SavedAt };
   }).sort(function (a, b) { return String(b.SessionDate).localeCompare(String(a.SessionDate)) || String(b.SavedAt).localeCompare(String(a.SavedAt)); });
 }
@@ -1247,7 +1082,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeSession, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, listSessions: apiListSessions, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

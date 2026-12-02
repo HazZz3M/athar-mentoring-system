@@ -70,7 +70,7 @@ table.t th{background:#f0f5f6;font-weight:700;color:#33474d;position:sticky;top:
 .hist{font-size:12.5px;background:#fafcfc;border:1px dashed var(--line);border-radius:8px;padding:6px 8px;margin:6px 0}
 .req::after{content:" *";color:var(--bad)}
 iframe.plan{width:100%;height:72vh;border:1px solid var(--line);border-radius:var(--r);background:#fff}
-/* records, roadmap list, error jump */
+/* records, routine list, error jump */
 .rec{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;display:flex;gap:10px;align-items:flex-start}
 .rec.on{border-color:var(--pri);background:#f6fbfb}.rec .ck{flex:none;display:grid;place-items:center;width:34px;height:34px;margin-top:2px}.rec .ck input{width:22px;height:22px}
 .rec .own{font-size:16.5px;font-weight:700;color:var(--pri)}.rec .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
@@ -168,18 +168,8 @@ function indexLib(lib){var L={};Object.keys(lib).forEach(function(k){L[k]=lib[k]
   L.area=idx(lib.LIB_Areas,'AreaID');L.problem=idx(lib.LIB_Problems,'ProblemID');L.cause=idx(lib.LIB_Causes,'CauseID');L.strategy=idx(lib.LIB_Strategies,'StrategyID');
   L.action=idx(lib.LIB_Actions,'TaskID');L.routine=idx(lib.LIB_Routines,'RoutineID');L.kpi=idx(lib.LIB_KPIs,'KPIID');L.steps=grp(lib.LIB_ActionSteps,'TaskID');L.rsteps=grp(lib.LIB_RoutineSteps,'RoutineID');
   L.lists={};(lib.LIB_Lists||[]).forEach(function(r){(L.lists[r.ListName]=L.lists[r.ListName]||[]).push(r.Value)});
-  L.roadmapList=(lib.LIB_RoadmapTasks||[]).filter(function(r){return r.RoadmapID&&r.Active!=='لا'});L.roadmap=idx(L.roadmapList,'RoadmapID');
-  L.checklist=(lib.LIB_RoadmapChecklist||[]).filter(function(r){return r.ItemID}).sort(function(a,b){return (+a.SortOrder||0)-(+b.SortOrder||0)});L.checkItem=idx(L.checklist,'ItemID');
-  L.roadmapList.forEach(function(t){if(!L.routine[t.RoadmapID])L.routine[t.RoadmapID]={RoutineID:t.RoadmapID,AreaID:t.AreaID,RoutineName:t.TaskText,Purpose:t.ExpectedResult,RoutineType:'مهمة خريطة الطريق',
-    FrequencyCode:t.FrequencyCode,FrequencyText:t.FrequencyText,Responsible:'صاحب المشروع',SummaryEg:t.ExpectedResult,Evidence:t.Indicator,Code:t.Code,Domain:t.Domain,ProgramDay:t.ProgramDay,AppliesTo:t.AppliesTo,IsRoadmap:true}});
   return L;}
-/* ---- Assiut roadmap helpers (same rules as Core.gs) */
 function normAr(s){return String(s||'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim();}
-function isRoadmapP(p){var g=normAr(p&&p.Governorate);return !!g&&((S.boot.constants.roadmapGovs)||[]).some(function(x){return normAr(x)===g});}
-function appliesMode(a,mode){a=String(a||'');if(!a||a==='كل المشاريع'||!mode||mode==='الاتنين')return true;if(a.indexOf('بينتج')>=0)return mode==='بينتج';if(a.indexOf('بيشتري')>=0)return mode==='بيشتري ويبيع';return true;}
-var CL_SCORE={'بيعملها':2,'ساعات':1,'لأ':0};
-function clScore(vals){var sc=vals.filter(function(v){return CL_SCORE[v]!==undefined});var sum=sc.reduce(function(a,v){return a+CL_SCORE[v]},0);return {pct:sc.length?Math.round(sum/(2*sc.length)*1000)/10:null,n:sc.length};}
-function clTag(v){var c={'بيعملها':'ok','ساعات':'warn','لأ':'bad','مش بيخصه':'gray'}[v]||'gray';return v?'<span class="tag '+c+'">'+esc(v)+'</span>':'';}
 function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function mentorLabel(){var m=S.boot&&S.mentorId?S.boot.mentors.filter(function(x){return x.MentorID===S.mentorId})[0]:null;return m?m.MentorName+' ('+m.MentorID+')':'';}
@@ -232,13 +222,12 @@ function newProjectForm(){var types=S.L.lists['أنواع المشروعات']||
   fld('اسم المشروع','np_ProjectName','',1)+fld('اسم صاحب المشروع','np_OwnerName','',1)+fld('الهاتف','np_Phone','')+
   '<div><label class="f req">نوع النشاط</label><select id="np_BusinessType"><option value=""></option>'+types.map(function(t){return '<option>'+esc(t)+'</option>'}).join('')+'</select></div>'+
   fld('المحافظة','np_Governorate','')+fld('المركز / القرية','np_Location','')+fld('دورة البرنامج','np_Round','')+
-  '<div><label class="f">نوع المشروع (لتشيك ليست أسيوط)</label><select id="np_ProjectMode"><option value=""></option>'+(S.boot.constants.modes||[]).map(function(m){return '<option>'+esc(m)+'</option>'}).join('')+'</select></div>'+
   '<div><label class="f req">المنتور المسؤول</label><select id="np_MentorID">'+ms.map(function(m){return '<option value="'+esc(m.MentorID)+'"'+(m.MentorID===S.mentorId?' selected':'')+'>'+esc(m.MentorName)+'</option>'}).join('')+'</select></div>'+
   '<div><label class="f">تاريخ البدء</label><input type="date" id="np_StartDate" value="'+S.boot.today+'"></div></div>'+
   '<label class="f">وصف مختصر للنشاط</label><textarea id="np_Description"></textarea>'+
   '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn sec" data-act="closeModal">إلغاء</button><button class="btn" data-act="saveProject">حفظ المشروع</button></div>');}
 function fld(l,id,v,req){return '<div><label class="f'+(req?' req':'')+'">'+l+'</label><input type="text" id="'+id+'" value="'+esc(v)+'"></div>';}
-function saveProject(){var p={};['ProjectName','OwnerName','Phone','BusinessType','Governorate','Location','Round','MentorID','StartDate','Description','ProjectMode'].forEach(function(k){p[k]=document.getElementById('np_'+k).value});
+function saveProject(){var p={};['ProjectName','OwnerName','Phone','BusinessType','Governorate','Location','Round','MentorID','StartDate','Description'].forEach(function(k){p[k]=document.getElementById('np_'+k).value});
   run(call('createProject',p),'حفظ…').then(function(r){closeModal();toast('تم إنشاء المشروع');if(S.mode==='simple'){S.q='';refreshHome();}else openProject(r.ProjectID);});}
 
 /* ============================================================ journey */
@@ -258,10 +247,9 @@ function vJourney(){var j=S.journey,p=j.project,st=j.stats;var draft=j.sessions.
   var rr=st.routinePlanned?Math.round(st.routineDone/st.routinePlanned*100):null;
   h+='<div class="tiles">'+tile(st.sessions,'جلسات محفوظة')+tile(st.assigned,'مهام أسندت')+tile(st.completed,'أنجزت','ok')+tile(st.partial,'جزئية','warn')+tile(st.notDone,'لم تنفذ/متعثرة','bad')+
     tile(st.inProgress,'قيد التنفيذ')+tile(st.carried,'رُحلت','warn')+tile(st.open,'مفتوحة الآن')+tile(st.routinesActive,'روتينات نشطة')+tile(rr===null?'—':rr+'%','الالتزام بالروتين');
-  var ch=(j.checklist||{}).history||[];if(p.IsRoadmap){var f0=ch[0],l0=ch[ch.length-1];h+=tile(l0&&l0.pct!==null?l0.pct+'%':'—','تشيك ليست (آخر جلسة)'+(f0&&f0!==l0&&f0.pct!==null?' — أول جلسة '+f0.pct+'%':''),'acc')+tile(st.stableRoutines||0,'روتينات ثابتة','ok');}
   h+='</div>';
-  h+='<div class="row" style="margin:12px 0 4px">'+['journey|رحلة المشروع في المنتورينج','routines|الروتينات المستمرة','kpis|مؤشرات الأداء'].concat(p.IsRoadmap?['checklist|تشيك ليست الروتينات']:[]).map(function(x){var a=x.split('|');return '<span class="chip '+(S.jtab===a[0]?'on':'')+'" data-act="jtab" data-v="'+a[0]+'">'+a[1]+'</span>'}).join('')+'</div>';
-  if(S.jtab==='journey')h+=vJourneyTab();else if(S.jtab==='routines')h+=vRoutinesTab();else if(S.jtab==='checklist')h+=vChecklistTab();else h+=vKpiTab();
+  h+='<div class="row" style="margin:12px 0 4px">'+['journey|رحلة المشروع في المنتورينج','routines|الروتينات المستمرة','kpis|مؤشرات الأداء'].map(function(x){var a=x.split('|');return '<span class="chip '+(S.jtab===a[0]?'on':'')+'" data-act="jtab" data-v="'+a[0]+'">'+a[1]+'</span>'}).join('')+'</div>';
+  if(S.jtab==='journey')h+=vJourneyTab();else if(S.jtab==='routines')h+=vRoutinesTab();else h+=vKpiTab();
   return h;}
 function tile(n,l,c){return '<div class="tile '+(c||'')+'"><div class="n">'+(typeof n==='number'?fmtN(n):esc(n))+'</div><div class="l">'+esc(l)+'</div></div>';}
 function journeyRows(){var j=S.journey,f=S.jf,q=f.q.trim();var rows=[];
@@ -301,11 +289,6 @@ function jRow(x){if(x.kind==='routine'){var r=x.r;return '<tr><td><b>'+esc(r.Rou
     '<div style="margin-top:6px"><b>التعليمات كما أُسندت:</b><div style="white-space:pre-wrap" class="sm">'+esc(a.StepsSnapshot||a.CustomInstructions)+'</div></div>'+(a.CustomInstructions?'<div><b>تخصيص المنتور:</b> '+esc(a.CustomInstructions)+'</div>':'')+(a.OffStrategyReason?'<div><b>مبرر الإسناد:</b> '+esc(a.OffStrategyReason)+'</div>':'')+'</div></td></tr>';
   return h;}
 function occDot(o){var c={'تم':'d','جزئي':'p','لم يتم':'m','غير مستحق/إجازة':'n'}[o.Status]||'';return '<span class="dot '+c+'" title="'+esc(o.PeriodLabel+' — '+o.Status)+'"></span>';}
-function vChecklistTab(){var j=S.journey,ch=j.checklist.history,L=S.L;if(!ch.length)return '<div class="card mut">لسه مفيش تقييم لتشيك ليست الروتينات. بيتعمل في خطوة 3 من كل جلسة.</div>';
-  var bySes={};j.sessions.forEach(function(s){bySes[s.SessionID]=idx(s.checklist||[],'ItemID')});
-  var h='<div class="card"><h3>تطور الدرجة</h3><div class="row">'+ch.map(function(x){return '<div class="tile"><div class="n">'+(x.pct===null?'—':x.pct+'%')+'</div><div class="l">جلسة '+x.SessionNo+' · '+esc(x.SessionDate)+'</div><div class="sm mut">بيعملها '+x.does+' · ساعات '+x.some+' · لأ '+x.no+'</div></div>'}).join('')+'</div></div>';
-  h+='<div class="tbl"><table class="t"><tr><th>الروتين</th>'+ch.map(function(x){return '<th>ج'+x.SessionNo+'</th>'}).join('')+'</tr>'+L.checklist.map(function(it){return '<tr><td><b>'+esc(it.RoutineText)+'</b><div class="sm mut">'+esc(it.Domain)+' · '+esc(it.FrequencyText)+'</div></td>'+ch.map(function(x){var c=(bySes[x.SessionID]||{})[it.ItemID];return '<td>'+clTag(c&&c.Value)+(c&&c.Note?'<div class="sm mut">'+esc(c.Note)+'</div>':'')+'</td>'}).join('')+'</tr>'}).join('')+'</table></div>';
-  return h;}
 function vRoutinesTab(){var rs=S.journey.routines;if(!rs.length)return '<div class="card mut">لا توجد روتينات مسندة.</div>';
   return '<div class="tbl"><table class="t"><tr><th>الروتين</th><th>النوع</th><th>التكرار</th><th>البدء</th><th>الحالة</th><th>الالتزام</th><th>آخر 30 مرة</th><th>ملاحظة</th></tr>'+rs.map(function(r){
     return '<tr><td>'+'<b>'+esc(r.RoutineName)+'</b>'+(r.stable?' <span class="tag ok">ثابت ✓</span>':'')+'<div class="sm mut">'+esc(r.Purpose)+(r.WhenWhere?' — إمتى وفين: '+esc(r.WhenWhere):'')+'</div></td><td><span class="tag acc">'+esc(r.RoutineType)+'</span>'+(r.StrategyName?'<div class="sm">'+esc(r.StrategyName)+'</div>':'')+'</td><td>'+esc(r.FrequencyText)+'</td><td>'+esc(r.StartDate)+'</td><td><span class="tag '+(r.Status==='نشط'?'ok':'gray')+'">'+esc(r.Status)+'</span></td><td>'+r.done+'/'+r.planned+' <b>'+pct(r.rate)+'</b><div class="bar"><i style="width:'+(r.rate||0)+'%"></i></div></td><td><div class="dots">'+r.occurrences.slice(-30).map(occDot).join('')+'</div></td><td class="sm">'+esc(r.CustomNote)+'</td></tr>'}).join('')+'</table></div><div class="sm mut">● أخضر = تم، برتقالي = جزئي، أحمر = لم يتم، منقط = غير مستحق/إجازة. كل مرة مستحقة لها سجل تنفيذ منفصل.</div>';}
@@ -327,20 +310,18 @@ function newDraft(ctx){var prev=ctx.previousSession;var d={step:1,sessionDate:ct
   ctx.routines.forEach(function(r){var occ={};r.slots.forEach(function(s){occ[s.DueDate+'#'+s.PeriodLabel]=s.defaultStatus||''});d.routineReviews[r.RAID]={occ:occ,Note:'',EvidenceLink:'',Decision:r.Status==='نشط'?'':'استمرار',NewNote:'',Responsible:''}});
   if(prev&&prev.FocusProblemID){d.diagnosis.AreaID=prev.FocusAreaID;}
   return d;}
-function upgradeDraft(d,ctx){d.checklist=d.checklist||{};if(d.projectMode===undefined)d.projectMode=ctx.project.ProjectMode||'';if(d.afterTrainingDay===undefined)d.afterTrainingDay='';
+function upgradeDraft(d,ctx){delete d.checklist;delete d.projectMode;
   (d.newRoutines||[]).forEach(function(r){if(r.WhenWhere===undefined)r.WhenWhere=''});
   ctx.routines.forEach(function(r){var rr=d.routineReviews[r.RAID];if(rr&&rr.EvidenceSeen===undefined)rr.EvidenceSeen=''});
-  if(ctx.isRoadmap)applyModeNA(d,ctx);return d;}
-/** Items that do not apply to the project type are «مش بيخصه» automatically; changing the type clears those auto-marks. */
-function applyModeNA(d,ctx){(ctx.checklistItems||[]).forEach(function(it){var c=d.checklist[it.ItemID]=d.checklist[it.ItemID]||{Value:'',Note:''};
-  if(!appliesMode(it.AppliesTo,d.projectMode)){if(!c.Value||c.auto){c.Value='مش بيخصه';c.auto=1;}}else if(c.auto){c.Value='';delete c.auto;}});}
+  return d;}
+
 function saveDraft(silent){if(!S.ctx)return;S.d.step=S.step;var sid=S.ctx.session.SessionID;var p=call('saveDraft',sid,JSON.stringify(S.d)).then(function(r){S.dirty=false;S.lastSaved=r.savedAt;var el=document.getElementById('saveState');if(el)el.textContent='حُفظت المسودة '+r.savedAt.slice(11);if(!silent)toast('تم حفظ المسودة');});
   if(!silent)run(p,'حفظ المسودة…');}
 setInterval(function(){if((S.view==='session'||S.view==='ss')&&S.dirty)saveDraft(true);},45000);
 function vFoot(){return '<div class="foot"><button class="btn sec" data-act="prevStep" '+(S.step===1?'disabled':'')+'>السابق</button><button class="btn" data-act="nextStep" '+(S.step===10?'disabled':'')+'>التالي ←</button>'+
   '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'حُفظت المسودة '+esc(S.lastSaved.slice(11)):'المسودة تُحفظ تلقائيًا')+'</span><button class="btn sm sec" data-act="saveDraft">حفظ المسودة</button><button class="btn sm ghost" data-act="exitSession">خروج</button></div>';}
 function reviewProgress(){var c=S.ctx,d=S.d;var n=c.openAssignments.filter(function(a){var r=d.reviews[a.AssignmentID];return r.Status&&r.Decision}).length;
-  var rn=c.routines.filter(function(r){var rr=d.routineReviews[r.RAID];return rr.Decision&&Object.keys(rr.occ).every(function(k){return rr.occ[k]})&&(!r.IsRoadmap||!r.slots.length||rr.EvidenceSeen)}).length;return {done:n,total:c.openAssignments.length,rdone:rn,rtotal:c.routines.length};}
+  var rn=c.routines.filter(function(r){var rr=d.routineReviews[r.RAID];return rr.Decision&&Object.keys(rr.occ).every(function(k){return rr.occ[k]})}).length;return {done:n,total:c.openAssignments.length,rdone:rn,rtotal:c.routines.length};}
 function stepAllowed(n){if(n<=2)return true;var p=reviewProgress();return p.done===p.total&&p.rdone===p.rtotal;}
 function vSession(){var c=S.ctx,p=c.project;var h='<div class="row"><button class="btn ghost" data-act="backToJourney">→ رحلة المشروع</button><h2 class="grow" style="margin:0">'+esc(p.ProjectName)+' — جلسة '+c.session.SessionNo+' '+(p.DataType==='تجريبي'?'<span class="testflag">تجريبي</span>':'')+'</h2></div>';
   h+='<div class="stepper">'+STEPS.map(function(s,i){var n=i+1;return '<span class="stp '+(n===S.step?'on':'')+(n<S.step?' done':'')+(!stepAllowed(n)?' lock':'')+'" data-act="goStep" data-v="'+n+'">'+n+'. '+s+'</span>'}).join('')+'</div>';
@@ -350,7 +331,6 @@ function ta(path,ph,extra){return '<textarea data-bind="'+path+'" placeholder="'
 function chips(path,opts,cls,multi){var v=getP(S.d,path);return opts.map(function(o){var on=multi?(v||[]).indexOf(o)>=0:v===o;return '<span class="chip '+(cls?cls(o):'')+(on?' on':'')+'" data-act="'+(multi?'mchip':'chip')+'" data-path="'+path+'" data-v="'+esc(o)+'">'+esc(o)+'</span>'}).join('');}
 
 /* ---- step 1 */
-function trainingDays(){var o=[];S.L.roadmapList.forEach(function(t){var d=String(t.ProgramDay||'');if(/^[٠-٩0-9]+ [^و]/.test(d)&&o.indexOf(d)<0)o.push(d)});return o.sort();}
 function st1(){var c=S.ctx,p=c.project,prev=c.previousSession;var h='<div class="card"><h3>1. بيانات الجلسة</h3><div class="grid g3">'+
   '<div><label class="f">رقم الجلسة</label><input type="text" value="'+c.session.SessionNo+'" disabled></div>'+
   '<div><label class="f req">تاريخ الجلسة</label>'+inp('sessionDate','date')+'</div>'+
@@ -358,8 +338,8 @@ function st1(){var c=S.ctx,p=c.project,prev=c.previousSession;var h='<div class=
   '<div><label class="f">فترة المراجعة</label><input type="text" value="من '+esc(c.session.ReviewFrom)+' حتى اليوم السابق للجلسة" disabled></div>'+
   '<div><label class="f">المنتور</label><input type="text" value="'+esc((S.boot.mentors.filter(function(m){return m.MentorID===c.session.MentorID})[0]||{}).MentorName||c.session.MentorID)+'" disabled></div>'+
   '<div><label class="f">صاحب المشروع</label><input type="text" value="'+esc(p.OwnerName)+'" disabled></div>'+
-  (c.isRoadmap?'<div><label class="f">بعد يوم التدريب (خريطة الطريق)</label><select data-bind="afterTrainingDay"><option value=""></option>'+trainingDays().map(function(x){return '<option'+(S.d.afterTrainingDay===x?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'</select></div>':'')+'</div></div>';
-  if(c.isRoadmap)h+='<div class="box info sm"><b>مشروع أسيوط — خريطة الطريق:</b> هتقيّم «تشيك ليست الروتينات» في خطوة 3، وتقدر تختار من مكتبة الـ145 مهمة في خطوة 7. '+(c.isFirstSession?'الجلسة الأولى = جلسة التشخيص: قول لصاحب المشروع «احكيلي يومك من الصبح» واطلب تشوف الكروت أو الدفتر والموبايل وصور مكان الشغل.':'الجلسة بتمشي على: الالتزام اللي فات، إيه اللي حصل، روتين جديد، تظبيط الروتين، والالتزام.')+'</div>';
+  +'</div></div>';
+  
   if(prev){h+='<div class="card"><h3>ملخص الجلسة السابقة (رقم '+prev.SessionNo+' — '+esc(prev.SessionDate)+')</h3><div class="kv"><b>المشكلة:</b> '+esc(prev.ProblemName)+'</div><div class="kv"><b>الاستراتيجية:</b> '+esc(prev.StrategyName)+(prev.SupportingStrategyName?' + '+esc(prev.SupportingStrategyName):'')+'</div>'+
     '<div class="kv"><b>عدد المهام الجديدة:</b> '+prev.NewTasksCount+' | <b>المستمرة:</b> '+prev.ContinuingTasksCount+' | <b>الروتينات:</b> '+prev.ActiveRoutinesCount+' | <b>الاستعداد:</b> '+prev.Readiness+'/5</div>'+
     (prev.MentorSummary?'<div class="kv"><b>ملاحظة المنتور:</b> '+esc(prev.MentorSummary)+'</div>':'')+(prev.BusinessResultNote?'<div class="kv"><b>النتيجة المسجلة:</b> '+esc(prev.BusinessResultNote)+'</div>':'')+'</div>';}
@@ -407,12 +387,12 @@ var OCC_CYCLE=['تم','جزئي','لم يتم','غير مستحق/إجازة',''
 function routineCard(r){var rr=S.d.routineReviews[r.RAID],key='rr_'+r.RAID,P='routineReviews|'+r.RAID+'|';var keys=Object.keys(rr.occ);var done=keys.filter(function(k){return rr.occ[k]==='تم'}).length,planned=keys.filter(function(k){return rr.occ[k]&&rr.occ[k]!=='غير مستحق/إجازة'}).length;
   var stratChanged=r.RoutineType==='روتين مرتبط بالاستراتيجية';var h='<div class="card" style="padding:10px"><div class="row"><b class="grow">'+esc(r.RoutineName)+'</b><span class="tag acc">'+esc(r.RoutineType)+'</span><span class="tag gray">'+esc(r.FrequencyText)+'</span><span class="tag '+(r.Status==='نشط'?'ok':'gray')+'">'+esc(r.Status)+'</span><span class="sm">الالتزام التراكمي: '+r.done+'/'+r.planned+' '+pct(r.rate)+'</span></div>';
   if(stratChanged&&r.StrategyName)h+='<div class="sm mut">مرتبط بالاستراتيجية: '+esc(r.StrategyName)+' — راجعه إذا تغيرت الاستراتيجية.</div>';
-  if(r.IsRoadmap)h+='<div class="sm">'+(r.stable?'<span class="tag ok">ثابت ✓</span> ':'')+(r.WhenWhere?'<b>إمتى وفين:</b> '+esc(r.WhenWhere)+' | ':'')+'<b>المؤشر:</b> '+esc(r.Indicator||'')+'</div>';
+  
   if(r.slots.length){h+='<div class="sm" style="margin:6px 0">اضغط على كل مرة لتغيير حالتها (تم ← جزئي ← لم يتم ← غير مستحق). المنفذ في الفترة: <b>'+done+'/'+planned+'</b></div><div class="row" style="gap:4px">'+r.slots.map(function(s){var k=s.DueDate+'#'+s.PeriodLabel,v=rr.occ[k];return '<span class="slot '+(OCC_CLS[v]||'')+'" data-act="occ" data-ra="'+r.RAID+'" data-k="'+esc(k)+'">'+esc(s.PeriodLabel)+'<br><b>'+esc(v||'؟')+'</b></span>'}).join('')+'</div>'+
     '<div class="row" style="margin-top:4px"><button class="btn sm sec" data-act="occAll" data-ra="'+r.RAID+'" data-v="تم">الكل تم</button><button class="btn sm sec" data-act="occAll" data-ra="'+r.RAID+'" data-v="لم يتم">الكل لم يتم</button></div>';}
   else h+='<div class="sm mut">'+(r.Status==='نشط'?'لا توجد مرات مستحقة في هذه الفترة (بدأ حديثًا).':'الروتين متوقف مؤقتًا — لا توجد مرات مستحقة.')+'</div>';
-  if(r.IsRoadmap&&r.slots.length)h+='<label class="f req">الدليل اتشاف؟ (الروتين يبقى «ثابت» لما يبان دليله في جلستين ورا بعض)</label><div>'+chips(P+'EvidenceSeen',['نعم','لا'])+'</div>';
-  h+='<div class="grid g2"><div><label class="f">'+(r.IsRoadmap?'الدليل اللي اتشاف / ملاحظة':'ملاحظة')+'</label>'+inp(P+'Note')+'</div><div><label class="f">رابط دليل</label>'+inp(P+'EvidenceLink','url')+'</div></div>';
+  
+  h+='<div class="grid g2"><div><label class="f">'+'ملاحظة'+'</label>'+inp(P+'Note')+'</div><div><label class="f">رابط دليل</label>'+inp(P+'EvidenceLink','url')+'</div></div>';
   var decs=r.Status==='نشط'?['استمرار','تعديل','إيقاف مؤقت','إنهاء']:['استمرار','إعادة تفعيل','إنهاء'];
   h+='<label class="f req">القرار</label><div>'+chips(P+'Decision',decs)+(r.Status!=='نشط'?' <span class="sm mut">(استمرار = يبقى متوقفًا)</span>':'')+'</div>';
   if(rr.Decision==='تعديل')h+='<div class="grid g2"><div><label class="f">التعديل / التعليمات الجديدة</label>'+inp(P+'NewNote')+'</div><div><label class="f">المسؤول</label>'+inp(P+'Responsible')+'</div></div>';
@@ -435,24 +415,9 @@ function st3(){var c=S.ctx,d=S.d,j=c.journey,L=S.L;var kmap=idx(j.kpis,'KPIID');
   var avail=L.LIB_KPIs.filter(function(k){return tracked.indexOf(k.KPIID)<0});
   h+='<div class="row" style="margin-top:8px"><select id="addKpi" class="grow" style="width:auto"><option value="">+ إضافة مؤشر…</option>'+(sug.length?'<optgroup label="مقترحة للمشكلة">'+avail.filter(function(k){return sug.indexOf(k.KPIID)>=0}).map(kOpt).join('')+'</optgroup>':'')+
     S.L.LIB_Areas.map(function(a){return '<optgroup label="'+esc(a.AreaName)+'">'+avail.filter(function(k){return k.AreaID===a.AreaID&&sug.indexOf(k.KPIID)<0}).map(kOpt).join('')+'</optgroup>'}).join('')+'</select><button class="btn sm" data-act="addKpi">إضافة</button></div></div>';
-  if(c.isRoadmap)h+=vChecklist();
   h+='<div class="card"><label class="f'+(c.isFirstSession?'':' req')+'">'+(c.isFirstSession?'وصف الوضع الحالي (خط الأساس)':'النتيجة الفعلية للأعمال منذ الجلسة السابقة')+'</label>'+ta('businessResultNote','مثال: الطلبات زادت من 9 إلى 12 بسبب المتابعة؛ المبيعات لم تتغير بعد. اكتب «لا تغيير بعد» إذا لم يتغير شيء.')+'</div>';
   return h;}
 function kOpt(k){return '<option value="'+k.KPIID+'">'+esc(k.KPIName)+' ('+esc(k.Unit)+')</option>';}
-function vChecklist(){var c=S.ctx,d=S.d,items=c.checklistItems,prev=c.previousChecklist||{},hist=c.journey.checklist.history;
-  var vals=items.map(function(it){return (d.checklist[it.ItemID]||{}).Value});var sc=clScore(vals),filled=vals.filter(Boolean).length;
-  var first=hist[0],last=hist[hist.length-1];
-  var h='<div class="card" id="checklist"><div class="row"><h3 class="grow" style="margin:0">📋 تشيك ليست الروتينات <span class="sm mut">(مكتبة أسيوط — كل جلسة)</span></h3><span class="tag '+(filled===items.length?'ok':'warn')+'">'+filled+'/'+items.length+'</span></div>'+
-    '<div class="tiles">'+tile(sc.pct===null?'—':sc.pct+'%','الدرجة دلوقتي',sc.pct===null?'':sc.pct>=70?'ok':sc.pct>=40?'warn':'bad')+(last?tile(last.pct===null?'—':last.pct+'%','الجلسة السابقة ('+last.SessionNo+')'):'')+(first&&first!==last?tile(first.pct===null?'—':first.pct+'%','أول جلسة ('+first.SessionNo+')'):'')+'</div>'+
-    '<div class="sm mut">الدرجة: بيعملها 2، ساعات 1، لأ 0، و«مش بيخصه» ما بتدخلش في الحساب. اسأل واطلب تشوف الدليل — متعتمدش على الكلام بس.</div>'+
-    '<label class="f req">نوع المشروع</label><div id="cl_mode">'+(S.boot.constants.modes||[]).map(function(m){return '<span class="chip'+(d.projectMode===m?' on':'')+'" data-act="setMode" data-v="'+esc(m)+'">'+esc(m)+'</span>'}).join('')+' <span class="sm mut">البنود اللي مش لنوع المشروع بتتعلم «مش بيخصه» لوحدها.</span></div>'+
-    (Object.keys(prev).length?'<div class="row" style="margin-top:6px"><button class="btn sm sec" data-act="clCopy">انسخ تقييم الجلسة السابقة في الخانات الفاضية</button></div>':'');
-  var doms=[];items.forEach(function(it){if(doms.indexOf(it.Domain)<0)doms.push(it.Domain)});
-  doms.forEach(function(dm){h+='<h4>'+esc(dm)+'</h4><div class="tbl"><table class="t resp"><tr><th style="width:34%">الروتين</th><th>المنتور يطلب يشوف</th><th style="width:70px">السابق</th><th style="width:300px">النهارده</th><th style="width:170px">ملاحظة/دليل</th></tr>'+
-    items.filter(function(it){return it.Domain===dm}).map(function(it){var P='checklist|'+it.ItemID+'|',cur=(d.checklist[it.ItemID]||{});var na=!appliesMode(it.AppliesTo,d.projectMode);
-      return '<tr id="cl_'+esc(it.ItemID)+'"'+(cur.Value?'':' style="background:#fff8e6"')+'><td><b>'+esc(it.RoutineText)+'</b><div class="sm mut">'+esc(it.FrequencyText)+(it.AppliesTo&&it.AppliesTo!=='كل المشاريع'?' · '+esc(it.AppliesTo):'')+'</div></td><td class="sm" data-l="اطلب تشوف">'+esc(it.EvidenceToAsk)+'</td><td'+((prev[it.ItemID]||{}).Value?' data-l="الجلسة اللي فاتت"':'')+'>'+clTag((prev[it.ItemID]||{}).Value)+'</td><td>'+
-        (na?'<span class="tag gray">مش بيخصه</span> <span class="sm mut">(مش لنوع المشروع)</span>':chips(P+'Value',S.boot.constants.checklistValues||[],function(o){return {'بيعملها':'ok','ساعات':'warn','لأ':'bad'}[o]||''}))+'</td><td>'+inp(P+'Note','text','ملاحظة أو الدليل (اختياري)','style="font-size:13px"')+'</td></tr>'}).join('')+'</table></div>'});
-  return h+'</div>';}
 
 /* ---- step 4: diagnosis */
 function st4(){var d=S.d,L=S.L,D=d.diagnosis,prev=S.ctx.previousSession;var h='<div class="card"><h3>4. تشخيص المشكلة ذات الأولوية الآن</h3>';
@@ -507,46 +472,43 @@ function taskCard(tid,openA,doneA,addedT){var a=S.L.action[tid];if(!a)return '';
 function routineFinal(r){var rr=S.d.routineReviews[r.RAID]||{};var dc=rr.Decision;if(dc==='إنهاء')return 'منتهي';if(dc==='إيقاف مؤقت')return 'متوقف مؤقتًا';if(dc==='إعادة تفعيل')return 'نشط';return r.Status;}
 function st7(){var d=S.d,L=S.L,c=S.ctx,cs=chosenStrats();var active={};c.routines.forEach(function(r){var f=routineFinal(r);if(f!=='منتهي')active[r.RoutineID]=f});var added={};d.newRoutines.forEach(function(r){added[r.RoutineID]=1});
   var h='<div class="card"><h3>7. الروتينات</h3><div class="sm mut">الروتين يُسند مرة واحدة ويستمر بين الجلسات، ويُسجل تنفيذه مرة بمرة. اختر فقط ما يناسب المشروع.</div>';
-  ['روتين أساسي','روتين مرتبط بالاستراتيجية'].concat(c.isRoadmap?['مهمة خريطة الطريق']:[]).forEach(function(tp){var rs=c.routines.filter(function(r){return r.RoutineType===tp});h+='<h4>'+(tp==='روتين أساسي'?'روتينات أساسية مستمرة':tp==='مهمة خريطة الطريق'?'مهام خريطة الطريق المستمرة':'روتينات مرتبطة باستراتيجية')+' ('+rs.length+')</h4>';
+  ['روتين أساسي','روتين مرتبط بالاستراتيجية'].forEach(function(tp){var rs=c.routines.filter(function(r){return r.RoutineType===tp});h+='<h4>'+(tp==='روتين أساسي'?'روتينات أساسية مستمرة':'روتينات مرتبطة باستراتيجية')+' ('+rs.length+')</h4>';
     h+=rs.length?rs.map(function(r){var f=routineFinal(r);var warn=tp!=='روتين أساسي'&&r.StrategyID&&cs.indexOf(r.StrategyID)<0&&f==='نشط';return '<div class="row sm" style="padding:4px 0;border-bottom:1px dashed var(--line)"><span class="grow">'+esc(r.RoutineName)+' <span class="mut">('+esc(r.FrequencyText)+')</span>'+(r.stable?' <span class="tag ok">ثابت ✓</span>':'')+'</span><span class="tag '+(f==='نشط'?'ok':'gray')+'">'+esc(f)+'</span>'+(warn?'<span class="tag warn">الاستراتيجية تغيرت — راجع قرار هذا الروتين في الخطوة 2</span>':'')+'</div>'}).join(''):'<div class="sm mut">لا يوجد.</div>';});
-  var lim=S.boot.constants.roadmapNewLimit||2;
-  if(c.isRoadmap&&d.newRoutines.length>lim)h+='<div class="box warn sm"><b>تنبيه:</b> قاعدة خريطة الطريق «مفيش أكتر من '+lim+' روتين جداد في الجلسة» — اخترت '+d.newRoutines.length+'. ده تنبيه بس؛ اتأكد إن صاحب المشروع قادر.</div>';
+  
   if(d.newRoutines.length)h+='<h4>روتينات جديدة ستُضاف</h4>'+d.newRoutines.map(function(r,i){var lr=L.routine[r.RoutineID];var P='newRoutines|'+i+'|';return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(lr.RoutineName)+'</b><span class="tag acc">'+esc(lr.RoutineType)+'</span><span class="tag gray">'+esc(lr.FrequencyText)+'</span><button class="btn sm danger" data-act="delRoutine" data-i="'+i+'">إزالة</button></div>'+
-    (lr.IsRoadmap?'<div class="sm mut">هنتابعه بـ: '+esc(lr.Evidence)+'</div><div class="grid g3"><div><label class="f req">إمتى وفين</label>'+inp(P+'WhenWhere','text','مثال: كل يوم قبل النوم على الترابيزة')+'</div><div><label class="f">تاريخ البدء</label>'+inp(P+'StartDate','date')+'</div><div><label class="f">الالتزام / ملاحظة</label>'+inp(P+'CustomNote','text','اللي صاحب المشروع وعد بيه')+'</div></div>':
-    '<div class="grid g3"><div><label class="f">تاريخ البدء</label>'+inp(P+'StartDate','date')+'</div><div><label class="f">المسؤول</label>'+inp(P+'Responsible','text',lr.Responsible)+'</div><div><label class="f">تخصيص</label>'+inp(P+'CustomNote')+'</div></div>')+'</div>'}).join('');
+    '<div class="grid g2"><div><label class="f">إمتى وفين</label>'+inp(P+'WhenWhere','text','مثال: كل يوم قبل النوم')+'</div><div><label class="f">تاريخ البدء</label>'+inp(P+'StartDate','date')+'</div><div><label class="f">المسؤول</label>'+inp(P+'Responsible','text',lr.Responsible)+'</div><div><label class="f">تخصيص</label>'+inp(P+'CustomNote')+'</div></div>'+'</div>'}).join('');
   h+='</div>';
   var rec=[];cs.forEach(function(sid){ids(L.strategy[sid].RoutineIDs).forEach(function(r){if(rec.indexOf(r)<0)rec.push(r)})});
   var areaOf=d.diagnosis.ProblemID?L.problem[d.diagnosis.ProblemID].AreaID:'';
   var core=L.LIB_Routines.filter(function(r){return r.RoutineType==='روتين أساسي'&&r.AreaID===areaOf&&rec.indexOf(r.RoutineID)<0}).map(function(r){return r.RoutineID});
   var show=function(list,title){var items=list.filter(function(x){return !active[x]&&!added[x]});if(!items.length)return '';return '<h4>'+title+'</h4><div class="grid g2">'+items.map(routineLibCard).join('')+'</div>';};
-  if(c.isRoadmap)h+=vRoadmapPicker(active,added);
   h+=show(rec,'روتينات مقترحة للاستراتيجية المختارة')+show(core,'روتينات أساسية في نفس المجال');
   var key='allR';h+='<div class="acc '+(S.openCards[key]?'open':'')+'"><div class="hd" data-act="toggle" data-v="'+key+'"><span class="caret">◀</span><b>كل مكتبة الروتينات ('+L.LIB_Routines.length+')</b></div>'+(S.openCards[key]?'<div class="bd">'+L.LIB_Areas.map(function(a){var items=L.LIB_Routines.filter(function(r){return r.AreaID===a.AreaID&&!active[r.RoutineID]&&!added[r.RoutineID]});return '<h4>'+esc(a.AreaName)+'</h4><div class="grid g2">'+items.map(function(r){return routineLibCard(r.RoutineID)}).join('')+'</div>'}).join('')+'</div>':'')+'</div>';
   return h;}
-/** Roadmap library (Assiut): suggestions come from checklist items scored «لأ/ساعات» today — money first — then the full filterable library. */
-function vRoadmapPicker(active,added){var d=S.d,L=S.L,f=S.rmf||(S.rmf={freq:'',dom:'',q:''});var mode=d.projectMode;
-  var ok=function(id){var t=L.roadmap[id];return t&&!active[id]&&!added[id]&&appliesMode(t.AppliesTo,mode)};
-  var sug=[],why={};S.ctx.checklistItems.forEach(function(it){var v=(d.checklist[it.ItemID]||{}).Value;if(v!=='لأ'&&v!=='ساعات')return;
-    ids(it.RoadmapIDs).forEach(function(id){if(ok(id)&&sug.indexOf(id)<0){sug.push(id);why[id]='«'+it.RoutineText+'» = '+v}})});
-  var h='<div class="card" id="rmpick"><h3>مهام خريطة الطريق — اختار من القائمة</h3><div class="sm mut">دوس على أي مهمة عشان تشوف تفاصيلها، وعلى «+ إضافة» عشان تتسند. الأفضل روتين أو اتنين بس في الجلسة، والأولوية للفلوس.</div>';
-  if(sug.length)h+='<div class="rmdom" style="background:var(--acc-l);color:#8a6418"><span>مقترحة من تشيك ليست النهارده</span><span>'+sug.length+'</span></div>'+sug.map(function(id){return rmRow(id,why[id],true)}).join('');
-  var doms=[];L.roadmapList.forEach(function(t){if(doms.indexOf(t.Domain)<0)doms.push(t.Domain)});var q=normAr(f.q);
+
+/** Routine library as a ready list: suggestions first, then every routine grouped by area, filterable by frequency. */
+function vRoutinePicker(active,added,rec){var L=S.L,f=S.rmf||(S.rmf={freq:'',dom:'',q:''});rec=rec||[];
+  var ok=function(id){var r=L.routine[id];return r&&r.Active!=='لا'&&!active[id]&&!added[id]};
+  var sug=rec.filter(ok),q=normAr(f.q);
   var fc=function(k,val,lbl){return '<span class="chip'+(f[k]===val?' on':'')+'" data-act="rmfc" data-k="'+k+'" data-v="'+esc(val)+'">'+esc(lbl)+'</span>'};
-  h+='<div class="rmdom"><span>كل المهام</span></div><div class="rmfil">'+fc('freq','','كل التكرارات')+[['DAILY','يومي'],['WEEKLY','أسبوعي'],['BIWEEKLY','كل أسبوعين'],['MONTHLY','شهري']].map(function(x){return fc('freq',x[0],x[1])}).join('')+'</div>'+
-    '<div class="rmfil">'+fc('dom','','كل المجالات')+doms.map(function(x){return fc('dom',x,x)}).join('')+'</div>'+
+  var h='<div id="rpick"><div class="sm mut">دوس على أي روتين عشان تشوف خطواته، وعلى «+ إضافة» عشان يتسند. الأفضل روتين أو اتنين في الجلسة.</div>';
+  if(sug.length)h+='<div class="rmdom" style="background:var(--acc-l);color:#8a6418"><span>مقترحة للمشكلة والمهام اللي اخترتها</span><span>'+sug.length+'</span></div>'+sug.map(function(id){return rRow(id,true)}).join('');
+  var freqs=[['DAILY','يومي'],['WEEKLY','أسبوعي'],['BIWEEKLY','كل أسبوعين'],['MONTHLY','شهري']].filter(function(x){return L.LIB_Routines.some(function(r){return r.FrequencyCode===x[0]})});
+  h+='<div class="rmdom"><span>كل الروتينات</span></div><div class="rmfil">'+fc('freq','','كل التكرارات')+freqs.map(function(x){return fc('freq',x[0],x[1])}).join('')+'</div>'+
+    '<div class="rmfil">'+fc('dom','','كل المجالات')+L.LIB_Areas.map(function(a){return fc('dom',a.AreaID,a.AreaName)}).join('')+'</div>'+
     '<input type="text" id="rmq" data-act="rmq" value="'+esc(f.q)+'" placeholder="تصفية بكلمة (اختياري)" style="margin:2px 0 4px">';
-  var list=L.roadmapList.filter(function(t){return ok(t.RoadmapID)&&sug.indexOf(t.RoadmapID)<0&&(!f.freq||t.FrequencyCode===f.freq)&&(!f.dom||t.Domain===f.dom)&&(!q||normAr(t.TaskText+' '+t.Code+' '+t.ExpectedResult+' '+t.Indicator).indexOf(q)>=0)});
-  h+='<div class="sm mut">'+list.length+' مهمة'+(mode?' مناسبة لمشروع «'+esc(mode)+'»':'')+'</div>';
-  doms.forEach(function(dm){var items=list.filter(function(t){return t.Domain===dm});if(!items.length)return;
-    h+='<div class="rmdom"><span>'+esc(dm)+'</span><span>'+items.length+'</span></div>'+items.map(function(t){return rmRow(t.RoadmapID)}).join('');});
-  if(!list.length)h+='<div class="sm mut" style="padding:8px">مفيش مهام بالاختيار ده — غيّر التصفية.</div>';
+  var list=L.LIB_Routines.filter(function(r){return ok(r.RoutineID)&&sug.indexOf(r.RoutineID)<0&&(!f.freq||r.FrequencyCode===f.freq)&&(!f.dom||r.AreaID===f.dom)&&(!q||normAr(r.RoutineName+' '+r.Purpose+' '+r.SummaryEg).indexOf(q)>=0)});
+  h+='<div class="sm mut">'+list.length+' روتين</div>';
+  L.LIB_Areas.forEach(function(a){var items=list.filter(function(r){return r.AreaID===a.AreaID});if(!items.length)return;
+    h+='<div class="rmdom"><span>'+esc(a.AreaName)+'</span><span>'+items.length+'</span></div>'+items.map(function(r){return rRow(r.RoutineID)}).join('');});
+  if(!list.length)h+='<div class="sm mut" style="padding:8px">مفيش روتينات بالاختيار ده — غيّر التصفية.</div>';
   return h+'</div>';}
-function rmRow(id,why,sug){var t=S.L.roadmap[id];if(!t)return '';
-  return '<div class="rmrow'+(sug?' sug':'')+'"><div class="rmmain" data-act="rmx"><span class="tag gray">'+esc(t.FrequencyText)+'</span><div class="txt">'+esc(t.TaskText)+'</div>'+
-    (why?'<div class="sm" style="color:#8a6418">مقترحة لأن: '+esc(why)+'</div>':'')+
-    '<div class="more"><div><b>النتيجة:</b> '+esc(t.ExpectedResult)+'</div><div><b>هنتابعه بـ:</b> '+esc(t.Indicator)+'</div><div class="mut">'+esc(t.Domain)+' · يوم '+esc(t.ProgramDay)+(t.AppliesTo&&t.AppliesTo!=='كل المشاريع'?' · '+esc(t.AppliesTo):'')+'</div></div></div>'+
+function rRow(id,sug){var r=S.L.routine[id];if(!r)return '';var st=S.L.rsteps[id]||[];
+  return '<div class="rmrow'+(sug?' sug':'')+'"><div class="rmmain" data-act="rmx"><span class="tag gray">'+esc(r.FrequencyText)+'</span><div class="txt">'+esc(r.RoutineName)+'</div>'+
+    '<div class="more">'+(r.Purpose?'<div><b>ليه:</b> '+esc(r.Purpose)+'</div>':'')+(r.SummaryEg?'<div class="eg">'+esc(r.SummaryEg)+'</div>':'')+
+    (st.length?'<ol class="steps">'+st.map(function(x){return '<li><b>'+esc(x.StepTitle)+':</b> '+esc(x.Instruction)+'</li>'}).join('')+'</ol>':'')+
+    (r.Evidence?'<div><b>الدليل:</b> '+esc(r.Evidence)+'</div>':'')+'</div></div>'+
     '<button class="btn sm" data-act="addRoutine" data-v="'+esc(id)+'">+ إضافة</button></div>';}
-function rmCard(id,why){return rmRow(id,why);}
 function routineLibCard(rid){var r=S.L.routine[rid];if(!r)return '';var key='rl_'+rid,open=S.openCards[key];return '<div class="card" style="margin:0"><div class="row"><b class="grow">'+esc(r.RoutineName)+'</b><span class="tag acc">'+esc(r.RoutineType)+'</span><span class="tag gray">'+esc(r.FrequencyText)+'</span></div><div class="sm">'+esc(r.Purpose)+'</div><div class="eg sm">'+esc(r.SummaryEg)+'</div><div class="sm mut">الملاءمة: '+esc(r.Applicability)+'</div>'+
   (open?'<ol class="steps sm">'+(S.L.rsteps[rid]||[]).map(function(s){return '<li><b>'+esc(s.StepTitle)+':</b> '+esc(s.Instruction)+'</li>'}).join('')+'</ol><div class="sm"><b>بديل ورقي:</b> '+esc(r.PaperAlternative)+'</div>':'')+
   '<div class="row"><button class="btn sm ghost" data-act="toggle" data-v="'+key+'">'+(open?'إخفاء':'الخطوات')+'</button><span class="grow"></span><button class="btn sm" data-act="addRoutine" data-v="'+rid+'">+ إضافة</button></div></div>';}
@@ -570,18 +532,16 @@ function st9(){var d=S.d,L=S.L,c=S.ctx;var h='<div class="card"><h3>9. المر�
   var subs=[];c.openAssignments.forEach(function(a){var r=d.reviews[a.AssignmentID];if(r.Decision==='تقسيم لمهام أصغر')(r.SubTasks||[]).forEach(function(s){if(s.name)subs.push(s.name+' ← '+(s.deadline||''))})});if(subs.length)h+='<div class="sm"><b>مهام أصغر من تقسيم مهام سابقة:</b> '+subs.map(esc).join(' | ')+'</div>';
   h+='</div><div class="card"><h4>2) مهام سابقة مستمرة بقرار المنتور</h4>'+c.openAssignments.map(function(a){var r=d.reviews[a.AssignmentID];if(['تم الإنجاز','إلغاء لعدم الملاءمة','تقسيم لمهام أصغر'].indexOf(r.Decision)>=0)return '';return '<div class="row sm" style="border-bottom:1px dashed var(--line);padding:4px 0"><span class="grow">'+esc(a.TaskName)+'</span>'+statusTag(r.Status)+decTag(r.Decision)+'<span>'+esc(r.NewDeadline||'')+'</span><span class="mut">'+esc(r.Adjustment||'')+'</span></div>'}).join('')+'</div>';
   var act=c.routines.filter(function(r){return routineFinal(r)==='نشط'});h+='<div class="card"><h4>3–4) الروتينات المستمرة والجديدة</h4>'+act.map(function(r){return '<span class="tag '+(r.RoutineType==='روتين أساسي'?'':'acc')+'">'+esc(r.RoutineName)+'</span>'}).join('')+d.newRoutines.map(function(r){return '<span class="tag ok">+ '+esc(L.routine[r.RoutineID].RoutineName)+'</span>'}).join('')+'</div>';
-  if(c.isRoadmap){var sc=clScore(c.checklistItems.map(function(it){return (d.checklist[it.ItemID]||{}).Value}));h+='<div class="card"><h4>📋 تشيك ليست الروتينات</h4><div class="kv"><b>الدرجة:</b> '+(sc.pct===null?'—':sc.pct+'%')+' | <b>نوع المشروع:</b> '+esc(d.projectMode||'—')+(d.afterTrainingDay?' | <b>بعد يوم التدريب:</b> '+esc(d.afterTrainingDay):'')+'</div>'+
-    d.newRoutines.filter(function(r){return (L.routine[r.RoutineID]||{}).IsRoadmap}).map(function(r){var lr=L.routine[r.RoutineID];return '<div class="sm">'+esc(lr.RoutineName)+' — <b>إمتى وفين:</b> '+esc(r.WhenWhere||'—')+'</div>'}).join('')+'</div>';}
+  
   h+='<div class="card"><div class="grid g2"><div><label class="f req">موعد الجلسة القادمة</label>'+inp('planEnd','date')+'</div><div><label class="f">رسالة المنتور لصاحب المشروع (تظهر في الخطة)</label>'+ta('mentorSummary','','style="min-height:44px"')+'</div></div></div>';return h;}
 
 /* ---- step 10: validate & save */
 function clientChecks(){var d=S.d,c=S.ctx,e=[];var pr=reviewProgress();if(pr.done<pr.total)e.push('أكمل مراجعة كل المهام السابقة ('+pr.done+'/'+pr.total+')');if(pr.rdone<pr.rtotal)e.push('أكمل مراجعة الروتينات ('+pr.rdone+'/'+pr.rtotal+')');
   if(!d.diagnosis.ProblemID)e.push('اختر المشكلة ذات الأولوية');if(!d.strategy.PrimaryStrategyID)e.push('اختر الاستراتيجية الأساسية');if(!d.readiness)e.push('سجّل درجة الاستعداد');
   if(!c.isFirstSession&&!d.businessResultNote)e.push('اكتب النتيجة الفعلية للأعمال (الخطوة 3)');d.newTasks.forEach(function(t){if(!t.Deadline)e.push('حدد موعد كل مهمة جديدة')});
-  if(c.isRoadmap){if(!d.projectMode)e.push('حدد نوع المشروع (الخطوة 3 — تشيك ليست الروتينات)');var miss=c.checklistItems.filter(function(it){return !(d.checklist[it.ItemID]||{}).Value}).length;if(miss)e.push('قيّم كل بنود تشيك ليست الروتينات — ناقص '+miss+' (الخطوة 3)');
-    d.newRoutines.forEach(function(r){var lr=S.L.routine[r.RoutineID]||{};if(lr.IsRoadmap&&!String(r.WhenWhere||'').trim())e.push('اكتب «إمتى وفين» لروتين «'+lr.RoutineName+'» (الخطوة 7)')});}
+  
   return e;}
-function clientWarnings(){var d=S.d,c=S.ctx,w=[],lim=S.boot.constants.roadmapNewLimit||2;if(c.isRoadmap&&d.newRoutines.length>lim)w.push('قاعدة خريطة الطريق: مفيش أكتر من '+lim+' روتين جداد في الجلسة — اخترت '+d.newRoutines.length+'.');return w;}
+function clientWarnings(){return [];}
 function st10(){var e=clientChecks(),w=clientWarnings();return '<div class="card"><h3>10. حفظ الجلسة وتوليد الخطة</h3>'+(w.length?'<div class="box warn sm"><b>تنبيه (مش هيمنع الحفظ):</b> '+w.map(esc).join(' ')+'</div>':'')+(e.length?'<div class="box warn"><b>قبل الحفظ:</b><ul>'+e.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>':'<div class="box ok">كل البيانات الأساسية مكتملة.</div>')+
   '<div class="sm mut">عند الحفظ: تُسجل المراجعات كسجلات جديدة دون تعديل الجلسات السابقة، وتُنشأ التكليفات الجديدة بنسخة من التعليمات وقت الإسناد، وتبقى الروتينات تكليفًا واحدًا مستمرًا.</div>'+
   '<div class="row" style="margin-top:10px"><button class="btn" data-act="finalize" '+(e.length?'disabled':'')+'>💾 حفظ الجلسة وتوليد الخطة الأسبوعية</button><button class="btn danger sm" data-act="discard">حذف المسودة</button></div></div>';}
@@ -607,8 +567,7 @@ function vDash(){var D=S.dash;if(!D)return '';var m=D.metrics,f=S.df;var ps=S.pr
   h+='<h4>جودة عملية المنتورينج</h4><div class="tiles">'+tile(m.activeProjects,'مشروعات نشطة')+tile(m.sessions,'جلسات')+tile(m.tasksAssigned,'مهام أسندت')+tile(m.completed,'مهام مكتملة (مراجعات)','ok')+tile(m.partial,'جزئية','warn')+tile(m.notImplemented,'لم تنفذ/متعثرة','bad')+tile(m.carriedForward,'رُحلت','warn')+'</div>';
   h+='<div class="tiles" style="margin-top:8px">'+rateTile(m.completionRate,'معدل إنجاز المهام',m.dueCompleted+' من '+m.dueCount+' مهمة مستحقة')+rateTile(m.routineAdherence,'الالتزام بالروتين',m.routineDone+' من '+m.routinePlanned+' مرة مخططة')+rateTile(m.evidenceCoverage,'تغطية الأدلة',m.completedWithEvidence+' من '+m.completed+' مكتملة')+rateTile(m.outcomeCoverage,'قياس النتائج',m.outcomeRecorded+' من '+m.outcomeDue+' مستحقة')+'</div>';
   h+='<div class="grid g3" style="margin-top:10px">'+barCard('أكثر عوائق التنفيذ',D.barriers)+barCard('أكثر المشكلات اختيارًا',D.topProblems)+barCard('أكثر الاستراتيجيات اختيارًا',D.topStrategies)+'</div>';
-  var R=D.roadmap;if(R){h+='<h4>🗺 خريطة الطريق — أسيوط (تشيك ليست الروتينات)</h4><div class="tiles">'+tile(R.projects,'مشروعات أسيوط')+tile(R.scored,'اتقيّمت')+tile(R.avgFirst===null?'—':R.avgFirst+'%','متوسط أول جلسة')+tile(R.avgLast===null?'—':R.avgLast+'%','متوسط آخر جلسة','acc')+tile(R.roadmapRoutines,'مهام خريطة الطريق النشطة')+tile(R.stable,'روتينات ثابتة','ok')+'</div>';
-    h+='<div class="grid g2" style="margin-top:8px"><div class="tbl"><table class="t"><tr><th>المشروع</th><th>النوع</th><th>جلسات</th><th>أول</th><th>آخر</th><th>الفرق</th><th>ثابت/نشط</th></tr>'+R.rows.map(function(x){return '<tr><td>'+esc(x.ProjectName)+'</td><td class="sm">'+esc(x.ProjectMode||'—')+'</td><td>'+x.sessions+'</td><td>'+pct(x.first)+'</td><td>'+pct(x.last)+'</td><td><span class="tag '+(x.change>0?'ok':x.change<0?'bad':'')+'">'+(x.change===null?'—':(x.change>0?'+':'')+x.change)+'</span></td><td>'+x.stable+'/'+x.roadmapRoutines+'</td></tr>'}).join('')+'</table></div>'+barCard('أكتر روتينات لسه «لأ/ساعات» (آخر تقييم)',R.gaps)+'</div>';}
+  
   h+='<h4>تغير أداء المشروعات (منفصل عن جودة المنتورينج)</h4>'+(D.performance.length?'<div class="tbl"><table class="t"><tr><th>المشروع</th><th>المؤشر</th><th>أول قياس</th><th>آخر قياس</th><th>الاتجاه</th><th>التغير</th><th>التقييم</th></tr>'+D.performance.map(function(p){return '<tr><td>'+esc(p.ProjectName)+'</td><td>'+esc(p.KPIName)+' <span class="mut sm">('+esc(p.Unit)+')</span></td><td>'+fmtN(p.first)+' <span class="sm mut">'+esc(p.firstDate)+'</span></td><td>'+fmtN(p.last)+' <span class="sm mut">'+esc(p.lastDate)+'</span></td><td>'+spark(p.series)+'</td><td>'+(p.change===null?'—':(p.change>0?'+':'')+fmtN(p.change)+(p.changePct!==null?' ('+p.changePct+'%)':''))+'</td><td>'+(p.improved===true?'<span class="tag ok">تحسن</span>':p.improved===false?'<span class="tag bad">تراجع</span>':'<span class="tag gray">—</span>')+'</td></tr>'}).join('')+'</table></div>':'<div class="card mut">لا توجد قيم مؤشرات في هذا النطاق.</div>');
   if(D.byMentor.length)h+='<h4>حسب المنتور</h4><div class="tbl"><table class="t"><tr><th>المنتور</th><th>مشروعات</th><th>جلسات</th><th>معدل الإنجاز</th><th>الالتزام بالروتين</th></tr>'+D.byMentor.map(function(x){return '<tr><td>'+esc(x.MentorName)+'</td><td>'+x.projects+'</td><td>'+x.sessions+'</td><td>'+pct(x.completionRate)+'</td><td>'+pct(x.routineAdherence)+'</td></tr>'}).join('')+'</table></div>';
   h+='<div class="card sm"><b>التعريفات:</b><br>معدل إنجاز المهام = المهام المكتملة المستحقة خلال الفترة ÷ إجمالي المهام المنطبقة المستحقة خلال الفترة (تُستبعد الملغاة لعدم الملاءمة والموقوفة مؤقتًا).<br>الالتزام بالروتين = مرات الروتين المنفذة ÷ المرات المخططة المستحقة (تُستبعد أيام الإجازة).<br>تغطية الأدلة = المهام المكتملة المدعومة بدليل ÷ إجمالي المهام المكتملة.<br>قياس النتائج = المهام التي سُجلت لها نتيجة ÷ المهام المستحقة لتقييم النتيجة (المكتملة والجزئية).<br>هذه المؤشرات تقيس جودة عملية المنتورينج ولا تُستخدم كبديل عن تغير مؤشرات أداء المشروع.</div>';
@@ -639,60 +598,6 @@ function ssStart(pid,draftId){var p=draftId?call('getDraft',draftId):call('start
 function openSheet(sid,fromRec){run(call('sessionSheetHtml',sid),'تجهيز ورقة الجلسة…').then(function(h){S.plan={sid:sid,a4:h,mode:'a4',fromRecords:!!fromRec};S.view='plan';render();window.scrollTo(0,0)});}
 
 
-/* ============================================================ BLANK TEMPLATE: the session sheet with no data, filled in by hand */
-function blankSheetHtml(){var L=S.L||{},K=(S.boot&&S.boot.constants)||{};
-  var cb='<span class="cb"></span>',opt=function(a){return a.map(function(x){return '<span class="opt">'+cb+esc(x)+'</span>'}).join('')};
-  var ln=function(n){var o='';for(var i=0;i<(n||1);i++)o+='<div class="ln"></div>';return o};
-  var fl=function(lbl){return '<div class="fl"><b>'+lbl+'</b><div class="ln"></div></div>'};
-  var date='<span class="dt">____ / ____ / ________</span>';
-  var rows=function(cols,n){var o='';for(var i=0;i<n;i++)o+='<tr>'+cols.map(function(c,j){return '<td>'+(j===0?'<span class="num">'+(i+1)+'.</span>':'')+(c||'')+'</td>'}).join('')+'</tr>';return o};
-  var days=function(k){return '<span class="days">'+new Array(k+1).join('<span class="cb"></span>')+'</span>'};
-  var h='<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ورقة الجلسة — نموذج فاضي</title><style>'+
-  '@page{size:A4;margin:12mm 12mm}*{box-sizing:border-box}html,body{margin:0;background:#fff}'+
-  'body{font-family:"Noto Sans Arabic","Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;color:#26343a;font-size:11pt;line-height:1.5}'+
-  '.page{max-width:186mm;margin:0 auto;padding:5mm 0}h1{font-size:17pt;margin:0 0 4px;color:#1f5f68}'+
-  'h2{font-size:12.5pt;color:#1f5f68;margin:14px 0 5px;padding-bottom:2px;border-bottom:1.5px solid #c9d8db;break-after:avoid;page-break-after:avoid}'+
-  '.hint{color:#7a878b;font-size:9.5pt;margin:-2px 0 4px}'+
-  '.ln{border-bottom:1px dotted #8f9da1;height:8.5mm}.fl{display:flex;gap:6px;align-items:flex-end;margin:2px 0}.fl b{white-space:nowrap;font-weight:600}.fl .ln{flex:1;min-width:20mm}'+
-  '.frow{display:flex;gap:14px;flex-wrap:wrap}.frow>.fl{flex:1;min-width:55mm}.dt{white-space:nowrap;color:#7a878b;letter-spacing:1px;direction:ltr;unicode-bidi:isolate}'+
-  '.meta{border:1px solid #dbe4e6;border-radius:6px;padding:4px 10px 8px}.num{color:#9aa7ab;margin-inline-end:4px}'+
-  '.cb{display:inline-block;width:.9em;height:.9em;border:1.4px solid #6f7e83;border-radius:2px;margin-inline-end:.35em;vertical-align:-.1em}'+
-  '.opt{white-space:nowrap;margin-inline-end:12px;display:inline-block}.days{white-space:nowrap}.days .cb{margin-inline-end:4px}'+
-  'table.t{width:100%;border-collapse:collapse;font-size:.92em;margin:3px 0}table.t td,table.t th{border:1px solid #c9d4d7;padding:3px 5px;text-align:right;vertical-align:top}'+
-  'table.t th{background:#f3f6f7;font-weight:600}table.t td{height:9.5mm}table.cl td{height:auto;padding:4px 5px}table.cl td.c{text-align:center;width:13mm}'+
-  'tr{break-inside:avoid;page-break-inside:avoid}'+
-  '.box{border:1px solid #c9d4d7;border-radius:6px;padding:4px 10px 8px;margin:8px 0;break-inside:avoid;page-break-inside:avoid}.box h3{font-size:11.5pt;margin:2px 0;color:#1f5f68}'+
-  'ol.st{list-style:none;margin:2px 0;padding:0}ol.st li{display:flex;gap:6px;align-items:flex-end}ol.st li .ln{flex:1;height:8mm}ol.st li span{white-space:nowrap}'+
-  '.sig{display:flex;gap:30px;margin-top:18px}.sig .fl{flex:1}'+
-  '@media print{.page{padding:0}}</style></head><body><div class="page">';
-  h+='<h1>ورقة الجلسة</h1><div class="meta"><div class="frow">'+fl('صاحب المشروع:')+fl('النشاط:')+'</div><div class="frow">'+fl('المنتور:')+fl('القرية / المكان:')+'</div>'+
-    '<div class="frow" style="margin-top:8px;gap:22px"><span><b>الجلسة رقم:</b> <span class="dt">______</span></span><span><b>تاريخ الجلسة:</b> '+date+'</span><span><b>الجلسة الجاية:</b> '+date+'</span></div>'+
-    '<div style="margin-top:6px"><b>بعد يوم التدريب:</b> '+opt(['الأول','التاني','التالت','الرابع','مش بعد تدريب'])+'</div></div>';
-  h+='<h2>1. مهام الجلسة اللي فاتت</h2><div class="hint">لكل مهمة: اتعملت ولا لأ، وهنعمل فيها إيه.</div><table class="t"><tr><th style="width:36%">المهمة</th><th style="width:25%">اتعملت؟</th><th style="width:20%">القرار</th><th>ملاحظة</th></tr>'+
-    rows(['',opt(['أيوه','جزء','لأ']),opt(['تتقفل','تكمل']),''],6)+'</table>';
-  h+='<h2>2. الروتينات اللي فاتت</h2><div class="hint">علّم الأيام اللي اتعمل فيها الروتين، وهل شفت دليل (دفتر / صورة / ورقة).</div><table class="t"><tr><th style="width:34%">الروتين</th><th style="width:21%">الأيام</th><th style="width:16%">شفت دليل؟</th><th>القرار</th></tr>'+
-    rows(['',days(7),opt(['أيوه','لأ']),opt(['يكمل','يتعدل','يقف'])],4)+'</table>';
-  h+='<h2>3. الأرقام</h2><table class="t"><tr><th style="width:40%">الرقم</th><th style="width:20%">الجلسة اللي فاتت</th><th style="width:20%">النهارده</th><th>ملاحظة</th></tr>'+rows(['','','',''],5)+'</table>'+fl('نتيجة الشغل في الفترة اللي فاتت:')+ln(1);
-  var n=3;
-  if(L.checklist&&L.checklist.length){var vals=(K.checklistValues&&K.checklistValues.length?K.checklistValues:['بيعملها','ساعات','لأ','مش بيخصه']);
-    h+='<h2>'+(++n)+'. تشيك ليست الروتينات</h2><div style="margin-bottom:4px"><b>نوع المشروع:</b> '+opt(K.modes||[])+'</div><div class="hint">علامة واحدة في كل سطر.</div>';
-    var doms=[];L.checklist.forEach(function(it){if(doms.indexOf(it.Domain)<0)doms.push(it.Domain)});
-    h+='<table class="t cl"><tr><th>الروتين</th>'+vals.map(function(v){return '<th style="text-align:center">'+esc(v)+'</th>'}).join('')+'<th style="width:24%">ملاحظة / الدليل</th></tr>';
-    doms.forEach(function(dm){h+='<tr><th colspan="'+(vals.length+2)+'" style="background:#eef4f3">'+esc(dm)+'</th></tr>'+L.checklist.filter(function(it){return it.Domain===dm}).map(function(it){
-      return '<tr><td>'+esc(it.RoutineText)+'</td>'+vals.map(function(){return '<td class="c"><span class="cb" style="margin:0"></span></td>'}).join('')+'<td></td></tr>'}).join('')});
-    h+='</table><div style="margin-top:4px"><b>الدرجة:</b> <span class="dt">______ من ______</span></div>';}
-  h+='<h2>'+(++n)+'. المشكلة اللي هنشتغل عليها</h2><div class="frow">'+fl('المجال:')+fl('المشكلة:')+'</div>'+fl('ليه بتحصل (السبب):')+fl('هنعمل إيه (الطريقة):');
-  h+='<h2>'+(++n)+'. المهام الجديدة</h2>';
-  for(var i=1;i<=4;i++){h+='<div class="box"><h3>مهمة '+i+'</h3>'+fl('اسم المهمة:')+'<div class="hint" style="margin:4px 0 0">الخطوات:</div><ol class="st">';
-    for(var j=1;j<=5;j++)h+='<li>'+cb+'<span>'+j+'.</span><div class="ln"></div></li>';
-    h+='</ol><div class="frow">'+fl('هتتعمل إمتى وفين:')+fl('الدليل اللي هنشوفه:')+'</div><div style="margin-top:4px"><b>آخر ميعاد:</b> '+date+'</div></div>';}
-  h+='<h2>'+(++n)+'. روتينات جديدة</h2>';
-  for(i=1;i<=2;i++)h+='<div class="box"><h3>روتين '+i+'</h3>'+fl('الروتين:')+'<div style="margin:4px 0"><b>كل قد إيه:</b> '+opt(['كل يوم','كل أسبوع','كل أسبوعين','كل شهر'])+'</div>'+fl('إمتى وفين:')+fl('هنتابعه بإيه:')+
-    '<div style="margin-top:6px"><b>متابعة (علامة كل مرة يتعمل):</b> '+days(14)+'</div></div>';
-  h+='<h2>'+(++n)+'. ملاحظة المنتور</h2>'+ln(3);
-  h+='<h2>'+(++n)+'. الجلسة الجاية</h2><div><b>الميعاد:</b> '+date+'</div>'+fl('هات معاك:')+ln(1);
-  h+='<div class="sig">'+fl('توقيع المنتور:')+fl('توقيع صاحب المشروع:')+'</div>';
-  return h+'</div></body></html>';}
 /* ============================================================ RECORDS: every saved session — search, filter, print one or many */
 function loadRecords(){S.rec=S.rec||{q:'',mentor:'',from:'',to:'',sel:{}};S.view='records';
   run(call('listSessions',{includeTest:S.includeTest}),'تحميل السجلات…').then(function(l){S.rec.list=l;render();window.scrollTo(0,0)});}
@@ -711,7 +616,7 @@ function vRecords(){var r=S.rec;if(!r||!r.list)return '<div class="card">جار�
     '<div class="own">'+esc(x.OwnerName||x.ProjectName)+(x.DataType==='تجريبي'?' <span class="testflag">تجريبي</span>':'')+'</div>'+
     '<div class="sm">الجلسة '+esc(x.SessionNo)+' · <bdi>'+esc(x.SessionDate)+'</bdi>'+(x.MentorName?' · '+esc(x.MentorName):'')+(x.Location?' · '+esc(x.Location):'')+'</div>'+
     (x.ProblemName?'<div class="sm mut">التركيز: '+esc(x.ProblemName)+'</div>':'')+
-    '<div class="sm"><span class="tag">مهام جديدة: '+x.NewTasks+'</span>'+(x.ChecklistScorePct!==''&&x.ChecklistScorePct!==null&&x.ChecklistScorePct!==undefined?'<span class="tag acc">التشيك ليست: '+esc(x.ChecklistScorePct)+'%</span>':'')+(x.PlanEnd?'<span class="tag gray">الجاية: <bdi>'+esc(x.PlanEnd)+'</bdi></span>':'')+'</div>'+
+    '<div class="sm"><span class="tag">مهام جديدة: '+x.NewTasks+'</span>'+(x.PlanEnd?'<span class="tag gray">الجاية: <bdi>'+esc(x.PlanEnd)+'</bdi></span>':'')+'</div>'+
     '<div class="acts"><button class="btn sm" data-act="recOpen" data-v="'+esc(x.SessionID)+'">ورقة الجلسة / طباعة</button></div></div></div>'}).join('')+'<div style="height:60px"></div>';}
 function vRecBar(){if(!S.rec||!S.rec.list||!S.rec.list.length)return '';var n=recSelIds().length;
   return '<div class="recbar"><button class="btn" data-act="recPrint"'+(n?'':' disabled')+'>اطبع المحدد ('+n+')</button><button class="btn sec" data-act="recAll">حدد كل الظاهر</button>'+(n?'<button class="btn sec" data-act="recNone">إلغاء التحديد</button>':'')+'<span class="grow sm mut cnt">حدد جلسة أو أكتر واطبعهم مرة واحدة — كل جلسة بتبدأ في صفحة جديدة.</span></div>';}
@@ -727,7 +632,7 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';
   h+='<div class="row"><button class="btn ghost" data-act="home">→ مشروعاتي</button><h2 class="grow" style="margin:0">'+esc(p.OwnerName)+' <span class="mut" style="font-size:15px">— '+esc(p.ProjectName)+' · الجلسة '+c.session.SessionNo+'</span>'+(p.DataType==='تجريبي'?' <span class="testflag">تجريبي</span>':'')+'</h2></div>';
   // 1 dates
   h+=sec(++n,'الجلسة','<div class="grid g3"><div id="f_sessionDate"><label class="f req">تاريخ الجلسة</label>'+inp('sessionDate','date')+'</div><div id="f_planEnd"><label class="f req">الجلسة الجاية</label>'+inp('planEnd','date')+'</div>'+
-    (c.isRoadmap?'<div><label class="f">بعد يوم التدريب</label><select data-bind="afterTrainingDay"><option value=""></option>'+trainingDays().map(function(x){return '<option'+(d.afterTrainingDay===x?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'</select></div>':'')+'</div>');
+    +'</div>');
   // 2 previous tasks
   if(c.openAssignments.length)h+=sec(++n,'المهام اللي فاتت ('+c.openAssignments.length+')',c.openAssignments.map(function(a){var P='reviews|'+a.AssignmentID+'|',r=d.reviews[a.AssignmentID],k='ssr_'+a.AssignmentID;
     return '<div class="card flat" id="rv_'+esc(a.AssignmentID)+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(a.TaskName)+'</b><span class="sm mut">من جلسة '+a.SessionNo+' · ميعادها '+esc(a.CurrentDeadline||a.OriginalDeadline||'')+'</span><button class="btn sm ghost" data-act="toggle" data-v="'+k+'">'+(S.openCards[k]?'إخفاء الخطوات':'الخطوات')+'</button></div>'+
@@ -739,7 +644,7 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';
     return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(r.RoutineName)+'</b><span class="sm mut">'+esc(r.FrequencyText)+'</span>'+(r.stable?'<span class="tag ok">ثابت ✓</span>':'')+'</div>'+
       (r.slots.length?'<div class="row" style="gap:4px;margin:4px 0">'+r.slots.map(function(sl){var key=sl.DueDate+'#'+sl.PeriodLabel,v=rr.occ[key];return '<span class="slot '+(OCC_CLS[v]||'')+'" data-act="occ" data-ra="'+r.RAID+'" data-k="'+esc(key)+'">'+esc(sl.PeriodLabel)+'<br><b>'+esc(v||'؟')+'</b></span>'}).join('')+
         '</div><div class="row"><button class="btn sm sec" data-act="occAll" data-ra="'+r.RAID+'" data-v="تم">كله اتعمل</button><button class="btn sm sec" data-act="occAll" data-ra="'+r.RAID+'" data-v="لم يتم">ولا مرة</button><span class="sm mut">اللي مش متعلّم بيتحسب «لم يتم»</span></div>':'<div class="sm mut">مفيش مرات مستحقة في الفترة دي.</div>')+
-      (r.IsRoadmap&&r.slots.length?'<div><span class="sm">الدليل اتشاف؟ </span>'+chipsL(P+'EvidenceSeen',[['نعم','أيوه'],['لا','لأ']])+'</div>':'')+
+      +
       '<div><span class="sm">الروتين ده: </span>'+chipsL(P+'Decision',r.Status==='نشط'?[['استمرار','يكمل'],['إيقاف مؤقت','يتوقف شوية'],['إنهاء','ينتهي']]:[['استمرار','يفضل متوقف'],['إعادة تفعيل','يرجع'],['إنهاء','ينتهي']],'استمرار')+'</div></div>'}).join(''));
   // 4 numbers
   var tracked=trackedKpis(),kmap=idx(c.journey.kpis,'KPIID');
@@ -747,8 +652,7 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';
       return '<div><label class="f">'+esc(kp.KPIName)+' <span class="mut">('+esc(kp.Unit)+')'+(last!==null?' — آخر مرة '+fmtN(last):'')+'</span></label>'+inp('kpiValues|'+k+'|Value','number')+'</div>'}).join('')+'</div>':'<div class="sm mut">مفيش أرقام متابعة لسه — ضيف رقم أو اتنين.</div>')+
     '<div class="row" style="margin-top:6px"><select id="addKpi" class="grow" style="width:auto"><option value="">+ ضيف رقم نتابعه…</option>'+L.LIB_Areas.map(function(a){return '<optgroup label="'+esc(a.AreaName)+'">'+L.LIB_KPIs.filter(function(k){return k.AreaID===a.AreaID&&tracked.indexOf(k.KPIID)<0}).map(kOpt).join('')+'</optgroup>'}).join('')+'</select><button class="btn sm sec" data-act="addKpi">إضافة</button></div>'+
     '<label class="f">إيه اللي اتغير في المشروع من الجلسة اللي فاتت؟ (اختياري)</label>'+ta('businessResultNote','مثال: الطلبات زادت من 9 لـ 12'));
-  // 5 Assiut checklist
-  if(c.isRoadmap)h+='<div class="sh" style="margin-top:14px"><span class="n">'+(++n)+'</span><h3>تشيك ليست الروتينات (أسيوط)</h3></div>'+vChecklist();
+  
   // 6 problem + tasks
   var D=d.diagnosis,prevP=c.previousSession&&c.previousSession.FocusProblemID;
   var body='<div><span class="sm">المجال: </span>'+L.LIB_Areas.map(function(a){return '<span class="chip'+(D.AreaID===a.AreaID?' on':'')+'" data-act="pickArea" data-v="'+a.AreaID+'">'+esc(a.AreaName)+'</span>'}).join('')+'</div>';
@@ -766,11 +670,11 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';
   var active={};c.routines.forEach(function(r){var f=routineFinal(r);if(f!=='منتهي')active[r.RoutineID]=f});var addedR={};d.newRoutines.forEach(function(r){addedR[r.RoutineID]=1});
   var rec=[];d.newTasks.forEach(function(t){var a=L.action[t.TaskID];if(a)ids(a.StrategyIDs).forEach(function(sid){var st=L.strategy[sid];if(st)ids(st.RoutineIDs).forEach(function(r){if(rec.indexOf(r)<0)rec.push(r)})})});
   var areaOf=D.ProblemID&&L.problem[D.ProblemID]?L.problem[D.ProblemID].AreaID:D.AreaID;L.LIB_Routines.forEach(function(r){if(r.RoutineType==='روتين أساسي'&&r.AreaID===areaOf&&rec.indexOf(r.RoutineID)<0)rec.push(r.RoutineID)});
-  rec=rec.filter(function(r){return !active[r]&&!addedR[r]&&L.routine[r]&&!L.routine[r].IsRoadmap});
+  rec=rec.filter(function(r){return !active[r]&&!addedR[r]&&L.routine[r]});
   var rb=d.newRoutines.length?d.newRoutines.map(function(r,i){var lr=L.routine[r.RoutineID],P='newRoutines|'+i+'|';return '<div class="card flat" id="nr_'+i+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(lr.RoutineName)+'</b><span class="sm mut">'+esc(lr.FrequencyText)+'</span><button class="btn sm danger" data-act="delRoutine" data-i="'+i+'">شيله</button></div>'+
-    '<div class="grid g2"><div><label class="f'+(lr.IsRoadmap?' req':'')+'">إمتى وفين</label>'+inp(P+'WhenWhere','text','مثال: كل يوم قبل النوم')+'</div><div><label class="f">ملاحظة</label>'+inp(P+'CustomNote')+'</div></div></div>'}).join(''):'';
-  rb+=(rec.length?'<h4>روتين مقترح</h4><div class="grid g2">'+rec.map(routineLibCard).join('')+'</div>':'')+(c.isRoadmap?vRoadmapPicker(active,addedR):'');
-  h+=sec(++n,'روتين جديد',rb||'<div class="sm mut">اختار مشكلة ومهام الأول عشان تظهر الاقتراحات.</div>','الروتين بيتسند مرة واحدة ويفضل مستمر، وبيتراجع كل جلسة.');
+    '<div class="grid g2"><div><label class="f'+''+'">إمتى وفين</label>'+inp(P+'WhenWhere','text','مثال: كل يوم قبل النوم')+'</div><div><label class="f">ملاحظة</label>'+inp(P+'CustomNote')+'</div></div></div>'}).join(''):'';
+  rb+=vRoutinePicker(active,addedR,rec);
+  h+=sec(++n,'روتين جديد',rb,'الروتين بيتسند مرة واحدة ويفضل مستمر، وبيتراجع كل جلسة.');
   // 8 mentor note
   h+=sec(++n,'كلمة المنتور',ta('mentorSummary','رسالة لصاحب المشروع تظهر في ورقة الجلسة')+'<div style="margin-top:6px"><span class="sm">صاحب المشروع شايف إنه يقدر ينفذ (اختياري): </span>'+[1,2,3,4,5].map(function(x){return '<span class="chip'+(String(d.readiness)===String(x)?' on':'')+'" data-act="readiness" data-v="'+x+'">'+x+'</span>'}).join('')+'</div>');
   if(S.ssErr)h+='<div class="card box bad" id="ssErrBox"><b>محتاج تكمّل قبل الحفظ (دوس على أي سطر يوديك عنده):</b><ul class="errlist">'+S.ssErr.map(function(x){return '<li data-act="jumpErr" data-v="'+esc(x.a||'ssErrBox')+'">'+esc(x.m)+'</li>'}).join('')+'</ul></div>';
@@ -780,10 +684,9 @@ function vSSBar(){return '<div class="savebar"><button class="btn" data-act="ssF
 function ssChecks(){var d=S.d,c=S.ctx,e=[],E=function(m,a){e.push({m:m,a:a})};
   if(!d.sessionDate)E('اكتب تاريخ الجلسة','f_sessionDate');if(!d.planEnd||d.planEnd<=d.sessionDate)E('ميعاد الجلسة الجاية لازم يكون بعد تاريخ الجلسة','f_planEnd');
   c.openAssignments.forEach(function(a){if(!d.reviews[a.AssignmentID].Status)E('علّم المهمة «'+a.TaskName+'»: اتعملت ولا لأ','rv_'+a.AssignmentID)});
-  if(c.isRoadmap){if(!d.projectMode)E('اختار نوع المشروع في التشيك ليست','cl_mode');var miss=c.checklistItems.filter(function(it){return !(d.checklist[it.ItemID]||{}).Value});if(miss.length)E('قيّم كل بنود التشيك ليست — ناقص '+miss.length,'cl_'+miss[0].ItemID);}
+  
   if(!d.diagnosis.ProblemID&&!(c.previousSession&&c.previousSession.FocusProblemID))E('اختار المشكلة اللي هتشتغلوا عليها','sec_problem');
   d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?(t.TaskName||'المهمة اللي كتبتها'):((S.L.action[t.TaskID]||{}).TaskName||'');if(!t.Deadline)E('آخر ميعاد للمهمة «'+nm+'»','nt_'+i);if(t.TaskID==='CUSTOM'&&(!String(t.TaskName||'').trim()||!String(t.CustomInstructions||'').trim()))E('اسم وخطوات المهمة اللي كتبتها بإيدك','nt_'+i)});
-  d.newRoutines.forEach(function(r,i){var lr=S.L.routine[r.RoutineID]||{};if(lr.IsRoadmap&&!String(r.WhenWhere||'').trim())E('«إمتى وفين» للروتين «'+lr.RoutineName+'»','nr_'+i)});
   return e;}
 function markErrs(){(S.ssErr||[]).forEach(function(x){var el=x.a&&document.getElementById(x.a);if(el)el.classList.add('errmark')});}
 function jumpTo(id){var el=document.getElementById(id);if(!el)return;var top=document.querySelector('.top');var y=el.getBoundingClientRect().top+window.scrollY-((top?top.offsetHeight:0)+14);
@@ -791,7 +694,7 @@ function jumpTo(id){var el=document.getElementById(id);if(!el)return;var top=doc
   var f=el.querySelector('input:not([type=checkbox]),textarea');if(f&&!f.value&&el.tagName!=='TR')setTimeout(function(){try{f.focus({preventScroll:true})}catch(x){}},450);}
 function ssPayload(){var P=payload(),c=S.ctx;P.mode='simple';
   P.reviews.forEach(function(r){if(r.Status==='مكتملة')r.Decision='تم الإنجاز';else if(r.Decision!=='إلغاء لعدم الملاءمة')r.Decision='ترحيل بموعد جديد';});
-  P.routineReviews.forEach(function(r){if(!r.Decision)r.Decision='استمرار';r.occurrences.forEach(function(o){if(!o.Status)o.Status='لم يتم'});var rt=c.routines.filter(function(x){return x.RAID===r.RAID})[0];if(rt&&rt.IsRoadmap&&rt.slots.length&&!r.EvidenceSeen)r.EvidenceSeen='لا';});
+  P.routineReviews.forEach(function(r){if(!r.Decision)r.Decision='استمرار';r.occurrences.forEach(function(o){if(!o.Status)o.Status='لم يتم'});});
   if(!P.diagnosis.ProblemID)P.diagnosis={ProblemID:'',causes:[]};else P.diagnosis.causes=P.diagnosis.causes||[];
   P.strategy={PrimaryStrategyID:'',SupportingStrategyID:'',SupportJustification:''};return P;}
 function ssFinalize(){var e=ssChecks();S.ssErr=e.length?e:null;S.ssLocal=true;if(e.length){render();toast('ناقص: '+e[0].m+(e.length>1?' (+'+(e.length-1)+')':''),3500);jumpTo(e[0].a);return;}
@@ -846,14 +749,14 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   delTask:function(){S.d.newTasks.splice(+el.getAttribute('data-i'),1);S.dirty=true;keepScroll(render)},
   addRoutine:function(){S.d.newRoutines.push({RoutineID:v,StartDate:S.d.sessionDate,Responsible:'',CustomNote:'',WhenWhere:''});S.dirty=true;keepScroll(render);toast('أضيف الروتين')},
   pickMentor:function(){S.mentorId=v;lsSet('athar_mentor',v);document.getElementById('mentorSel').value=v;closeModal();render()},
-  setMode:function(){S.d.projectMode=v;applyModeNA(S.d,S.ctx);S.dirty=true;keepScroll(render)},
-  clCopy:function(){var prev=S.ctx.previousChecklist||{},n=0;S.ctx.checklistItems.forEach(function(it){var c=S.d.checklist[it.ItemID]=S.d.checklist[it.ItemID]||{Value:'',Note:''};if(!c.Value&&prev[it.ItemID]&&prev[it.ItemID].Value){c.Value=prev[it.ItemID].Value;n++;}});S.dirty=true;keepScroll(render);toast('اتنسخ '+n+' بند — راجعهم مع صاحب المشروع')},
   delRoutine:function(){S.d.newRoutines.splice(+el.getAttribute('data-i'),1);S.dirty=true;keepScroll(render)},
   readiness:function(){S.d.readiness=v;S.dirty=true;keepScroll(render)},
   finalize:finalize,discard:function(){if(!confirm('حذف المسودة؟ لن تتأثر أي جلسة محفوظة.'))return;run(call('discardDraft',S.ctx.session.SessionID)).then(function(){S.dirty=false;if(S.mode==='simple'){S.view='home';S.ctx=null;S.d=null;refreshHome();}else openProject(S.ctx.project.ProjectID)})},
   printPlan:function(){var f=document.getElementById('planFrame'),p=S.plan;printHtml((S.mode==='simple'||p.mode==='a4'||p.fromRecords||p.blank)&&p.a4?p.a4:p.html,f)},
   records:function(){if(S.view==='ss'&&S.dirty)saveDraft(true);if(S.view==='session'&&S.dirty)saveDraft(true);S.ctx=null;S.d=null;S.plan=null;S.view='records';['projects','dashboard'].forEach(function(n){var b=document.getElementById('nav-'+n);if(b)b.classList.remove('on')});loadRecords()},
-  blankSheet:function(){if(!S.L){toast('استنى ثانية لحد ما البيانات تحمّل');return;}var back=S.view==='plan'?'home':S.view;if(S.view!=='plan')S.planPrev=S.plan;S.plan={a4:blankSheetHtml(),mode:'a4',blank:true,back:back};S.view='plan';render();window.scrollTo(0,0)},
+  blankSheet:function(){var back=S.view==='plan'?'home':S.view;var prev=S.view!=='plan'?S.plan:S.planPrev;
+    var show=function(h){S.planPrev=prev;S.plan={a4:h,mode:'a4',blank:true,back:back};S.view='plan';render();window.scrollTo(0,0)};
+    if(S.blankHtml){show(S.blankHtml);return;}run(call('blankSheetHtml'),'تجهيز النموذج…').then(function(h){S.blankHtml=h;show(h)})},
   planBack:function(){var b=(S.plan&&S.plan.back)||'home';S.plan=S.planPrev||null;S.planPrev=null;if(b==='records'&&!(S.rec&&S.rec.list)){loadRecords();return;}if((b==='ss'||b==='session')&&!S.ctx)b='home';if(b==='journey'&&!S.journey)b='home';S.view=b;if(b==='projects'){loadProjects();return;}if(b==='dashboard'){loadDash();return;}render();window.scrollTo(0,0)},
   recBack:function(){S.plan=null;S.view='records';render();window.scrollTo(0,0)},
   recOpen:function(){openSheet(v,true)},
@@ -876,8 +779,6 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   applyDash:loadDash,resetDash:function(){S.df={};loadDash()}};
   if(H[a]){e.preventDefault();H[a]();}});
 function payload(){var d=S.d,c=S.ctx;return {sessionDate:d.sessionDate,planEnd:d.planEnd,businessResultNote:d.businessResultNote,readiness:d.readiness,workloadNote:d.workloadNote,mentorSummary:d.mentorSummary,
-  projectMode:c.isRoadmap?d.projectMode:'',afterTrainingDay:c.isRoadmap?d.afterTrainingDay:'',
-  checklist:c.isRoadmap?c.checklistItems.map(function(it){var x=d.checklist[it.ItemID]||{};return {ItemID:it.ItemID,Value:x.Value||'',Note:x.Note||''}}):[],
   reviews:c.openAssignments.map(function(a){var r=JSON.parse(JSON.stringify(d.reviews[a.AssignmentID]));r.AssignmentID=a.AssignmentID;return r}),
   routineReviews:c.routines.map(function(r){var rr=d.routineReviews[r.RAID];return {RAID:r.RAID,Decision:rr.Decision,Note:rr.Note,EvidenceLink:rr.EvidenceLink,NewNote:rr.NewNote,Responsible:rr.Responsible,EvidenceSeen:rr.EvidenceSeen||'',
     occurrences:r.slots.map(function(s){return {DueDate:s.DueDate,PeriodLabel:s.PeriodLabel,Status:rr.occ[s.DueDate+'#'+s.PeriodLabel]}})}}),

@@ -165,7 +165,7 @@ function SheetDb_() {
 function libVersion_() {
   var props = PropertiesService.getScriptProperties(), v = props.getProperty('LIB_VERSION');
   if (!v) { v = String(Date.now()); props.setProperty('LIB_VERSION', v); }
-  return v + '-t2';   // bump the suffix when the shape of the library changes, so server and browser caches reload
+  return v + '-t3';   // bump the suffix when the shape of the library changes, so server and browser caches reload
 }
 function invalidateLibCache_() { PropertiesService.getScriptProperties().setProperty('LIB_VERSION', String(Date.now())); }
 function libCacheGet_(key) {

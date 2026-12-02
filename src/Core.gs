@@ -802,7 +802,6 @@ function apiPlanHtml(sessionId) {
     P.routines[k].forEach(function (r) {
       o.push('<div class="card"><h3>' + esc_(r.RoutineName) + (r.IsNew ? '<span class="tag">جديد</span>' : '') + '<span class="tag">' + esc_(r.Frequency) + '</span></h3>');
       if (r.Summary) o.push('<div class="eg">' + esc_(r.Summary) + '</div>');
-      if (r.WhenWhere) o.push('<div class="kv"><b>التوقيت والمكان:</b> ' + esc_(r.WhenWhere) + '</div>');
       if (r.CustomNote) o.push('<div class="kv"><b>ملاحظة المنتور:</b> ' + esc_(r.CustomNote) + '</div>');
       o.push('<ol>' + r.Steps.map(function (x) { return '<li><b>' + esc_(x.title) + ':</b> ' + esc_(x.text) + '</li>'; }).join('') + '</ol>');
       o.push('<div class="kv"><b>المسؤول:</b> ' + esc_(r.Responsible) + ' &nbsp; <b>الدليل:</b> ' + esc_(r.Evidence) + '</div>');
@@ -834,7 +833,7 @@ function apiPlanText(sessionId) {
   var names = { DAILY: 'كل يوم', WEEKLY: 'كل أسبوع', BIWEEKLY: 'كل أسبوعين', MONTHLY: 'كل شهر', PERIODIC: 'عند الحاجة' };
   var any = false;
   ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'PERIODIC'].forEach(function (k) { if (P.routines[k].length) { if (!any) { o.push(''); o.push('*📅 الروتين:*'); any = true; }
-    o.push(names[k] + ': ' + P.routines[k].map(function (r) { return r.RoutineName + (r.WhenWhere ? ' (' + r.WhenWhere + ')' : ''); }).join('، ')); } });
+    o.push(names[k] + ': ' + P.routines[k].map(function (r) { return r.RoutineName; }).join('، ')); } });
   o.push(''); o.push('📌 الجلسة القادمة: ' + P.nextSession + ' — يُرجى إحضار الأدلة والأرقام.');
   return o.join('\n');
 }
@@ -927,7 +926,6 @@ function sheetBody_(d) {
     var steps = blank ? [{}, {}, {}, {}] : (t.steps.length ? t.steps : [{ text: 'نفّذ المهمة وفق ما تم الاتفاق عليه في الجلسة' }]);
     var sub = [];
     if (t.tag) sub.push(esc_(t.tag));
-    if (t.deadline) sub.push('الموعد النهائي: ' + dt_(t.deadline));
     o.push('<tr><td class="done"><span class="big"></span></td><td class="num">' + (i + 1) + '</td><td class="task">' + (blank ? '' : '<div class="n">' + esc_(t.name) + '</div>' +
       (sub.length ? '<div class="m">' + sub.join(' · ') + '</div>' : '') + (t.notes || []).map(function (n) { return '<div class="m">' + esc_(n) + '</div>'; }).join('')) +
       '</td><td>' + steps.map(function (x) {
@@ -941,7 +939,7 @@ function sheetBody_(d) {
   var routines = blank ? [{}, {}, {}, {}, {}] : d.routines;
   if (!routines.length) o.push('<tr><td colspan="9" style="color:#777;text-align:center;padding:4mm">لا توجد روتينات بعد.</td></tr>');
   routines.forEach(function (r) {
-    var sub = [r.when ? 'التوقيت والمكان: ' + r.when : '', r.note || ''].filter(String);
+    var sub = [r.note || ''].filter(String);
     o.push('<tr><td class="rn">' + (blank ? '' : '<b>' + esc_(r.name) + '</b>' + (sub.length ? '<div class="m">' + esc_(sub.join(' · ')) + '</div>' : '')) + '</td><td class="f">' + esc_(r.freq || '') + '</td>' +
       SHEET_DAYS_.map(function () { return '<td class="d">' + cb + '</td>'; }).join('') + '</tr>');
   });

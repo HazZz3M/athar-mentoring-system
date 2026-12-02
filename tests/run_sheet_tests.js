@@ -54,7 +54,9 @@ ok((h1.match(/<span class="cb"><\/span><div>/g) || []).length === allSteps.lengt
 ok(tasks.every(t => { const a = L.action[t.TaskID]; return t1.includes(text(esc(a.TaskName))) && (!a.Evidence || h1.includes(esc(a.Evidence))); }), 'each task name and its evidence printed');
 ok((h1.match(/class="big"/g) || []).length === 2, 'one big «خلصت» box per task');
 ok(['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'].every(d => h1.includes('>' + d + '<')) && (h1.match(/<td class="d">/g) || []).length === 14, 'routines: 7 day boxes each (Saturday first)');
-ok(h1.includes(esc(routines[0].RoutineName)) && h1.includes('كل يوم قبل النوم') && h1.includes(esc(routines[0].FrequencyText)), 'routine name, frequency and «إمتى وفين» printed');
+ok(h1.includes(esc(routines[0].RoutineName)) && !h1.includes('كل يوم قبل النوم') && !h1.includes('التوقيت والمكان') && h1.includes(esc(routines[0].FrequencyText)), 'routine name and frequency printed; no «التوقيت والمكان»');
+ok(!h1.includes('الموعد النهائي') && !h1.includes('2026-10-11'), 'no task deadline on the printed sheet');
+ok(!/WhenWhere/.test(fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8').replace(/WhenWhere===undefined\)r\.WhenWhere=''|WhenWhere:''/g, '')), 'no «التوقيت والمكان» input in the page');
 ok(!/[يش]-[٠-٩]|أ[سب]-[٠-٩]|TEST-|PRJ-|RM-|ASG-|RA-0|-S0\d|تشيك ليست/.test(t1), 'no internal codes, IDs or checklist on the sheet');
 ok(h1.includes('>طباعة<') && !run(`apiSessionSheetHtml('${c1.session.SessionID}', true)`).includes('>طباعة<'), 'print button on screen only, not in the Drive PDF');
 

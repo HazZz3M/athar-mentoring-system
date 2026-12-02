@@ -919,10 +919,14 @@ function sheetBody_(d) {
   o.push('</div>');
   return o.join('');
 }
+/** On a phone screen, shrink the A4 page to fit the width (printing is always full size). */
+var SHEET_FIT_ = '<script>(function(){function fit(){var w=document.documentElement.clientWidth,b=document.body;if(!b)return;b.style.zoom=w<760?String(Math.max(.4,(w-8)/740)):"";}' +
+  'window.addEventListener("load",fit);window.addEventListener("resize",fit);window.addEventListener("beforeprint",function(){document.body.style.zoom="";});window.addEventListener("afterprint",fit);' +
+  'if(window.matchMedia){var m=window.matchMedia("print");m.addListener&&m.addListener(function(e){e.matches?(document.body.style.zoom=""):fit();});}})();<\/script>';
 function sheetDoc_(title, body, withToolbar) {
   return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>' + esc_(title) + '</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">' +
-    '<style>' + SHEET_CSS_ + '</style></head><body>' + (withToolbar ? '<div class="toolbar"><button onclick="window.print()">طباعة</button></div>' : '') + body + '</body></html>';
+    '<style>' + SHEET_CSS_ + '</style>' + SHEET_FIT_ + '</head><body>' + (withToolbar ? '<div class="toolbar"><button onclick="window.print()">طباعة</button></div>' : '') + body + '</body></html>';
 }
 function apiSessionSheetHtml(sessionId, forPdf) {
   var d = apiSessionSheet(sessionId);

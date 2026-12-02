@@ -1,4 +1,4 @@
-/* The printed sheet «خطتك لحد الجلسة الجاية», the blank template, records, and sessions now that the
+/* The printed sheet «خطة العمل حتى الجلسة القادمة», the blank template, records, and sessions now that the
    routines checklist and the roadmap library are gone from the system. */
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const SRC = path.join(__dirname, '..', 'src');
@@ -14,7 +14,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  ✗ FAIL:', m); } };
 const text = h => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/src="data:[^"]*"/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const esc = t => run(`esc_(${J(t)})`);
-const PF = { Product: 'دواجن تسمين', Market: 'الجيران', Marketing: 'واتساب', Operations: 'هي وابنها', Finance: 'لسه معروفش', Team: 'هي', Legal: 'من غير سجل', Growth: 'لسه معروفش' };
+const PF = { Product: 'دواجن تسمين', Market: 'الجيران', Marketing: 'واتساب', Operations: 'هي وابنها', Finance: 'غير معروف حتى الآن', Team: 'هي', Legal: 'من غير سجل', Growth: 'غير معروف حتى الآن' };
 
 console.log('== Checklist and roadmap are gone');
 const L = run('lib_()');
@@ -41,12 +41,12 @@ const r1 = run(`apiFinalizeSession('${c1.session.SessionID}', ${J({ profile: PF,
 ok(r1.ok && r1.newTasks === 2 && r1.newRoutines === 2 && !('checklistPct' in r1), 'Assiut session saves; leftover checklist fields from old drafts are ignored');
 ok(X.DB.tables.DB_RoutineAssignments.find(r => r.RoutineID === routines[0].RoutineID).WhenWhere === 'كل يوم قبل النوم', '«إمتى وفين» saved for an ordinary routine');
 
-console.log('== Printed sheet «خطتك لحد الجلسة الجاية»');
+console.log('== Printed sheet «خطة العمل حتى الجلسة القادمة»');
 const d1 = run(`apiSessionSheet('${c1.session.SessionID}')`);
 ok(d1.project === 'سهير حسين' && d1.mentor === 'منار محمود' && +d1.sessionNo === 1 && d1.nextSession === '2026-10-12', 'header: project (owner name), mentor, session number, next session');
 ok(d1.tasks.length === 2 && d1.tasks.every(t => t.steps.length === (L.steps[tasks[0].TaskID] ? t.steps.length : 0) || t.steps.length), 'both new tasks listed');
 const h1 = run(`apiSessionSheetHtml('${c1.session.SessionID}')`), t1 = text(h1);
-ok(h1.includes('خطتك لحد الجلسة الجاية') && h1.includes('برنامج جذور النمو') && h1.includes('#b72b35'), 'title, program name and the template red');
+ok(h1.includes('خطة العمل حتى الجلسة القادمة') && h1.includes('برنامج جذور النمو') && h1.includes('#b72b35'), 'title, program name and the template red');
 ok((h1.match(/src="data:image\/png;base64,/g) || []).length === 3, 'Athar + Save the Children logos and the drawing embedded (no outside files)');
 const allSteps = tasks.flatMap(t => L.steps[t.TaskID]);
 ok(allSteps.length >= 4 && allSteps.every(st => h1.includes(esc(st.Instruction)) && h1.includes(esc(st.StepTitle))), 'every library step printed in full (' + allSteps.length + ' steps)');
@@ -64,7 +64,7 @@ const revs = c2.openAssignments.map((a, i) => ({ AssignmentID: a.AssignmentID, S
 run(`apiFinalizeSession('${c2.session.SessionID}', ${J({ mode: 'simple', planEnd: '2026-10-19', reviews: revs,
   routineReviews: c2.routines.map(r => ({ RAID: r.RAID, Decision: 'استمرار', occurrences: r.slots.map(sl => ({ DueDate: sl.DueDate, PeriodLabel: sl.PeriodLabel, Status: 'تم' })) })) })})`);
 const d2 = run(`apiSessionSheet('${c2.session.SessionID}')`);
-ok(d2.tasks.length === 1 && d2.tasks[0].tag === 'مكمّلة من الجلسة 1' && d2.tasks[0].deadline === '2026-10-19', 'the unfinished task is on session 2\'s sheet, marked as carried over, new deadline');
+ok(d2.tasks.length === 1 && d2.tasks[0].tag === 'مستمرة من الجلسة 1' && d2.tasks[0].deadline === '2026-10-19', 'the unfinished task is on session 2\'s sheet, marked as carried over, new deadline');
 ok(d2.routines.length === 2, 'active routines stay on the sheet');
 ok(d1.routines.some(r => r.name === routines[1].RoutineName && r.freq === routines[1].FrequencyText), 'a weekly routine prints with its frequency');
 
@@ -94,7 +94,7 @@ console.log('== Project description («الوصف الحالي للمشروع»)
   ok((err.match(/وصف المشروع/g) || []).length === 7, 'first session: every empty aspect is reported (7 missing)');
   run(`apiFinalizeSession('${s1.session.SessionID}', ${base(Object.assign({}, PF, { Product: 'فساتين (٨٠٠ لـ ١٢٠٠)' }))})`);
   let rows = X.DB.tables.DB_ProjectProfiles.filter(r => r.ProjectID === pp.ProjectID);
-  ok(rows.length === 1 && rows[0].Product === 'فساتين (٨٠٠ لـ ١٢٠٠)' && rows[0].Finance === 'لسه معروفش' && +rows[0].SessionNo === 1, 'saved as a snapshot tied to session 1');
+  ok(rows.length === 1 && rows[0].Product === 'فساتين (٨٠٠ لـ ١٢٠٠)' && rows[0].Finance === 'غير معروف حتى الآن' && +rows[0].SessionNo === 1, 'saved as a snapshot tied to session 1');
   const s2 = run(`apiStartSession('${pp.ProjectID}','','2026-10-12')`);
   ok(!s2.isFirstSession && s2.profile.values.Product === 'فساتين (٨٠٠ لـ ١٢٠٠)' && +s2.profile.SessionNo === 1, 'next session gets the latest description as a reminder');
   run(`apiFinalizeSession('${s2.session.SessionID}', ${base(s2.profile.values)})`);

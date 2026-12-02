@@ -87,7 +87,7 @@ iframe.plan{width:100%;height:72vh;border:1px solid var(--line);border-radius:va
 select{max-width:100%;text-overflow:ellipsis}.row>select.grow{min-width:0;flex:1 1 180px;width:100%!important}
 .recfil{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
 .errlist li{cursor:pointer;text-decoration:underline dotted;margin:3px 0}
-/* ===== template identity: «خطتك لحد الجلسة الجاية» (red pills, Tajawal, white header with both logos) ===== */
+/* ===== template identity: «خطة العمل حتى الجلسة القادمة» (red pills, Tajawal, white header with both logos) ===== */
 .top{display:block;background:#fff;color:var(--ink);border-bottom:2px solid var(--pri);padding:6px 16px 0;box-shadow:0 2px 10px #b72b3512}
 .tb1{display:flex;align-items:center;gap:12px;max-width:1180px;margin:0 auto}.tb1 .lg-a{height:30px}.tb1 .lg-s{height:38px}
 .tb1 .ttl{line-height:1.25}.tb1 .ttl b{display:block;color:var(--pri);font-size:18px;font-weight:800;white-space:nowrap}.tb1 .ttl span{font-size:12px;color:var(--mut)}
@@ -164,7 +164,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
     <button class="navb adv" data-act="nav" data-v="projects" id="nav-projects">المشروعات</button>
     <button class="navb adv" data-act="nav" data-v="dashboard" id="nav-dashboard">لوحة المؤشرات</button>
     <button class="navb" data-act="records" id="nav-records">السجلات</button>
-    <button class="navb" data-act="blankSheet" id="nav-blank">نموذج فاضي للطباعة</button>
+    <button class="navb" data-act="blankSheet" id="nav-blank">نموذج فارغ للطباعة</button>
     <span class="grow"></span>
     <label class="sm adv">المنتور:</label><select id="mentorSel" data-act="mentor" class="adv"></select>
     <label class="sm adv"><input type="checkbox" id="testChk" data-act="toggleTest"> البيانات التجريبية</label>
@@ -183,7 +183,7 @@ function call(fn){ var args=[].slice.call(arguments,1);
     else if(window.LocalAPI){ setTimeout(function(){ try{ done(window.LocalAPI(fn,args)); }catch(e){ rej(e);} },60); }
     else if(window.ATHAR_API){ // GitHub Pages: plain POST (text/plain = no CORS preflight) to the Apps Script web app
       fetch(window.ATHAR_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,user:mentorLabel()})})
-        .then(function(r){return r.text()}).then(function(t){try{done(t)}catch(e){rej(new Error('رد غير متوقع من الخادم'))}},function(){rej(new Error('تعذر الاتصال بالخادم — تأكد من الإنترنت وحاول تاني'))}); }
+        .then(function(r){return r.text()}).then(function(t){try{done(t)}catch(e){rej(new Error('رد غير متوقع من الخادم'))}},function(){rej(new Error('تعذر الاتصال بالخادم — تأكد من الإنترنت وأعد المحاولة'))}); }
     else rej(new Error('لا يوجد اتصال بالخادم'));
   });
 }
@@ -228,9 +228,9 @@ function mentorLabel(){var m=S.boot&&S.mentorId?S.boot.mentors.filter(function(x
 /** The mentor list, with the name last picked on this device first (still has to be tapped). */
 function mentorChoices(){var ms=S.boot.mentors.filter(function(m){return m.DataType!=='تجريبي'||S.includeTest});if(!ms.length)ms=S.boot.mentors;
   var last=lsGet('athar_mentor');return ms.filter(function(m){return m.MentorID===last}).concat(ms.filter(function(m){return m.MentorID!==last}));}
-function mentorBtn(m,cls){var last=lsGet('athar_mentor')===m.MentorID;return '<button class="'+cls+(last?' lastme':'')+'" data-act="pickMentor" data-v="'+esc(m.MentorID)+'">'+esc(m.MentorName)+(last?' <span class="sm">(آخر مرة)</span>':'')+'</button>';}
+function mentorBtn(m,cls){var last=lsGet('athar_mentor')===m.MentorID;return '<button class="'+cls+(last?' lastme':'')+'" data-act="pickMentor" data-v="'+esc(m.MentorID)+'">'+esc(m.MentorName)+(last?' <span class="sm">(آخر استخدام)</span>':'')+'</button>';}
 function pickMentorModal(){
-  modal('<h3>أهلًا! اختار اسمك</h3><div class="sm mut">لازم تختار اسمك كل مرة تفتح فيها الموقع — اتأكد إنه اسمك انت.</div><div style="display:grid;gap:6px;margin-top:10px">'+mentorChoices().map(function(m){return mentorBtn(m,'btn sec')}).join('')+'</div>');}
+  modal('<h3>مرحبًا، اختر اسمك</h3><div class="sm mut">يجب اختيار الاسم في كل مرة يُفتح فيها النظام، فتأكد من اختيار اسمك.</div><div style="display:grid;gap:6px;margin-top:10px">'+mentorChoices().map(function(m){return mentorBtn(m,'btn sec')}).join('')+'</div>');}
 /** The library (~350 KB) is kept in the browser and re-downloaded only when its version changes. */
 function bootLib(){var v=lsGet('athar_libv'),cached=null;if(v){try{cached=JSON.parse(lsGet('athar_lib')||'null')}catch(e){cached=null}}
   return call('bootstrap',cached?{libVersion:v,withProjects:true}:{withProjects:true}).then(function(b){if(b.library){if(b.libVersion){lsSet('athar_lib',JSON.stringify(b.library));lsSet('athar_libv',b.libVersion);}return b;}
@@ -338,7 +338,7 @@ function vJourneyTab(){var j=S.journey,f=S.jf;var saved=j.sessions.filter(functi
 var FREQ={ONCE:'مرة واحدة',DAILY:'يومي',WEEKLY:'أسبوعي',MONTHLY:'شهري',PERIODIC:'دوري/عند الحدث'};
 function jRow(x){if(x.kind==='routine'){var r=x.r;return '<tr><td><b>'+esc(r.RoutineName)+'</b></td><td><span class="tag acc">'+esc(r.RoutineType)+'</span></td><td class="sm">'+esc(area(r.AreaID))+(r.StrategyName?' / '+esc(r.StrategyName):'')+'</td><td class="sm">من '+esc(r.StartDate)+'</td><td>'+esc(FREQ[r.FrequencyCode]||'')+'</td><td>'+statusTag(r.Status==='نشط'?'':r.Status)+'<span class="tag '+(r.Status==='نشط'?'ok':'gray')+'">'+esc(r.Status)+'</span></td><td colspan="2" class="sm">التزام: '+r.done+'/'+r.planned+(r.rate!==null?' ('+r.rate+'%)':'')+'<div class="dots">'+r.occurrences.slice(-21).map(occDot).join('')+'</div></td><td></td><td></td><td class="sm">'+esc(r.CustomNote||'')+'</td></tr>';}
   var a=x.a,l=x.last,key='a_'+a.AssignmentID;var ev=a.reviews.filter(function(r){return r.EvidenceLink||r.EvidenceNote}).slice(-1)[0];
-  var h='<tr class="click" data-act="toggle" data-v="'+key+'"><td><b>'+esc(a.TaskName)+'</b>'+(a.ParentAssignmentID?'<div class="sm mut">جزء من مهمة أكبر اتقسمت</div>':'')+(a.everCarried?' <span class="tag warn">رُحلت</span>':'')+'</td><td><span class="tag">'+esc(a.TaskType)+'</span></td><td class="sm">'+esc(a.AreaName)+' / '+esc(a.ProblemName)+' / '+esc(a.StrategyName)+'</td><td class="sm">'+esc(a.OriginalDeadline)+(a.CurrentDeadline&&a.CurrentDeadline!==a.OriginalDeadline?'<br>← '+esc(a.CurrentDeadline):'')+'</td><td>'+esc(FREQ[a.FrequencyCode]||'')+'</td><td>'+statusTag(a.CurrentStatus)+'</td><td class="sm">'+esc(l.ImplementationNote||'')+(l.MetricsText?'<div class="mut">'+esc(l.MetricsText)+'</div>':'')+'</td><td class="sm">'+esc(l.ActualResult||'')+'</td><td class="sm">'+(ev?(ev.EvidenceLink?'<a href="'+esc(ev.EvidenceLink)+'" target="_blank">'+esc(ev.EvidenceType||'رابط')+'</a>':esc(ev.EvidenceNote)):'')+'</td><td class="sm">'+esc(l.BarrierCategories||'')+'</td><td>'+decTag(a.CurrentDecision)+'</td></tr>';
+  var h='<tr class="click" data-act="toggle" data-v="'+key+'"><td><b>'+esc(a.TaskName)+'</b>'+(a.ParentAssignmentID?'<div class="sm mut">جزء من مهمة أكبر تم تقسيمها</div>':'')+(a.everCarried?' <span class="tag warn">رُحلت</span>':'')+'</td><td><span class="tag">'+esc(a.TaskType)+'</span></td><td class="sm">'+esc(a.AreaName)+' / '+esc(a.ProblemName)+' / '+esc(a.StrategyName)+'</td><td class="sm">'+esc(a.OriginalDeadline)+(a.CurrentDeadline&&a.CurrentDeadline!==a.OriginalDeadline?'<br>← '+esc(a.CurrentDeadline):'')+'</td><td>'+esc(FREQ[a.FrequencyCode]||'')+'</td><td>'+statusTag(a.CurrentStatus)+'</td><td class="sm">'+esc(l.ImplementationNote||'')+(l.MetricsText?'<div class="mut">'+esc(l.MetricsText)+'</div>':'')+'</td><td class="sm">'+esc(l.ActualResult||'')+'</td><td class="sm">'+(ev?(ev.EvidenceLink?'<a href="'+esc(ev.EvidenceLink)+'" target="_blank">'+esc(ev.EvidenceType||'رابط')+'</a>':esc(ev.EvidenceNote)):'')+'</td><td class="sm">'+esc(l.BarrierCategories||'')+'</td><td>'+decTag(a.CurrentDecision)+'</td></tr>';
   if(S.openCards[key])h+='<tr><td colspan="11"><div class="hist">'+(a.reviews.length?'<b>كل المراجعات:</b><table class="t" style="margin-top:4px"><tr><th>جلسة</th><th>التاريخ</th><th>الحالة</th><th>ما نُفذ</th><th>الأرقام</th><th>النتيجة</th><th>قبل/بعد</th><th>العوائق</th><th>القرار</th><th>موعد جديد/تعديل</th></tr>'+
     a.reviews.map(function(r){return '<tr><td>'+r.SessionNo+'</td><td>'+esc(r.ReviewDate)+'</td><td>'+statusTag(r.Status)+'</td><td>'+esc(r.ImplementationNote)+'</td><td>'+esc(r.MetricsText)+'</td><td>'+esc(r.ActualResult)+(r.MentorObservation?'<div class="mut">'+esc(r.MentorObservation)+'</div>':'')+'</td><td>'+(r.BeforeValue!==''||r.AfterValue!==''?fmtN(r.BeforeValue)+' ← '+fmtN(r.AfterValue)+(r.ChangePct!==''?' ('+r.ChangePct+'%)':''):'')+'</td><td>'+esc(r.BarrierCategories)+(r.BarrierNote?'<div class="mut">'+esc(r.BarrierNote)+'</div>':'')+'</td><td>'+decTag(r.Decision)+'</td><td>'+esc(r.NewDeadline)+(r.Adjustment?'<div>'+esc(r.Adjustment)+'</div>':'')+'</td></tr>'}).join('')+'</table>':'<span class="mut">لم تُراجع بعد — ستظهر تلقائيًا في الجلسة القادمة.</span>')+
     '<div style="margin-top:6px"><b>التعليمات كما أُسندت:</b><div style="white-space:pre-wrap" class="sm">'+esc(a.StepsSnapshot||a.CustomInstructions)+'</div></div>'+(a.CustomInstructions?'<div><b>تخصيص المنتور:</b> '+esc(a.CustomInstructions)+'</div>':'')+(a.OffStrategyReason?'<div><b>مبرر الإسناد:</b> '+esc(a.OffStrategyReason)+'</div>':'')+'</div></td></tr>';
@@ -346,7 +346,7 @@ function jRow(x){if(x.kind==='routine'){var r=x.r;return '<tr><td><b>'+esc(r.Rou
 function occDot(o){var c={'تم':'d','جزئي':'p','لم يتم':'m','غير مستحق/إجازة':'n'}[o.Status]||'';return '<span class="dot '+c+'" title="'+esc(o.PeriodLabel+' — '+o.Status)+'"></span>';}
 function vRoutinesTab(){var rs=S.journey.routines;if(!rs.length)return '<div class="card mut">لا توجد روتينات مسندة.</div>';
   return '<div class="tbl"><table class="t"><tr><th>الروتين</th><th>النوع</th><th>التكرار</th><th>البدء</th><th>الحالة</th><th>الالتزام</th><th>آخر 30 مرة</th><th>ملاحظة</th></tr>'+rs.map(function(r){
-    return '<tr><td>'+'<b>'+esc(r.RoutineName)+'</b>'+(r.stable?' <span class="tag ok">ثابت ✓</span>':'')+'<div class="sm mut">'+esc(r.Purpose)+(r.WhenWhere?' — إمتى وفين: '+esc(r.WhenWhere):'')+'</div></td><td><span class="tag acc">'+esc(r.RoutineType)+'</span>'+(r.StrategyName?'<div class="sm">'+esc(r.StrategyName)+'</div>':'')+'</td><td>'+esc(r.FrequencyText)+'</td><td>'+esc(r.StartDate)+'</td><td><span class="tag '+(r.Status==='نشط'?'ok':'gray')+'">'+esc(r.Status)+'</span></td><td>'+r.done+'/'+r.planned+' <b>'+pct(r.rate)+'</b><div class="bar"><i style="width:'+(r.rate||0)+'%"></i></div></td><td><div class="dots">'+r.occurrences.slice(-30).map(occDot).join('')+'</div></td><td class="sm">'+esc(r.CustomNote)+'</td></tr>'}).join('')+'</table></div><div class="sm mut">● أخضر = تم، برتقالي = جزئي، أحمر = لم يتم، منقط = غير مستحق/إجازة. كل مرة مستحقة لها سجل تنفيذ منفصل.</div>';}
+    return '<tr><td>'+'<b>'+esc(r.RoutineName)+'</b>'+(r.stable?' <span class="tag ok">ثابت ✓</span>':'')+'<div class="sm mut">'+esc(r.Purpose)+(r.WhenWhere?' — التوقيت والمكان: '+esc(r.WhenWhere):'')+'</div></td><td><span class="tag acc">'+esc(r.RoutineType)+'</span>'+(r.StrategyName?'<div class="sm">'+esc(r.StrategyName)+'</div>':'')+'</td><td>'+esc(r.FrequencyText)+'</td><td>'+esc(r.StartDate)+'</td><td><span class="tag '+(r.Status==='نشط'?'ok':'gray')+'">'+esc(r.Status)+'</span></td><td>'+r.done+'/'+r.planned+' <b>'+pct(r.rate)+'</b><div class="bar"><i style="width:'+(r.rate||0)+'%"></i></div></td><td><div class="dots">'+r.occurrences.slice(-30).map(occDot).join('')+'</div></td><td class="sm">'+esc(r.CustomNote)+'</td></tr>'}).join('')+'</table></div><div class="sm mut">● أخضر = تم، برتقالي = جزئي، أحمر = لم يتم، منقط = غير مستحق/إجازة. كل مرة مستحقة لها سجل تنفيذ منفصل.</div>';}
 function vKpiTab(){var ks=S.journey.kpis;if(!ks.length)return '<div class="card mut">لم تُسجل مؤشرات بعد. تُضاف المؤشرات في خطوة «مراجعة الأداء» داخل الجلسة.</div>';
   var sesNos=[];ks.forEach(function(k){k.values.forEach(function(v){if(sesNos.indexOf(v.SessionNo)<0)sesNos.push(v.SessionNo)})});sesNos.sort(function(a,b){return a-b});
   return '<div class="tbl"><table class="t"><tr><th>المؤشر</th>'+sesNos.map(function(n){return '<th>جلسة '+n+'</th>'}).join('')+'<th>الاتجاه</th><th>التغير من أول قياس</th><th>المستهدف</th></tr>'+ks.map(function(k){var bv=idx(k.values,'SessionNo');
@@ -532,9 +532,9 @@ function st7(){var d=S.d,L=S.L,c=S.ctx,cs=chosenStrats();var active={};c.routine
     h+=rs.length?rs.map(function(r){var f=routineFinal(r);var warn=tp!=='روتين أساسي'&&r.StrategyID&&cs.indexOf(r.StrategyID)<0&&f==='نشط';return '<div class="row sm" style="padding:4px 0;border-bottom:1px dashed var(--line)"><span class="grow">'+esc(r.RoutineName)+' <span class="mut">('+esc(r.FrequencyText)+')</span>'+(r.stable?' <span class="tag ok">ثابت ✓</span>':'')+'</span><span class="tag '+(f==='نشط'?'ok':'gray')+'">'+esc(f)+'</span>'+(warn?'<span class="tag warn">الاستراتيجية تغيرت — راجع قرار هذا الروتين في الخطوة 2</span>':'')+'</div>'}).join(''):'<div class="sm mut">لا يوجد.</div>';});
   
   if(d.newRoutines.length)h+='<h4>روتينات جديدة ستُضاف</h4>'+d.newRoutines.map(function(r,i){var lr=nrLib(r);var P='newRoutines|'+i+'|';if(r.RoutineID==='CUSTOM')return customRoutineCard(r,i);return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(lr.RoutineName)+'</b><span class="tag acc">'+esc(lr.RoutineType)+'</span><span class="tag gray">'+esc(lr.FrequencyText)+'</span><button class="btn sm danger" data-act="delRoutine" data-i="'+i+'">إزالة</button></div>'+
-    '<div class="grid g2"><div><label class="f">إمتى وفين</label>'+inp(P+'WhenWhere','text','مثال: كل يوم قبل النوم')+'</div><div><label class="f">تاريخ البدء</label>'+inp(P+'StartDate','date')+'</div><div><label class="f">المسؤول</label>'+inp(P+'Responsible','text',lr.Responsible)+'</div><div><label class="f">تخصيص</label>'+inp(P+'CustomNote')+'</div></div>'+'</div>'}).join('');
+    '<div class="grid g2"><div><label class="f">التوقيت والمكان</label>'+inp(P+'WhenWhere','text','مثال: يوميًا قبل النوم')+'</div><div><label class="f">تاريخ البدء</label>'+inp(P+'StartDate','date')+'</div><div><label class="f">المسؤول</label>'+inp(P+'Responsible','text',lr.Responsible)+'</div><div><label class="f">تخصيص</label>'+inp(P+'CustomNote')+'</div></div>'+'</div>'}).join('');
   h+='</div>';
-  h+='<div class="row" style="margin:8px 0"><button class="btn sec" data-act="addCustomRoutine">+ روتين بإيدي</button></div>';
+  h+='<div class="row" style="margin:8px 0"><button class="btn sec" data-act="addCustomRoutine">+ روتين يدوي</button></div>';
   var rec=[];cs.forEach(function(sid){ids(L.strategy[sid].RoutineIDs).forEach(function(r){if(rec.indexOf(r)<0)rec.push(r)})});
   var areaOf=d.diagnosis.ProblemID?L.problem[d.diagnosis.ProblemID].AreaID:'';
   var core=L.LIB_Routines.filter(function(r){return r.RoutineType==='روتين أساسي'&&r.AreaID===areaOf&&rec.indexOf(r.RoutineID)<0}).map(function(r){return r.RoutineID});
@@ -555,7 +555,7 @@ function workload(){var d=S.d,L=S.L,c=S.ctx;var cont=c.openAssignments.filter(fu
   var cnt=function(k){return rs.filter(function(x){return x===k}).length};var mins=d.newTasks.reduce(function(s,t){return s+minutes((L.action[t.TaskID]||{}).EstimatedTime)},0);
   return {newT:d.newTasks.length+subs,cont:cont.length,daily:cnt('DAILY'),weekly:cnt('WEEKLY'),monthly:cnt('MONTHLY'),periodic:cnt('PERIODIC'),hours:Math.round(mins/60*10)/10};}
 function st8(){var d=S.d,w=workload(),L=S.L;var h='<div class="card"><h3>8. تقييم حجم العمل</h3><div class="tiles">'+tile(w.newT,'مهام جديدة')+tile(w.cont,'مهام سابقة مستمرة')+tile(w.daily,'روتين يومي')+tile(w.weekly,'روتين أسبوعي')+tile(w.monthly+w.periodic,'شهري/دوري')+tile(w.hours,'ساعات تقديرية للمهام الجديدة')+'</div></div>';
-  h+='<div class="card"><div class="b" style="font-size:16px">اسأل صاحب المشروع:</div><div class="box info" style="font-size:16px">«على مقياس من 1 إلى 5، شايف إنك قادر تنفذ المهام دي خلال الأسبوع؟»</div><div>'+[1,2,3,4,5].map(function(n){return '<span class="chip '+(n<=2?'bad':n>=4?'ok':'warn')+(String(d.readiness)===String(n)?' on':'')+'" data-act="readiness" data-v="'+n+'" style="font-size:16px;padding:6px 16px">'+n+'</span>'}).join('')+'</div>';
+  h+='<div class="card"><div class="b" style="font-size:16px">اسأل صاحب المشروع:</div><div class="box info" style="font-size:16px">«على مقياس من 1 إلى 5، ما مدى قدرتك على تنفيذ هذه المهام خلال الأسبوع؟»</div><div>'+[1,2,3,4,5].map(function(n){return '<span class="chip '+(n<=2?'bad':n>=4?'ok':'warn')+(String(d.readiness)===String(n)?' on':'')+'" data-act="readiness" data-v="'+n+'" style="font-size:16px;padding:6px 16px">'+n+'</span>'}).join('')+'</div>';
   if(d.readiness&&+d.readiness<=2){var opt=d.newTasks.filter(function(t){return (L.action[t.TaskID]||{}).Priority!=='أساسي'});h+='<div class="box bad"><b>الاستعداد منخفض.</b> اقتراحات: قلّل المهام الجديدة إلى مهمة واحدة أساسية، بسّط المهام المستمرة، أو أجّل الروتينات الأقل أهمية.'+(opt.length?'<br>مهام غير أساسية يمكن تأجيلها: '+opt.map(function(t){return esc((L.action[t.TaskID]||{}).TaskName||t.TaskName)}).join('، '):'')+'</div><label class="f req">ماذا قررتما؟ (مطلوب إذا بقيت أكثر من مهمة جديدة)</label>'+ta('workloadNote');}
   else if(d.readiness)h+='<label class="f">ملاحظة (اختياري)</label>'+ta('workloadNote');
   return h+'</div>';}
@@ -576,7 +576,7 @@ function clientChecks(){var d=S.d,c=S.ctx,e=[];var pr=reviewProgress();if(pr.don
   
   return e;}
 function clientWarnings(){return [];}
-function st10(){var e=clientChecks(),w=clientWarnings();return '<div class="card"><h3>10. حفظ الجلسة وتوليد الخطة</h3>'+(w.length?'<div class="box warn sm"><b>تنبيه (مش هيمنع الحفظ):</b> '+w.map(esc).join(' ')+'</div>':'')+(e.length?'<div class="box warn"><b>قبل الحفظ:</b><ul>'+e.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>':'<div class="box ok">كل البيانات الأساسية مكتملة.</div>')+
+function st10(){var e=clientChecks(),w=clientWarnings();return '<div class="card"><h3>10. حفظ الجلسة وتوليد الخطة</h3>'+(w.length?'<div class="box warn sm"><b>تنبيه (لا يمنع الحفظ):</b> '+w.map(esc).join(' ')+'</div>':'')+(e.length?'<div class="box warn"><b>قبل الحفظ:</b><ul>'+e.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>':'<div class="box ok">كل البيانات الأساسية مكتملة.</div>')+
   '<div class="sm mut">عند الحفظ: تُسجل المراجعات كسجلات جديدة دون تعديل الجلسات السابقة، وتُنشأ التكليفات الجديدة بنسخة من التعليمات وقت الإسناد، وتبقى الروتينات تكليفًا واحدًا مستمرًا.</div>'+
   '<div class="row" style="margin-top:10px"><button class="btn" data-act="finalize" '+(e.length?'disabled':'')+'>💾 حفظ الجلسة وتوليد الخطة الأسبوعية</button><button class="btn danger sm" data-act="discard">حذف المسودة</button></div></div>';}
 
@@ -614,24 +614,24 @@ function barCard(t,arr){var mx=Math.max.apply(null,[1].concat(arr.map(function(x
 function myProjects(){return S.projects.filter(function(p){return !S.mentorId||p.MentorID===S.mentorId});}
 function refreshHome(){run(call('listProjects',{includeTest:S.includeTest}),'تحميل المشروعات…').then(function(p){S.projects=p;render()});}
 function vHome(){var ms=S.boot.mentors.filter(function(m){return m.DataType!=='تجريبي'||S.includeTest});
-  if(!S.mentorId)return '<div class="card welcome"><div class="lgs"><img src="'+document.querySelector('.lg-a').src+'" alt=""><img src="'+document.querySelector('.lg-s').src+'" alt=""></div><h2 style="margin:0">أهلًا بيك</h2><div class="sm mut" style="margin-bottom:8px">اختار اسمك انت قبل ما تبدأ — اتأكد إنه مش اسم منتور تاني.</div>'+
+  if(!S.mentorId)return '<div class="card welcome"><div class="lgs"><img src="'+document.querySelector('.lg-a').src+'" alt=""><img src="'+document.querySelector('.lg-s').src+'" alt=""></div><h2 style="margin:0">مرحبًا بك</h2><div class="sm mut" style="margin-bottom:8px">اختر اسمك قبل البدء، وتأكد أنه ليس اسم منتور آخر.</div>'+
     mentorChoices().map(function(m){return mentorBtn(m,'bigbtn')}).join('')+'</div>';
   var me=S.boot.mentors.filter(function(m){return m.MentorID===S.mentorId})[0]||{};
   var q=normAr(S.q||''),mine=myProjects(),list=(mine.length?mine:S.projects).filter(function(p){return !q||normAr(p.OwnerName+' '+p.ProjectName+' '+(p.Governorate||'')+' '+(p.Location||'')).indexOf(q)>=0});
   var rank=function(p){return p.DraftSessionID?0:!p.LastSessionNo?1:2};
   list=list.slice().sort(function(a,b){return rank(a)-rank(b)||String(a.LastSessionDate||'').localeCompare(String(b.LastSessionDate||''))||String(a.OwnerName).localeCompare(String(b.OwnerName),'ar')});
-  var h='<div class="hello"><h2>أهلًا يا '+esc(String(me.MentorName||'').split(' ')[0])+'</h2><span class="sm mut grow">'+(mine.length?'دي المشروعات اللي معاك ('+list.length+')':'دي كل المشروعات ('+list.length+')')+'</span><button class="btn sec" data-act="newProject">+ مشروع جديد</button></div>'+
-    '<input type="text" id="pq" data-act="searchProjects" value="'+esc(S.q||'')+'" placeholder="🔍 دوّر باسم صاحب المشروع أو القرية" style="margin:8px 0 12px">';
+  var h='<div class="hello"><h2>مرحبًا، '+esc(String(me.MentorName||'').split(' ')[0])+'</h2><span class="sm mut grow">'+(mine.length?'المشروعات المسندة إليك ('+list.length+')':'جميع المشروعات ('+list.length+')')+'</span><button class="btn sec" data-act="newProject">+ مشروع جديد</button></div>'+
+    '<input type="text" id="pq" data-act="searchProjects" value="'+esc(S.q||'')+'" placeholder="🔍 ابحث باسم صاحب المشروع أو القرية" style="margin:8px 0 12px">';
   h+='<div class="pgrid">'+list.map(function(p){var no=p.LastSessionNo+1,st,cls;
-    if(p.DraftSessionID){st='جلسة '+no+' مفتوحة — كمّلها';cls='draft';}
-    else if(!p.LastSessionNo){st='لسه ما بدأش';cls='new';}
+    if(p.DraftSessionID){st='جلسة '+no+' مفتوحة — يمكن استكمالها';cls='draft';}
+    else if(!p.LastSessionNo){st='لم تبدأ الجلسات بعد';cls='new';}
     else{st='آخر جلسة: '+p.LastSessionDate+' (رقم '+p.LastSessionNo+')';cls='';}
     return '<div class="pcard"><span class="stt '+cls+'"><bdi>'+esc(st)+'</bdi></span><div class="own">'+esc(p.OwnerName||p.ProjectName)+'</div>'+
       '<div class="act">'+[p.ProjectName&&p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate].filter(Boolean).map(esc).join(' · ')+'</div>'+
-      (p.OpenTasks?'<div class="sm">'+p.OpenTasks+' مهام مفتوحة من الجلسة اللي فاتت</div>':'')+
-      '<button class="btn go" data-act="ssStart" data-v="'+esc(p.ProjectID)+'" data-d="'+esc(p.DraftSessionID||'')+'">'+(p.DraftSessionID?'كمّل الجلسة '+no:'ابدأ الجلسة '+no)+'</button>'+
-      (p.LastSessionNo?'<button class="lnk" data-act="openSheet" data-v="'+esc(p.ProjectID+'-S'+(p.LastSessionNo<10?'0':'')+p.LastSessionNo)+'">ورقة الجلسة '+p.LastSessionNo+' (اطبعها تاني)</button>':'')+'</div>'}).join('')+'</div>';
-  if(!list.length)h+='<div class="card mut">مفيش نتايج.</div>';
+      (p.OpenTasks?'<div class="sm">'+p.OpenTasks+' مهام مفتوحة من الجلسة السابقة</div>':'')+
+      '<button class="btn go" data-act="ssStart" data-v="'+esc(p.ProjectID)+'" data-d="'+esc(p.DraftSessionID||'')+'">'+(p.DraftSessionID?'استكمال الجلسة '+no:'بدء الجلسة '+no)+'</button>'+
+      (p.LastSessionNo?'<button class="lnk" data-act="openSheet" data-v="'+esc(p.ProjectID+'-S'+(p.LastSessionNo<10?'0':'')+p.LastSessionNo)+'">ورقة الجلسة '+p.LastSessionNo+' (إعادة الطباعة)</button>':'')+'</div>'}).join('')+'</div>';
+  if(!list.length)h+='<div class="card mut">لا توجد نتائج.</div>';
   return h;}
 function ssStart(pid,draftId){var p=draftId?call('getDraft',draftId):call('startSession',pid,S.mentorId,S.boot.today);
   run(p,'تحضير الجلسة…').then(function(ctx){S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.d.mode='simple';S.view='ss';S.dirty=false;S.openCards={};S.ssErr=null;render();window.scrollTo(0,0);});}
@@ -647,11 +647,11 @@ function recFiltered(){var r=S.rec,q=normAr(r.q||'');return (r.list||[]).filter(
 function recSelIds(){var sel=S.rec.sel;return recFiltered().filter(function(x){return sel[x.SessionID]}).map(function(x){return x.SessionID});}
 function vRecords(){var r=S.rec;if(!r||!r.list)return '<div class="card">جارٍ التحميل…</div>';var list=recFiltered(),ms=S.boot.mentors;
   var h='<div class="row"><h2 class="grow" style="margin:6px 0">السجلات — كل الجلسات المحفوظة ('+list.length+(list.length!==r.list.length?' من '+r.list.length:'')+')</h2><button class="btn sm sec" data-act="records">تحديث</button></div>'+
-    '<input type="text" id="rq" data-act="rq" value="'+esc(r.q)+'" placeholder="دوّر باسم صاحب المشروع أو المنتور أو المشكلة أو القرية" style="margin:4px 0 8px">'+
+    '<input type="text" id="rq" data-act="rq" value="'+esc(r.q)+'" placeholder="ابحث باسم صاحب المشروع أو المنتور أو المشكلة أو القرية" style="margin:4px 0 8px">'+
     '<div class="recfil"><div><label class="f">المنتور</label><select data-act="recf" data-k="mentor"><option value="">الكل</option>'+ms.map(function(m){return '<option value="'+esc(m.MentorID)+'"'+(r.mentor===m.MentorID?' selected':'')+'>'+esc(m.MentorName)+'</option>'}).join('')+'</select></div>'+
     '<div><label class="f">من تاريخ</label><input type="date" data-act="recf" data-k="from" value="'+esc(r.from)+'"></div><div><label class="f">إلى تاريخ</label><input type="date" data-act="recf" data-k="to" value="'+esc(r.to)+'"></div></div>';
-  if(!r.list.length)return h+'<div class="card mut">لسه مفيش جلسات محفوظة.</div>';
-  if(!list.length)return h+'<div class="card mut">مفيش نتايج — غيّر البحث أو التصفية.</div>';
+  if(!r.list.length)return h+'<div class="card mut">لا توجد جلسات محفوظة بعد.</div>';
+  if(!list.length)return h+'<div class="card mut">لا توجد نتائج — عدّل البحث أو التصفية.</div>';
   return h+list.map(function(x){var on=!!r.sel[x.SessionID];return '<div class="rec'+(on?' on':'')+'"><label class="ck"><input type="checkbox" data-act="recSel" data-v="'+esc(x.SessionID)+'"'+(on?' checked':'')+'></label><div class="grow" style="min-width:0">'+
     '<div class="own">'+esc(x.OwnerName||x.ProjectName)+(x.DataType==='تجريبي'?' <span class="testflag">تجريبي</span>':'')+'</div>'+
     '<div class="sm">الجلسة '+esc(x.SessionNo)+' · <bdi>'+esc(x.SessionDate)+'</bdi>'+(x.MentorName?' · '+esc(x.MentorName):'')+(x.Location?' · '+esc(x.Location):'')+'</div>'+
@@ -659,35 +659,35 @@ function vRecords(){var r=S.rec;if(!r||!r.list)return '<div class="card">جار�
     '<div class="sm"><span class="tag">مهام جديدة: '+x.NewTasks+'</span>'+'</div>'+
     '<div class="acts"><button class="btn sm" data-act="recOpen" data-v="'+esc(x.SessionID)+'">ورقة الجلسة / طباعة</button></div></div></div>'}).join('')+'<div style="height:60px"></div>';}
 function vRecBar(){if(!S.rec||!S.rec.list||!S.rec.list.length)return '';var n=recSelIds().length;
-  return '<div class="recbar"><button class="btn" data-act="recPrint"'+(n?'':' disabled')+'>اطبع المحدد ('+n+')</button><button class="btn sec" data-act="recAll">حدد كل الظاهر</button>'+(n?'<button class="btn sec" data-act="recNone">إلغاء التحديد</button>':'')+'<span class="grow sm mut cnt">حدد جلسة أو أكتر واطبعهم مرة واحدة — كل جلسة بتبدأ في صفحة جديدة.</span></div>';}
+  return '<div class="recbar"><button class="btn" data-act="recPrint"'+(n?'':' disabled')+'>اطبع المحدد ('+n+')</button><button class="btn sec" data-act="recAll">حدد كل الظاهر</button>'+(n?'<button class="btn sec" data-act="recNone">إلغاء التحديد</button>':'')+'<span class="grow sm mut cnt">حدد جلسة أو أكثر لطباعتها معًا، وتبدأ كل جلسة في صفحة مستقلة.</span></div>';}
 function printHtml(html,fr){var touch=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;
   if(touch){var w=window.open('','_blank');if(w){w.document.open();w.document.write(html);w.document.close();setTimeout(function(){try{w.focus();w.print()}catch(e){}},600);return;}}
   if(fr){fr.contentWindow.focus();fr.contentWindow.print();}}
-var SEC_ST={done:'✓ تمام',todo:'ناقص',opt:'اختياري'};
+var SEC_ST={done:'✓ مكتمل',todo:'غير مكتمل',opt:'اختياري'};
 /** Example from the mentor guide («لمسة»), shown under the empty template. */
-var PF_EX={Product:'تفصيل فساتين (٨٠٠ لـ ١٢٠٠ جنيه). تطريز على جاهز (٣٠٠ لـ ٥٠٠). تعديلات (١٠٠ لـ ٢٠٠). أعلى ربح: الفساتين المطرزة.',
-  Market:'عميلات من سوهاج والقرى المجاورة. آخر ٢٠ طلب أغلبهم معارف، و٧ استفسارات جديدة من فيسبوك في أسبوعين، منهم طلبين.',
-  Marketing:'صفحة فيسبوك نشطة: ٥ منشورات جديدة بصور شغل حقيقي. مفيش إعلانات مدفوعة. البيع كله واتساب.',
-  Operations:'هي وبنتها (جزئيًا). ماكينة خياطة وماكينة تطريز. الطاقة حوالي ٣ فساتين في الأسبوع. قماش متراكم مش مستخدم من شهور.',
-  Finance:'الدخل الأسبوعي حوالي ٣ آلاف جنيه. مفيش قائمة أسعار: نفس الفستان اتباع بـ ٨٠٠ و١١٠٠ في نفس الشهر. تكلفة الفستان مش محسوبة.',
-  Team:'هي المديرة والمنفذة الوحيدة. بنتها بتساعد وقت الفراغ.',Legal:'شغل منزلي من غير سجل تجاري.',Growth:'محل ملابس في وسط البلد عرض يعرض شغلها، والاتفاق لسه متمش.'};
+var PF_EX={Product:'تفصيل فساتين (٨٠٠–١٢٠٠ جنيه)، وتطريز على ملابس جاهزة (٣٠٠–٥٠٠ جنيه)، وتعديلات (١٠٠–٢٠٠ جنيه). الأعلى ربحًا: الفساتين المطرزة.',
+  Market:'عميلات من سوهاج والقرى المجاورة. أغلب آخر ٢٠ طلبًا من المعارف، مع ٧ استفسارات جديدة عبر فيسبوك خلال أسبوعين نتج عنها طلبان.',
+  Marketing:'صفحة فيسبوك نشطة: ٥ منشورات جديدة بصور لأعمال حقيقية. لا توجد إعلانات مدفوعة، ويتم البيع بالكامل عبر واتساب.',
+  Operations:'تعمل صاحبة المشروع مع ابنتها (بدوام جزئي). ماكينة خياطة وماكينة تطريز. الطاقة الإنتاجية نحو ٣ فساتين أسبوعيًا. قماش متراكم غير مستخدم منذ أشهر.',
+  Finance:'الدخل الأسبوعي نحو ٣ آلاف جنيه. لا توجد قائمة أسعار ثابتة؛ بيع الفستان نفسه بـ ٨٠٠ و١١٠٠ جنيه في الشهر ذاته. تكلفة الفستان غير محسوبة.',
+  Team:'صاحبة المشروع هي المديرة والمنفذة الوحيدة، وتساعدها ابنتها في أوقات الفراغ.',Legal:'عمل منزلي دون سجل تجاري.',Growth:'عرض محل ملابس في وسط البلد بيع منتجاتها، ولم يُحسم الاتفاق بعد.'};
 function vProfile(){var c=S.ctx,d=S.d,A=c.profileAspects||[],first=c.isFirstSession||!c.profile,edit=first||S.openCards.pfEdit;
-  if(!edit)return '<div class="pfmini">'+A.map(function(a){var v=String(d.profile[a[0]]||'').trim();return '<div class="pfr"><b>'+esc(a[1])+'</b><span class="'+(!v||v==='لسه معروفش'?'mut':'')+'">'+esc(v||'—')+'</span></div>'}).join('')+'</div>'+
+  if(!edit)return '<div class="pfmini">'+A.map(function(a){var v=String(d.profile[a[0]]||'').trim();return '<div class="pfr"><b>'+esc(a[1])+'</b><span class="'+(!v||v==='غير معروف حتى الآن'?'mut':'')+'">'+esc(v||'—')+'</span></div>'}).join('')+'</div>'+
     '<div class="row" style="margin-top:8px"><span class="sm mut">آخر تحديث: الجلسة '+esc(c.profile.SessionNo)+'</span><span class="grow"></span><button class="btn sm sec" data-act="toggle" data-v="pfEdit">✎ تعديل الوصف</button></div>';
-  var h='<div class="box info sm"><b>٣ قواعد:</b> اكتب اللي تعرفه فعلًا بس، واللي متعرفوش اكتب «لسه معروفش» (ده مش مشكلة، ده بيحدد أول سؤال للجلسة الجاية). أي رقم معاه فترته. أي معلومة معاها مصدرها.</div>';
+  var h='<div class="box info sm"><b>ثلاث قواعد:</b> اكتب ما تعرفه فعلًا فقط، وما لا تعرفه اكتب فيه «غير معروف حتى الآن» (وهذا ليس عيبًا، بل يحدد أول سؤال في الجلسة القادمة). اذكر الفترة مع كل رقم، والمصدر مع كل معلومة.</div>';
   h+=A.map(function(a){var k=a[0],v=String(d.profile[k]||'');return '<div class="pfrow" id="pf_'+k+'"><div class="pfl"><b>'+esc(a[1])+(first?' <span style="color:var(--bad)">*</span>':'')+'</b><div class="sm mut">'+esc(a[2])+'</div></div>'+
-    '<div class="pfi">'+ta('profile|'+k,a[2],'rows="2"')+'<div class="row" style="gap:6px;margin-top:2px"><button class="lnk" data-act="pfUnknown" data-v="'+k+'">لسه معروفش</button>'+(v&&v!==((c.profile&&c.profile.values[k])||'')&&c.profile?'<span class="tag acc">اتعدّل</span>':'')+'</div></div></div>'}).join('');
-  var ke='pfEx';h+='<div class="acc '+(S.openCards[ke]?'open':'')+'" style="margin-top:10px"><div class="hd" data-act="toggle" data-v="'+ke+'"><span class="caret">◀</span><b>مثال معمول (من «لمسة»)</b></div>'+
+    '<div class="pfi">'+ta('profile|'+k,a[2],'rows="2"')+'<div class="row" style="gap:6px;margin-top:2px"><button class="lnk" data-act="pfUnknown" data-v="'+k+'">غير معروف حتى الآن</button>'+(v&&v!==((c.profile&&c.profile.values[k])||'')&&c.profile?'<span class="tag acc">معدَّل</span>':'')+'</div></div></div>'}).join('');
+  var ke='pfEx';h+='<div class="acc '+(S.openCards[ke]?'open':'')+'" style="margin-top:10px"><div class="hd" data-act="toggle" data-v="'+ke+'"><span class="caret">◀</span><b>مثال تطبيقي (مشروع «لمسة»)</b></div>'+
     (S.openCards[ke]?'<div class="bd">'+A.map(function(a){return '<div class="pfr"><b>'+esc(a[1])+'</b><span>'+esc(PF_EX[a[0]]||'')+'</span></div>'}).join('')+'</div>':'')+'</div>';
-  if(!first)h+='<div class="row" style="margin-top:8px"><span class="grow"></span><button class="btn sm" data-act="toggle" data-v="pfEdit">تم — اقفل التعديل</button></div>';
+  if(!first)h+='<div class="row" style="margin-top:8px"><span class="grow"></span><button class="btn sm" data-act="toggle" data-v="pfEdit">تم — إغلاق التعديل</button></div>';
   return h;}
 function sec(n,title,body,sub,id){var st=id&&S.secState?S.secState[id]:'';return '<div class="card"'+(id?' id="'+id+'"':'')+'><div class="sh"><span class="n">'+n+'</span><span class="pill">'+title+'</span>'+(st?'<span class="st '+st+'">'+SEC_ST[st]+'</span>':'')+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+body+'</div>';}
 /** Section status for the progress strip: «ناقص» when a required thing is missing there, «اختياري» when it is optional and empty. */
 function ssSections(){var c=S.ctx,d=S.d,errs=ssChecks(),bad={};errs.forEach(function(e){var a=e.a||'';var k=/^pf_/.test(a)?'sec_profile':/^f_/.test(a)?'sec_dates':/^rv_/.test(a)?'sec_prev':/^(nt_|sec_problem)/.test(a)?'sec_problem':/^nr_/.test(a)?'sec_newrt':'';if(k)bad[k]=1});
   var kpiFilled=Object.keys(d.kpiValues||{}).some(function(k){var v=d.kpiValues[k].Value;return v!==''&&v!==undefined})||!!String(d.businessResultNote||'').trim();
   var L=[['sec_profile','وصف المشروع',bad.sec_profile?'todo':'done']];
-  if(c.openAssignments.length)L.push(['sec_prev','المهام اللي فاتت',bad.sec_prev?'todo':'done']);
-  if(c.routines.length)L.push(['sec_rt','الروتين اللي فات','done']);
+  if(c.openAssignments.length)L.push(['sec_prev','مراجعة المهام السابقة',bad.sec_prev?'todo':'done']);
+  if(c.routines.length)L.push(['sec_rt','مراجعة الروتينات السابقة','done']);
   L.push(['sec_kpi','الأرقام',kpiFilled?'done':'opt']);
   L.push(['sec_problem','المشكلة والمهام',bad.sec_problem?'todo':(d.newTasks.length||c.openAssignments.length?'done':'opt')]);
   L.push(['sec_newrt','روتين جديد',bad.sec_newrt?'todo':(d.newRoutines.length?'done':'opt')]);
@@ -695,7 +695,7 @@ function ssSections(){var c=S.ctx,d=S.d,errs=ssChecks(),bad={};errs.forEach(func
   S.secState={};L.forEach(function(x){S.secState[x[0]]=x[2]});return {list:L,errs:errs};}
 var CHIP_CLS={'مكتملة':'ok','مكتملة جزئيًا':'warn','قيد التنفيذ':'warn','لم تبدأ':'bad','متعثرة':'bad','إلغاء لعدم الملاءمة':'bad','إنهاء':'bad','نعم':'ok','لا':'bad'};
 function chipsL(path,pairs,deflt){var v=getP(S.d,path)||deflt||'';return pairs.map(function(o){return '<span class="chip '+(CHIP_CLS[o[0]]||'')+(v===o[0]?' on':'')+'" data-act="chip" data-path="'+path+'" data-v="'+esc(o[0])+'">'+esc(o[1])+'</span>'}).join('');}
-var SS_STATUS=[['مكتملة','اتعملت ✓'],['مكتملة جزئيًا','جزئي'],['قيد التنفيذ','شغال فيها'],['لم تبدأ','لسه'],['متعثرة','متعطلة']];
+var SS_STATUS=[['مكتملة','تمت ✓'],['مكتملة جزئيًا','جزئيًا'],['قيد التنفيذ','قيد التنفيذ'],['لم تبدأ','لم تبدأ'],['متعثرة','متعثرة']];
 function stepsOf(a){var st=S.L.steps[a.TaskID]||[];if(st.length)return '<ol class="steps sm">'+st.map(function(x){return '<li><b>'+esc(x.StepTitle)+':</b> '+esc(x.Instruction)+'</li>'}).join('')+'</ol>';
   return a.StepsSnapshot||a.CustomInstructions?'<div class="sm" style="white-space:pre-line">'+esc(a.StepsSnapshot||a.CustomInstructions)+'</div>':'';}
 function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
@@ -705,25 +705,25 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
   // 1 dates
     // 1 project description
   var first=c.isFirstSession||!c.profile;
-  h+=sec(++n,'الوصف الحالي للمشروع',vProfile(),first?'الجلسة الأولى: غطّي الجوانب الثمانية. بعد كده حدّث اللي اتغير بس.':'تذكير بالمشروع — لو حاجة اتغيرت دوس «تعديل الوصف».','sec_profile');
+  h+=sec(++n,'الوصف الحالي للمشروع',vProfile(),first?'الجلسة الأولى: استكمل الجوانب الثمانية، وفي الجلسات التالية حدّث ما تغيّر فقط.':'ملخص المشروع للتذكير — إذا تغيّر شيء فاضغط «تعديل الوصف».','sec_profile');
   // 2 previous tasks
-  if(c.openAssignments.length)h+=sec(++n,'المهام اللي فاتت ('+c.openAssignments.length+')',c.openAssignments.map(function(a){var P='reviews|'+a.AssignmentID+'|',r=d.reviews[a.AssignmentID],k='ssr_'+a.AssignmentID;
-    return '<div class="card flat" id="rv_'+esc(a.AssignmentID)+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(a.TaskName)+'</b><span class="sm mut">من جلسة '+a.SessionNo+' · ميعادها '+esc(a.CurrentDeadline||a.OriginalDeadline||'')+'</span><button class="btn sm ghost" data-act="toggle" data-v="'+k+'">'+(S.openCards[k]?'إخفاء الخطوات':'الخطوات')+'</button></div>'+
-      (S.openCards[k]?stepsOf(a):'')+'<div style="margin:4px 0"><span class="sm">اتعملت؟ </span>'+chipsL(P+'Status',SS_STATUS)+'</div>'+
-      (r.Status&&r.Status!=='مكتملة'?'<div style="margin:4px 0"><span class="sm">هتعمل فيها إيه؟ </span>'+chipsL(P+'Decision',[['ترحيل بموعد جديد','تكمل للجلسة الجاية'],['إلغاء لعدم الملاءمة','تتلغي']],'ترحيل بموعد جديد')+'</div>':'')+
-      '<div class="grid g2">'+inp(P+'ImplementationNote','text','حصل إيه؟ (اختياري)')+inp(P+'EvidenceNote','text','الدليل اللي اتشاف (اختياري)')+'</div></div>'}).join(''),'علّم كل مهمة: اتعملت ولا لأ. اللي متعملتش بتكمل للجلسة الجاية إلا لو اخترت تتلغي.','sec_prev');
+  if(c.openAssignments.length)h+=sec(++n,'مراجعة المهام السابقة ('+c.openAssignments.length+')',c.openAssignments.map(function(a){var P='reviews|'+a.AssignmentID+'|',r=d.reviews[a.AssignmentID],k='ssr_'+a.AssignmentID;
+    return '<div class="card flat" id="rv_'+esc(a.AssignmentID)+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(a.TaskName)+'</b><span class="sm mut">من جلسة '+a.SessionNo+' · موعدها '+esc(a.CurrentDeadline||a.OriginalDeadline||'')+'</span><button class="btn sm ghost" data-act="toggle" data-v="'+k+'">'+(S.openCards[k]?'إخفاء الخطوات':'الخطوات')+'</button></div>'+
+      (S.openCards[k]?stepsOf(a):'')+'<div style="margin:4px 0"><span class="sm">هل تمت؟ </span>'+chipsL(P+'Status',SS_STATUS)+'</div>'+
+      (r.Status&&r.Status!=='مكتملة'?'<div style="margin:4px 0"><span class="sm">القرار: </span>'+chipsL(P+'Decision',[['ترحيل بموعد جديد','ترحيل للجلسة القادمة'],['إلغاء لعدم الملاءمة','إلغاء']],'ترحيل بموعد جديد')+'</div>':'')+
+      '<div class="grid g2">'+inp(P+'ImplementationNote','text','ما الذي تم؟ (اختياري)')+inp(P+'EvidenceNote','text','الدليل الذي تم الاطلاع عليه (اختياري)')+'</div></div>'}).join(''),'حدد حالة كل مهمة. المهام غير المكتملة تُرحَّل إلى الجلسة القادمة ما لم يتم اختيار إلغائها.','sec_prev');
   // 3 routines review
-  if(c.routines.length)h+=sec(++n,'الروتين اللي فات ('+c.routines.length+')',c.routines.map(function(r){var rr=d.routineReviews[r.RAID],P='routineReviews|'+r.RAID+'|';
+  if(c.routines.length)h+=sec(++n,'مراجعة الروتينات السابقة ('+c.routines.length+')',c.routines.map(function(r){var rr=d.routineReviews[r.RAID],P='routineReviews|'+r.RAID+'|';
     return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(r.RoutineName)+'</b><span class="sm mut">'+esc(r.FrequencyText)+'</span>'+(r.stable?'<span class="tag ok">ثابت ✓</span>':'')+'</div>'+
       (r.slots.length?'<div class="row" style="gap:4px;margin:4px 0">'+r.slots.map(function(sl){var key=sl.DueDate+'#'+sl.PeriodLabel,v=rr.occ[key];return '<span class="slot '+(OCC_CLS[v]||'')+'" data-act="occ" data-ra="'+r.RAID+'" data-k="'+esc(key)+'">'+esc(sl.PeriodLabel)+'<br><b>'+esc(v||'؟')+'</b></span>'}).join('')+
-        '</div><div class="row"><button class="btn sm sec" data-act="occAll" data-ra="'+r.RAID+'" data-v="تم">كله اتعمل</button><button class="btn sm sec" data-act="occAll" data-ra="'+r.RAID+'" data-v="لم يتم">ولا مرة</button><span class="sm mut">اللي مش متعلّم بيتحسب «لم يتم»</span></div>':'<div class="sm mut">مفيش مرات مستحقة في الفترة دي.</div>')+
-      '<div><span class="sm">الروتين ده: </span>'+chipsL(P+'Decision',r.Status==='نشط'?[['استمرار','يكمل'],['إيقاف مؤقت','يتوقف شوية'],['إنهاء','ينتهي']]:[['استمرار','يفضل متوقف'],['إعادة تفعيل','يرجع'],['إنهاء','ينتهي']],'استمرار')+'</div></div>'}).join(''),'دوس على كل يوم عشان تعلّم اتعمل ولا لأ.','sec_rt');
+        '</div><div class="row"><button class="btn sm sec" data-act="occAll" data-ra="'+r.RAID+'" data-v="تم">تم في كل المرات</button><button class="btn sm sec" data-act="occAll" data-ra="'+r.RAID+'" data-v="لم يتم">لم يتم أي مرة</button><span class="sm mut">الأيام غير المحددة تُحتسب «لم يتم»</span></div>':'<div class="sm mut">لا توجد مرات مستحقة في هذه الفترة.</div>')+
+      '<div><span class="sm">قرار الروتين: </span>'+chipsL(P+'Decision',r.Status==='نشط'?[['استمرار','استمرار'],['إيقاف مؤقت','إيقاف مؤقت'],['إنهاء','إنهاء']]:[['استمرار','يبقى متوقفًا'],['إعادة تفعيل','إعادة تفعيل'],['إنهاء','إنهاء']],'استمرار')+'</div></div>'}).join(''),'اضغط على كل يوم لتحديد ما إذا كان الروتين قد نُفِّذ.','sec_rt');
   // 4 numbers
   var tracked=trackedKpis(),kmap=idx(c.journey.kpis,'KPIID');
   h+=sec(++n,'أرقام المشروع',(tracked.length?'<div class="grid g3">'+tracked.map(function(k){var kp=L.kpi[k]||{},hist=kmap[k]?kmap[k].values:[],last=hist.length?hist[hist.length-1].Value:null;
-      return '<div><label class="f">'+esc(kp.KPIName)+' <span class="mut">('+esc(kp.Unit)+')'+(last!==null?' — آخر مرة '+fmtN(last):'')+'</span></label>'+inp('kpiValues|'+k+'|Value','number')+'</div>'}).join('')+'</div>':'<div class="sm mut">مفيش أرقام متابعة لسه — ضيف رقم أو اتنين.</div>')+
-    '<div class="row" style="margin-top:6px"><select id="addKpi" class="grow" style="width:auto"><option value="">+ ضيف رقم نتابعه…</option>'+L.LIB_Areas.map(function(a){return '<optgroup label="'+esc(a.AreaName)+'">'+L.LIB_KPIs.filter(function(k){return k.AreaID===a.AreaID&&tracked.indexOf(k.KPIID)<0}).map(kOpt).join('')+'</optgroup>'}).join('')+'</select><button class="btn sm sec" data-act="addKpi">إضافة</button></div>'+
-    '<label class="f">إيه اللي اتغير في المشروع من الجلسة اللي فاتت؟ (اختياري)</label>'+ta('businessResultNote','مثال: الطلبات زادت من 9 لـ 12'),'','sec_kpi');
+      return '<div><label class="f">'+esc(kp.KPIName)+' <span class="mut">('+esc(kp.Unit)+')'+(last!==null?' — القيمة السابقة '+fmtN(last):'')+'</span></label>'+inp('kpiValues|'+k+'|Value','number')+'</div>'}).join('')+'</div>':'<div class="sm mut">لا توجد أرقام متابعة بعد — أضف رقمًا أو رقمين.</div>')+
+    '<div class="row" style="margin-top:6px"><select id="addKpi" class="grow" style="width:auto"><option value="">+ أضف رقمًا للمتابعة…</option>'+L.LIB_Areas.map(function(a){return '<optgroup label="'+esc(a.AreaName)+'">'+L.LIB_KPIs.filter(function(k){return k.AreaID===a.AreaID&&tracked.indexOf(k.KPIID)<0}).map(kOpt).join('')+'</optgroup>'}).join('')+'</select><button class="btn sm sec" data-act="addKpi">إضافة</button></div>'+
+    '<label class="f">ما الذي تغيّر في المشروع منذ الجلسة السابقة؟ (اختياري)</label>'+ta('businessResultNote','مثال: زادت الطلبات من 9 إلى 12'),'','sec_kpi');
   
   // 6 problem + tasks
   var D=d.diagnosis,prevP=c.previousSession&&c.previousSession.FocusProblemID;
@@ -731,50 +731,50 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
   if(D.AreaID)body+='<div style="margin-top:6px">'+L.LIB_Problems.filter(function(x){return x.AreaID===D.AreaID}).map(function(x){return '<span class="chip'+(D.ProblemID===x.ProblemID?' on':'')+'" data-act="pickProblem" data-v="'+x.ProblemID+'">'+esc(x.ProblemName)+(x.ProblemID===prevP?' ★':'')+'</span>'}).join('')+'</div>';
   if(D.ProblemID){var open=openByTask(),done={};c.journey.assignments.forEach(function(a){if(a.CurrentDecision==='تم الإنجاز')done[a.TaskID]=a});var added={};d.newTasks.forEach(function(t){added[t.TaskID]=t});
     var pt=L.LIB_Actions.filter(function(a){return a.ProblemID===D.ProblemID&&a.Active!=='لا'});
-    body+='<h4>مهام المشكلة دي من المكتبة ('+pt.length+')</h4><div class="grid g2">'+pt.map(function(a){return taskCard(a.TaskID,open[a.TaskID],done[a.TaskID],added[a.TaskID])}).join('')+'</div>';}
-  if(d.newTasks.length)body+='<h4>المهام اللي هتتسند ('+d.newTasks.length+')</h4>'+d.newTasks.map(function(t,i){var a=L.action[t.TaskID]||{},P='newTasks|'+i+'|';
-    return '<div class="card flat" id="nt_'+i+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(t.TaskID==='CUSTOM'?(t.TaskName||'مهمة جديدة'):a.TaskName)+'</b><button class="btn sm danger" data-act="delTask" data-i="'+i+'">شيلها</button></div>'+
-      (t.TaskID==='CUSTOM'?'<div class="grid g2"><div><label class="f req">اسم المهمة</label>'+inp(P+'TaskName')+'</div><div><label class="f">المطلوب في الآخر</label>'+inp(P+'Deliverable')+'</div></div><label class="f req">الخطوات (سطر لكل خطوة)</label>'+ta(P+'CustomInstructions'):'')+
-      '<div class="grid g3"><div><label class="f req">آخر ميعاد</label>'+inp(P+'Deadline','date')+'</div><div><label class="f">المسؤول</label>'+inp(P+'Responsible','text',a.Responsible||'صاحب المشروع')+'</div>'+(t.TaskID!=='CUSTOM'?'<div><label class="f">ملاحظة للمشروع ده</label>'+inp(P+'CustomInstructions','text','مثال: ابدأ بأكتر منتج بيتباع')+'</div>':'')+'</div></div>'}).join('');
-  body+='<div class="row" style="margin-top:8px"><select id="extraTask" class="grow" style="width:auto"><option value="">+ مهمة تانية من المكتبة…</option>'+L.LIB_Areas.map(function(a){return '<optgroup label="'+esc(a.AreaName)+'">'+L.LIB_Actions.filter(function(x){return x.AreaID===a.AreaID}).map(function(x){return '<option value="'+x.TaskID+'">'+esc(x.TaskName)+'</option>'}).join('')+'</optgroup>'}).join('')+'</select><button class="btn sm sec" data-act="addExtra">إضافة</button><button class="btn sm sec" data-act="addCustom">+ مهمة بإيدي</button></div>';
-  h+=sec(++n,'المشكلة والمهام الجديدة',body,prevP?'★ = المشكلة اللي كنا شغالين عليها. اختار المشكلة، وبعدين اختار المهام من المكتبة.':'اختار المجال والمشكلة، وبعدين اختار المهام من المكتبة.','sec_problem');
+    body+='<h4>مهام هذه المشكلة من المكتبة ('+pt.length+')</h4><div class="grid g2">'+pt.map(function(a){return taskCard(a.TaskID,open[a.TaskID],done[a.TaskID],added[a.TaskID])}).join('')+'</div>';}
+  if(d.newTasks.length)body+='<h4>المهام التي ستُسند ('+d.newTasks.length+')</h4>'+d.newTasks.map(function(t,i){var a=L.action[t.TaskID]||{},P='newTasks|'+i+'|';
+    return '<div class="card flat" id="nt_'+i+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(t.TaskID==='CUSTOM'?(t.TaskName||'مهمة جديدة'):a.TaskName)+'</b><button class="btn sm danger" data-act="delTask" data-i="'+i+'">حذف</button></div>'+
+      (t.TaskID==='CUSTOM'?'<div class="grid g2"><div><label class="f req">اسم المهمة</label>'+inp(P+'TaskName')+'</div><div><label class="f">المُخرَج المطلوب</label>'+inp(P+'Deliverable')+'</div></div><label class="f req">الخطوات (سطر لكل خطوة)</label>'+ta(P+'CustomInstructions'):'')+
+      '<div class="grid g3"><div><label class="f req">الموعد النهائي</label>'+inp(P+'Deadline','date')+'</div><div><label class="f">المسؤول</label>'+inp(P+'Responsible','text',a.Responsible||'صاحب المشروع')+'</div>'+(t.TaskID!=='CUSTOM'?'<div><label class="f">ملاحظة خاصة بهذا المشروع</label>'+inp(P+'CustomInstructions','text','مثال: ابدأ بالمنتج الأكثر مبيعًا')+'</div>':'')+'</div></div>'}).join('');
+  body+='<div class="row" style="margin-top:8px"><select id="extraTask" class="grow" style="width:auto"><option value="">+ مهمة أخرى من المكتبة…</option>'+L.LIB_Areas.map(function(a){return '<optgroup label="'+esc(a.AreaName)+'">'+L.LIB_Actions.filter(function(x){return x.AreaID===a.AreaID}).map(function(x){return '<option value="'+x.TaskID+'">'+esc(x.TaskName)+'</option>'}).join('')+'</optgroup>'}).join('')+'</select><button class="btn sm sec" data-act="addExtra">إضافة</button><button class="btn sm sec" data-act="addCustom">+ مهمة يدوية</button></div>';
+  h+=sec(++n,'المشكلة والمهام الجديدة',body,prevP?'★ = المشكلة التي كان العمل عليها. اختر المشكلة، ثم اختر المهام من المكتبة.':'اختر المجال والمشكلة، ثم اختر المهام من المكتبة.','sec_problem');
   // 7 routines
   var active={};c.routines.forEach(function(r){var f=routineFinal(r);if(f!=='منتهي')active[r.RoutineID]=f});var addedR={};d.newRoutines.forEach(function(r){addedR[r.RoutineID]=1});
   var rec=[];d.newTasks.forEach(function(t){var a=L.action[t.TaskID];if(a)ids(a.StrategyIDs).forEach(function(sid){var st=L.strategy[sid];if(st)ids(st.RoutineIDs).forEach(function(r){if(rec.indexOf(r)<0)rec.push(r)})})});
   var areaOf=D.ProblemID&&L.problem[D.ProblemID]?L.problem[D.ProblemID].AreaID:D.AreaID;L.LIB_Routines.forEach(function(r){if(r.RoutineType==='روتين أساسي'&&r.AreaID===areaOf&&rec.indexOf(r.RoutineID)<0)rec.push(r.RoutineID)});
   rec=rec.filter(function(r){return !active[r]&&!addedR[r]&&L.routine[r]});
-  var rb=d.newRoutines.length?d.newRoutines.map(function(r,i){if(r.RoutineID==='CUSTOM')return customRoutineCard(r,i);var lr=L.routine[r.RoutineID],P='newRoutines|'+i+'|';return '<div class="card flat" id="nr_'+i+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(lr.RoutineName)+'</b><span class="sm mut">'+esc(lr.FrequencyText)+'</span><button class="btn sm danger" data-act="delRoutine" data-i="'+i+'">شيله</button></div>'+
-    '<div class="grid g2"><div><label class="f'+''+'">إمتى وفين</label>'+inp(P+'WhenWhere','text','مثال: كل يوم قبل النوم')+'</div><div><label class="f">ملاحظة</label>'+inp(P+'CustomNote')+'</div></div></div>'}).join(''):'';
-  rb+=(rec.length?'<h4>روتين مقترح</h4><div class="grid g2">'+rec.map(routineLibCard).join('')+'</div>':'<div class="sm mut">اختار المشكلة والمهام الأول عشان تظهر الروتينات المقترحة.</div>');
-  rb+='<div class="row" style="margin-top:10px"><button class="btn sec" data-act="addCustomRoutine">+ روتين بإيدي</button></div>';
+  var rb=d.newRoutines.length?d.newRoutines.map(function(r,i){if(r.RoutineID==='CUSTOM')return customRoutineCard(r,i);var lr=L.routine[r.RoutineID],P='newRoutines|'+i+'|';return '<div class="card flat" id="nr_'+i+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(lr.RoutineName)+'</b><span class="sm mut">'+esc(lr.FrequencyText)+'</span><button class="btn sm danger" data-act="delRoutine" data-i="'+i+'">حذف</button></div>'+
+    '<div class="grid g2"><div><label class="f'+''+'">التوقيت والمكان</label>'+inp(P+'WhenWhere','text','مثال: يوميًا قبل النوم')+'</div><div><label class="f">ملاحظة</label>'+inp(P+'CustomNote')+'</div></div></div>'}).join(''):'';
+  rb+=(rec.length?'<h4>روتين مقترح</h4><div class="grid g2">'+rec.map(routineLibCard).join('')+'</div>':'<div class="sm mut">اختر المشكلة والمهام أولًا لعرض الروتينات المقترحة.</div>');
+  rb+='<div class="row" style="margin-top:10px"><button class="btn sec" data-act="addCustomRoutine">+ روتين يدوي</button></div>';
   var ka='ssAllR',lst=L.LIB_Routines.filter(function(r){return r.Active!=='لا'&&!active[r.RoutineID]&&!addedR[r.RoutineID]&&rec.indexOf(r.RoutineID)<0});
   rb+='<div class="acc '+(S.openCards[ka]?'open':'')+'" style="margin-top:10px"><div class="hd" data-act="toggle" data-v="'+ka+'"><span class="caret">◀</span><b>كل مكتبة الروتينات ('+lst.length+')</b></div>'+
     (S.openCards[ka]?'<div class="bd">'+L.LIB_Areas.map(function(a){var it=lst.filter(function(r){return r.AreaID===a.AreaID});return it.length?'<h4>'+esc(a.AreaName)+'</h4><div class="grid g2">'+it.map(function(r){return routineLibCard(r.RoutineID)}).join('')+'</div>':''}).join('')+'</div>':'')+'</div>';
-  h+=sec(++n,'روتين جديد',rb,'الروتين بيتسند مرة واحدة ويفضل مستمر، وبيتراجع كل جلسة.','sec_newrt');
+  h+=sec(++n,'روتين جديد',rb,'يُسند الروتين مرة واحدة ويستمر، ويُراجَع في كل جلسة.','sec_newrt');
   // 8 mentor note
-  h+=sec(++n,'كلمة المنتور',ta('mentorSummary','رسالة لصاحب المشروع تظهر في ورقة الجلسة')+'<div style="margin-top:6px"><span class="sm">صاحب المشروع شايف إنه يقدر ينفذ (اختياري): </span>'+[1,2,3,4,5].map(function(x){return '<span class="chip'+(String(d.readiness)===String(x)?' on':'')+'" data-act="readiness" data-v="'+x+'">'+x+'</span>'}).join('')+'</div>','','sec_note');
-  if(S.ssErr)h+='<div class="card box bad" id="ssErrBox"><b>محتاج تكمّل قبل الحفظ (دوس على أي سطر يوديك عنده):</b><ul class="errlist">'+S.ssErr.map(function(x){return '<li data-act="jumpErr" data-v="'+esc(x.a||'ssErrBox')+'">'+esc(x.m)+'</li>'}).join('')+'</ul></div>';
+  h+=sec(++n,'كلمة المنتور',ta('mentorSummary','رسالة لصاحب المشروع تظهر في ورقة الجلسة')+'<div style="margin-top:6px"><span class="sm">تقدير صاحب المشروع لقدرته على التنفيذ (اختياري): </span>'+[1,2,3,4,5].map(function(x){return '<span class="chip'+(String(d.readiness)===String(x)?' on':'')+'" data-act="readiness" data-v="'+x+'">'+x+'</span>'}).join('')+'</div>','','sec_note');
+  if(S.ssErr)h+='<div class="card box bad" id="ssErrBox"><b>يلزم استكمال ما يلي قبل الحفظ (اضغط على أي بند للانتقال إليه):</b><ul class="errlist">'+S.ssErr.map(function(x){return '<li data-act="jumpErr" data-v="'+esc(x.a||'ssErrBox')+'">'+esc(x.m)+'</li>'}).join('')+'</ul></div>';
   return h+'<div style="height:70px"></div>';}
 function vSSBar(){var e=ssChecks();
-  return '<div class="savebar">'+(e.length?'<span class="sbinfo todo" data-act="jumpErr" data-v="'+esc(e[0].a||'')+'">فاضل '+e.length+(e.length===1?' حاجة':e.length<11?' حاجات':' حاجة')+' قبل الحفظ — دوس هنا</span>':'<span class="sbinfo done">✓ كله جاهز للحفظ</span>')+
+  return '<div class="savebar">'+(e.length?'<span class="sbinfo todo" data-act="jumpErr" data-v="'+esc(e[0].a||'')+'">متبقٍ '+e.length+(e.length===1?' بند':e.length===2?' بندان':e.length<11?' بنود':' بندًا')+' قبل الحفظ — اضغط هنا</span>':'<span class="sbinfo done">✓ الجلسة جاهزة للحفظ</span>')+
     '<button class="btn big" data-act="ssFinalize">احفظ واطبع ورقة الجلسة</button><button class="btn sec" data-act="saveDraft">حفظ مسودة</button>'+
-    '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'اتحفظت المسودة '+esc(S.lastSaved.slice(11)):'المسودة بتتحفظ لوحدها')+'</span><button class="btn sm danger" data-act="discard">حذف المسودة</button></div>';}
+    '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'تم حفظ المسودة '+esc(S.lastSaved.slice(11)):'تُحفظ المسودة تلقائيًا')+'</span><button class="btn sm danger" data-act="discard">حذف المسودة</button></div>';}
 function ssChecks(){var d=S.d,c=S.ctx,e=[],E=function(m,a){e.push({m:m,a:a})};
-  if(c.isFirstSession||!c.profile)(c.profileAspects||[]).forEach(function(a){if(!String((d.profile||{})[a[0]]||'').trim())E('وصف المشروع: اكتب «'+a[1]+'» (أو «لسه معروفش»)','pf_'+a[0])});
-  c.openAssignments.forEach(function(a){if(!d.reviews[a.AssignmentID].Status)E('علّم المهمة «'+a.TaskName+'»: اتعملت ولا لأ','rv_'+a.AssignmentID)});
+  if(c.isFirstSession||!c.profile)(c.profileAspects||[]).forEach(function(a){if(!String((d.profile||{})[a[0]]||'').trim())E('وصف المشروع: أكمل «'+a[1]+'» (أو «غير معروف حتى الآن»)','pf_'+a[0])});
+  c.openAssignments.forEach(function(a){if(!d.reviews[a.AssignmentID].Status)E('حدد حالة المهمة «'+a.TaskName+'»','rv_'+a.AssignmentID)});
   
-  if(!d.diagnosis.ProblemID&&!(c.previousSession&&c.previousSession.FocusProblemID))E('اختار المشكلة اللي هتشتغلوا عليها','sec_problem');
-  d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?(t.TaskName||'المهمة اللي كتبتها'):((S.L.action[t.TaskID]||{}).TaskName||'');if(!t.Deadline)E('آخر ميعاد للمهمة «'+nm+'»','nt_'+i);if(t.TaskID==='CUSTOM'&&(!String(t.TaskName||'').trim()||!String(t.CustomInstructions||'').trim()))E('اسم وخطوات المهمة اللي كتبتها بإيدك','nt_'+i)});
-  d.newRoutines.forEach(function(r,i){if(r.RoutineID==='CUSTOM'&&!String(r.RoutineName||'').trim())E('اكتب اسم الروتين اللي كتبته بإيدك','nr_'+i)});
+  if(!d.diagnosis.ProblemID&&!(c.previousSession&&c.previousSession.FocusProblemID))E('اختر المشكلة التي سيتم العمل عليها','sec_problem');
+  d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?(t.TaskName||'المهمة اليدوية'):((S.L.action[t.TaskID]||{}).TaskName||'');if(!t.Deadline)E('الموعد النهائي للمهمة «'+nm+'»','nt_'+i);if(t.TaskID==='CUSTOM'&&(!String(t.TaskName||'').trim()||!String(t.CustomInstructions||'').trim()))E('اسم وخطوات المهمة اليدوية','nt_'+i)});
+  d.newRoutines.forEach(function(r,i){if(r.RoutineID==='CUSTOM'&&!String(r.RoutineName||'').trim())E('اكتب اسم الروتين اليدوي','nr_'+i)});
   return e;}
 function nrLib(r){return r.RoutineID==='CUSTOM'?{RoutineName:r.RoutineName||'روتين جديد',FrequencyCode:r.FrequencyCode,FrequencyText:(FREQ_AR[r.FrequencyCode]||''),RoutineType:'روتين مخصص',Responsible:'صاحب المشروع'}:(S.L.routine[r.RoutineID]||{});}
 var FREQ_AR={DAILY:'يومي',WEEKLY:'أسبوعي',BIWEEKLY:'كل أسبوعين',MONTHLY:'شهري'};
 /** A routine the mentor writes by hand: name, how often, when/where, note. */
 function customRoutineCard(r,i){var P='newRoutines|'+i+'|';
-  return '<div class="card flat" id="nr_'+i+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(r.RoutineName||'روتين جديد')+' <span class="tag gray">بإيدي</span></b><button class="btn sm danger" data-act="delRoutine" data-i="'+i+'">شيله</button></div>'+
-    '<label class="f req">اسم الروتين</label>'+inp(P+'RoutineName','text','مثال: اكتب المصروف في الكشكول كل يوم بالليل')+
-    '<label class="f req">كل قد إيه</label><div>'+chipsL(P+'FrequencyCode',[['DAILY','كل يوم'],['WEEKLY','كل أسبوع'],['BIWEEKLY','كل أسبوعين'],['MONTHLY','كل شهر']],'DAILY')+'</div>'+
-    '<div class="grid g2"><div><label class="f">إمتى وفين</label>'+inp(P+'WhenWhere','text','مثال: كل يوم قبل النوم')+'</div><div><label class="f">ملاحظة / إزاي يتعمل</label>'+inp(P+'CustomNote')+'</div></div></div>';}
+  return '<div class="card flat" id="nr_'+i+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(r.RoutineName||'روتين جديد')+' <span class="tag gray">يدوي</span></b><button class="btn sm danger" data-act="delRoutine" data-i="'+i+'">حذف</button></div>'+
+    '<label class="f req">اسم الروتين</label>'+inp(P+'RoutineName','text','مثال: تسجيل المصروفات في الدفتر يوميًا مساءً')+
+    '<label class="f req">التكرار</label><div>'+chipsL(P+'FrequencyCode',[['DAILY','كل يوم'],['WEEKLY','كل أسبوع'],['BIWEEKLY','كل أسبوعين'],['MONTHLY','كل شهر']],'DAILY')+'</div>'+
+    '<div class="grid g2"><div><label class="f">التوقيت والمكان</label>'+inp(P+'WhenWhere','text','مثال: يوميًا قبل النوم')+'</div><div><label class="f">ملاحظة / طريقة التنفيذ</label>'+inp(P+'CustomNote')+'</div></div></div>';}
 function markErrs(){(S.ssErr||[]).forEach(function(x){var el=x.a&&document.getElementById(x.a);if(el)el.classList.add('errmark')});}
 function jumpTo(id){var el=document.getElementById(id);if(!el)return;var top=document.querySelector('.top'),pr=document.querySelector('.prog');var y=el.getBoundingClientRect().top+window.scrollY-((top?top.offsetHeight:0)+(pr?pr.offsetHeight:0)+12);
   window.scrollTo({top:Math.max(0,y),behavior:'smooth'});el.classList.remove('errhl');void el.offsetWidth;el.classList.add('errhl');
@@ -786,7 +786,7 @@ function ssPayload(){var P=payload(),c=S.ctx;P.mode='simple';
   if(!P.diagnosis.ProblemID)P.diagnosis={ProblemID:'',causes:[]};else P.diagnosis.causes=P.diagnosis.causes||[];
   P.strategy={PrimaryStrategyID:'',SupportingStrategyID:'',SupportJustification:''};return P;}
 function ssFinalize(){var e=ssChecks();S.ssErr=e.length?e:null;S.ssLocal=true;if(e.length){render();toast('ناقص: '+e[0].m+(e.length>1?' (+'+(e.length-1)+')':''),3500);jumpTo(e[0].a);return;}
-  var sid=S.ctx.session.SessionID;run(call('finalize',sid,ssPayload()),'حفظ الجلسة…').then(function(){S.dirty=false;S.ssErr=null;toast('اتحفظت الجلسة');S.ctx=null;S.d=null;openSheet(sid);},
+  var sid=S.ctx.session.SessionID;run(call('finalize',sid,ssPayload()),'حفظ الجلسة…').then(function(){S.dirty=false;S.ssErr=null;toast('تم حفظ الجلسة');S.ctx=null;S.d=null;openSheet(sid);},
     function(err){S.ssLocal=false;S.ssErr=((err&&err.details)||[String(err&&err.message||err)]).map(function(m){return {m:m}});closeModal();render();jumpTo('ssErrBox');});}
 
 /* ============================================================ events */
@@ -833,7 +833,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   pickStrategy:function(){S.d.strategy.PrimaryStrategyID=v;if(S.d.strategy.SupportingStrategyID===v)S.d.strategy.SupportingStrategyID='';S.dirty=true;keepScroll(render)},
   addTask:function(){var a=S.L.action[v];S.d.newTasks.push({TaskID:v,Deadline:addDays(S.d.planEnd,-1),Responsible:'',CustomInstructions:'',TargetNote:'',ExpectedResult:'',OffStrategyReason:''});S.dirty=true;keepScroll(render);toast('أضيفت: '+a.TaskName)},
   addExtra:function(){var t=document.getElementById('extraTask').value;if(!t)return;if(S.d.newTasks.some(function(x){return x.TaskID===t})){toast('مضافة بالفعل');return;}if(openByTask()[t]){toast('هذه المهمة مسندة ومفتوحة بالفعل');return;}S.d.newTasks.push({TaskID:t,Deadline:addDays(S.d.planEnd,-1),OffStrategyReason:''});S.dirty=true;render()},
-  pfUnknown:function(){S.d.profile[v]='لسه معروفش';S.dirty=true;keepScroll(render)},
+  pfUnknown:function(){S.d.profile[v]='غير معروف حتى الآن';S.dirty=true;keepScroll(render)},
   addCustomRoutine:function(){S.d.newRoutines.push({RoutineID:'CUSTOM',RoutineName:'',FrequencyCode:'DAILY',WhenWhere:'',CustomNote:'',Responsible:'',StartDate:S.d.sessionDate});S.dirty=true;
     keepScroll(render);setTimeout(function(){var i=S.d.newRoutines.length-1,x=document.querySelector('[data-bind="newRoutines|'+i+'|RoutineName"]');if(x){x.focus();x.scrollIntoView({block:'center'})}},50)},
   addCustom:function(){S.d.newTasks.push({TaskID:'CUSTOM',TaskName:'',CustomInstructions:'',Deadline:addDays(S.d.planEnd,-1),OffStrategyReason:''});S.dirty=true;render()},
@@ -853,7 +853,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   recOpen:function(){openSheet(v,true)},
   recAll:function(){recFiltered().forEach(function(x){S.rec.sel[x.SessionID]=1});keepScroll(render)},
   recNone:function(){S.rec.sel={};keepScroll(render)},
-  recPrint:function(){var ids=recSelIds();if(!ids.length)return;if(ids.length>40){toast('أقصى حاجة 40 جلسة في المرة');return;}
+  recPrint:function(){var ids=recSelIds();if(!ids.length)return;if(ids.length>40){toast('الحد الأقصى 40 جلسة في المرة الواحدة');return;}
     run(call('sessionSheetsHtml',ids),'تجهيز '+ids.length+' ورقة…').then(function(h){S.plan={a4:h,mode:'a4',fromRecords:true,multi:ids.length};S.view='plan';render();window.scrollTo(0,0)})},
   rmfc:function(){S.rmf[el.getAttribute('data-k')]=v;keepScroll(render)},
   rmx:function(){el.closest('.rmrow').classList.toggle('open')},

@@ -22,18 +22,18 @@ var C = {
   NEW_TASKS_SOFT_LIMIT: 3,
   PROGRAM_NAME: 'برنامج جذور النمو · تدريب أصحاب المشاريع',
   T_CUSTOM_R: 'روتين مخصص',   // a routine the mentor writes by hand (RoutineID 'CUSTOM')
-  UNKNOWN: 'لسه معروفش'
+  UNKNOWN: 'غير معروف حتى الآن'
 };
 /** «التمبلت الأول: الوصف الحالي للمشروع» — eight aspects, filled in the first session, then updated when something changes. */
 C.PROFILE = [
-  ['Product', 'المنتج أو الخدمة', 'بتبيع إيه بالظبط؟ الأصناف والأسعار وأي رقم تعرفه.'],
-  ['Market', 'السوق والعملاء', 'مين بيشتري؟ منين؟ كام عميل أو طلب في الفترة الأخيرة؟'],
-  ['Marketing', 'التسويق والمبيعات', 'بتجيب العملاء منين؟ إيه اللي شغال؟'],
-  ['Operations', 'العمليات والإنتاج', 'إزاي الشغل بيتعمل؟ مين بيشتغل، المعدات، الطاقة؟'],
-  ['Finance', 'الإدارة المالية', 'الدخل قد إيه وفي فترة إيه؟ فيه سجل؟ التكاليف محسوبة؟'],
-  ['Team', 'الإدارة والفريق', 'مين بياخد القرار ومين بيساعد؟'],
-  ['Legal', 'القانوني والتراخيص', 'فيه سجل أو تراخيص؟ ناقص إيه؟'],
-  ['Growth', 'النمو والشراكات', 'فيه شراكات أو فرص توسع قريبة؟']];
+  ['Product', 'المنتج أو الخدمة', 'ما المنتجات أو الخدمات التي يقدمها المشروع تحديدًا؟ الأصناف والأسعار وأي أرقام متاحة.'],
+  ['Market', 'السوق والعملاء', 'من العملاء؟ ومن أين؟ وكم عدد العملاء أو الطلبات في الفترة الأخيرة؟'],
+  ['Marketing', 'التسويق والمبيعات', 'كيف يصل المشروع إلى العملاء؟ وما القنوات الفعّالة؟'],
+  ['Operations', 'العمليات والإنتاج', 'كيف يُنفَّذ العمل؟ ومن يعمل في المشروع؟ وما المعدات والطاقة الإنتاجية؟'],
+  ['Finance', 'الإدارة المالية', 'كم الدخل وعن أي فترة؟ هل توجد سجلات؟ وهل التكاليف محسوبة؟'],
+  ['Team', 'الإدارة والفريق', 'من يتخذ القرار؟ ومن يساعد في العمل؟'],
+  ['Legal', 'القانوني والتراخيص', 'هل يوجد سجل تجاري أو تراخيص؟ وما الناقص؟'],
+  ['Growth', 'النمو والشراكات', 'هل توجد شراكات أو فرص توسع قريبة؟']];
 C.PROFILE_KEYS = C.PROFILE.map(function (a) { return a[0]; });
 C.CLOSING_DECISIONS = [C.DEC_DONE, C.DEC_CANCEL, C.DEC_SPLIT];
 C.TASK_STATUSES = [C.ST_DONE, C.ST_PART, C.ST_PROG, C.ST_NOT, C.ST_BLOCK];
@@ -466,7 +466,7 @@ function validateFinalize_(ctx, P) {
   (P.newTasks || []).forEach(function (t) {
     var act = L.action[t.TaskID];
     if (t.TaskID === 'CUSTOM') { if (!str_(t.TaskName)) errs.push('اكتب اسم المهمة المخصصة'); if (!str_(t.CustomInstructions)) errs.push('اكتب خطوات تنفيذ المهمة المخصصة «' + str_(t.TaskName) + '»'); }
-    else if (!act) { errs.push('مهمة غير موجودة في المكتبة (ممكن تكون اتشالت) — شيلها واختار غيرها'); return; }
+    else if (!act) { errs.push('مهمة غير موجودة في المكتبة (ربما حُذفت) — احذفها واختر غيرها'); return; }
     var nm = '«' + (act ? act.TaskName : t.TaskName) + '»';
     if (t.TaskID !== 'CUSTOM') {
       if (seen[t.TaskID]) errs.push('المهمة مكررة في الخطة: ' + nm);
@@ -487,12 +487,12 @@ function validateFinalize_(ctx, P) {
   var seenR = {};
   (P.newRoutines || []).forEach(function (r) {
     if (r.RoutineID === 'CUSTOM') {
-      if (!str_(r.RoutineName)) errs.push('اكتب اسم الروتين اللي كتبته بإيدك');
-      if (!freqText_(r.FrequencyCode)) errs.push('اختار كل قد إيه للروتين «' + str_(r.RoutineName) + '»');
+      if (!str_(r.RoutineName)) errs.push('اكتب اسم الروتين اليدوي');
+      if (!freqText_(r.FrequencyCode)) errs.push('اختر التكرار للروتين «' + str_(r.RoutineName) + '»');
       return;
     }
     var lr = L.routine[r.RoutineID];
-    if (!lr) { errs.push('روتين غير موجود في المكتبة (ممكن يكون اتشال) — شيله واختار غيره'); return; }
+    if (!lr) { errs.push('روتين غير موجود في المكتبة (ربما حُذف) — احذفه واختر غيره'); return; }
     if (seenR[r.RoutineID]) errs.push('الروتين مكرر: «' + lr.RoutineName + '»');
     seenR[r.RoutineID] = 1;
     if (activeAfter[r.RoutineID]) errs.push('الروتين «' + lr.RoutineName + '» مسند بالفعل لهذا المشروع؛ عدّله أو أعد تفعيله بدل تكراره');
@@ -502,8 +502,8 @@ function validateFinalize_(ctx, P) {
   else if (rd <= 2 && (P.newTasks || []).length > 1 && !str_(P.workloadNote)) errs.push('الاستعداد منخفض: قلّل المهام أو اكتب سبب الإبقاء عليها');
   if (!isDate_(P.planEnd) || P.planEnd <= P.sessionDate) errs.push('حدد موعد الجلسة التالية بعد تاريخ هذه الجلسة');
   if (!simple && !ctx.isFirstSession && !str_(P.businessResultNote)) errs.push('اكتب النتيجة الفعلية للأعمال منذ الجلسة السابقة (حتى لو: لا تغيير بعد)');
-  if (ctx.isFirstSession) C.PROFILE.forEach(function (a) { if (!str_((P.profile || {})[a[0]])) errs.push('وصف المشروع — اكتب «' + a[1] + '» (أو «' + C.UNKNOWN + '»)'); });
-  (P.kpiValues || []).forEach(function (k) { if (!L.kpi[k.KPIID]) errs.push('رقم متابعة غير موجود في المكتبة — شيله'); else if (num_(k.Value) === null) errs.push('قيمة غير رقمية للمؤشر «' + L.kpi[k.KPIID].KPIName + '»'); });
+  if (ctx.isFirstSession) C.PROFILE.forEach(function (a) { if (!str_((P.profile || {})[a[0]])) errs.push('وصف المشروع — أكمل «' + a[1] + '» (أو «' + C.UNKNOWN + '»)'); });
+  (P.kpiValues || []).forEach(function (k) { if (!L.kpi[k.KPIID]) errs.push('رقم متابعة غير موجود في المكتبة — احذفه'); else if (num_(k.Value) === null) errs.push('قيمة غير رقمية للمؤشر «' + L.kpi[k.KPIID].KPIName + '»'); });
   return errs;
 }
 
@@ -768,23 +768,23 @@ function apiPlanHtml(sessionId) {
   if (h.DataType === C.TEST) o.push('<div class="test">⚠ بيانات تجريبية للاختبار — ليست مشروعًا حقيقيًا</div>');
   o.push('<div class="meta"><div><b>المشروع:</b> ' + esc_(h.ProjectName) + '</div><div><b>صاحب المشروع:</b> ' + esc_(h.OwnerName) + '</div><div><b>المنتور:</b> ' + esc_(h.MentorName) +
     '</div><div><b>الدورة:</b> ' + esc_(h.Round) + '</div><div><b>رقم الجلسة:</b> ' + h.SessionNo + '</div><div><b>الفترة:</b> ' + esc_(h.PlanStart) + ' ← ' + esc_(h.PlanEnd) + '</div></div>');
-  o.push('<h2>🎯 تركيزنا الفترة دي</h2><div class="card"><div class="kv"><b>المشكلة:</b> ' + esc_(f.Problem) + ' <span class="tag">' + esc_(f.Area) + '</span></div>');
+  o.push('<h2>🎯 محور التركيز في هذه الفترة</h2><div class="card"><div class="kv"><b>المشكلة:</b> ' + esc_(f.Problem) + ' <span class="tag">' + esc_(f.Area) + '</span></div>');
   if (f.Causes.length) o.push('<div class="kv"><b>السبب:</b> ' + f.Causes.map(function (c) { return esc_(c.text) + ' <span class="muted">(' + esc_(c.cls) + ')</span>'; }).join('؛ ') + '</div>');
-  o.push('<div class="kv"><b>الطريقة اللي هنشتغل بيها:</b> ' + esc_(f.Strategy) + (f.Supporting ? ' + ' + esc_(f.Supporting) : '') + '</div><div class="kv"><b>هدفها:</b> ' + esc_(f.StrategyAim) +
+  o.push('<div class="kv"><b>طريقة العمل:</b> ' + esc_(f.Strategy) + (f.Supporting ? ' + ' + esc_(f.Supporting) : '') + '</div><div class="kv"><b>هدفها:</b> ' + esc_(f.StrategyAim) +
     '</div><div class="kv"><b>التحسن المتوقع:</b> ' + esc_(f.Expected) + '</div></div>');
   o.push('<h2>✅ المهام الجديدة (' + P.newTasks.length + ')</h2>');
   if (!P.newTasks.length) o.push('<div class="muted">لا توجد مهام جديدة هذا الأسبوع؛ التركيز على استكمال المهام المستمرة والروتينات.</div>');
   P.newTasks.forEach(function (t, i) {
     o.push('<div class="card"><h3>' + (i + 1) + '. ' + esc_(t.TaskName) + (t.Origin && t.Origin.indexOf('مقسّمة') === 0 ? '<span class="tag">جزء من مهمة سابقة</span>' : '') + '</h3>');
-    if (t.Why) o.push('<div class="kv"><b>ليه المهمة دي مهمة؟</b> ' + esc_(t.Why) + '</div>');
+    if (t.Why) o.push('<div class="kv"><b>لماذا هذه المهمة مهمة؟</b> ' + esc_(t.Why) + '</div>');
     if (t.Summary) o.push('<div class="eg">' + esc_(t.Summary) + '</div>');
     if (t.CustomInstructions) o.push('<div class="kv"><b>ملاحظة المنتور:</b> ' + esc_(t.CustomInstructions) + '</div>');
-    if (t.Steps.length) o.push('<div class="kv"><b>تعمل إيه خطوة بخطوة:</b></div><ol>' + t.Steps.map(function (x) { return '<li><b>' + esc_(x.title) + ':</b> ' + esc_(x.text) + '</li>'; }).join('') + '</ol>');
+    if (t.Steps.length) o.push('<div class="kv"><b>الخطوات بالتفصيل:</b></div><ol>' + t.Steps.map(function (x) { return '<li><b>' + esc_(x.title) + ':</b> ' + esc_(x.text) + '</li>'; }).join('') + '</ol>');
     else if (t.Snapshot) o.push('<div class="kv"><b>الخطوات:</b><br>' + esc_(t.Snapshot).replace(/\n/g, '<br>') + '</div>');
-    o.push('<div class="kv"><b>آخر ميعاد:</b> ' + esc_(t.Deadline) + ' &nbsp; <b>المسؤول:</b> ' + esc_(t.Responsible) + (t.Time ? ' &nbsp; <b>الوقت التقريبي:</b> ' + esc_(t.Time) : '') + '</div>');
-    o.push('<div class="kv"><b>المطلوب في الآخر:</b> ' + esc_(t.Deliverable) + '</div><div class="kv"><b>الدليل اللي تجيبه الجلسة الجاية:</b> ' + esc_(t.Evidence) + '</div>');
+    o.push('<div class="kv"><b>الموعد النهائي:</b> ' + esc_(t.Deadline) + ' &nbsp; <b>المسؤول:</b> ' + esc_(t.Responsible) + (t.Time ? ' &nbsp; <b>الوقت التقريبي:</b> ' + esc_(t.Time) : '') + '</div>');
+    o.push('<div class="kv"><b>المُخرَج المطلوب:</b> ' + esc_(t.Deliverable) + '</div><div class="kv"><b>الدليل المطلوب في الجلسة القادمة:</b> ' + esc_(t.Evidence) + '</div>');
     if (t.Target) o.push('<div class="kv"><b>الرقم المستهدف:</b> ' + esc_(t.Target) + '</div>');
-    if (t.Alternative) o.push('<div class="kv"><b>لو الإمكانيات محدودة:</b> ' + esc_(t.Alternative) + '</div>');
+    if (t.Alternative) o.push('<div class="kv"><b>في حال محدودية الإمكانيات:</b> ' + esc_(t.Alternative) + '</div>');
     if (t.Cautions) o.push('<div class="muted">⚠ ' + esc_(t.Cautions) + '</div>');
     o.push('</div>');
   });
@@ -802,7 +802,7 @@ function apiPlanHtml(sessionId) {
     P.routines[k].forEach(function (r) {
       o.push('<div class="card"><h3>' + esc_(r.RoutineName) + (r.IsNew ? '<span class="tag">جديد</span>' : '') + '<span class="tag">' + esc_(r.Frequency) + '</span></h3>');
       if (r.Summary) o.push('<div class="eg">' + esc_(r.Summary) + '</div>');
-      if (r.WhenWhere) o.push('<div class="kv"><b>إمتى وفين:</b> ' + esc_(r.WhenWhere) + '</div>');
+      if (r.WhenWhere) o.push('<div class="kv"><b>التوقيت والمكان:</b> ' + esc_(r.WhenWhere) + '</div>');
       if (r.CustomNote) o.push('<div class="kv"><b>ملاحظة المنتور:</b> ' + esc_(r.CustomNote) + '</div>');
       o.push('<ol>' + r.Steps.map(function (x) { return '<li><b>' + esc_(x.title) + ':</b> ' + esc_(x.text) + '</li>'; }).join('') + '</ol>');
       o.push('<div class="kv"><b>المسؤول:</b> ' + esc_(r.Responsible) + ' &nbsp; <b>الدليل:</b> ' + esc_(r.Evidence) + '</div>');
@@ -811,7 +811,7 @@ function apiPlanHtml(sessionId) {
     });
   });
   if (P.paused.length) o.push('<h2>⏸ مهام موقوفة مؤقتًا</h2><div class="muted">' + P.paused.map(function (c) { return esc_(c.TaskName); }).join('، ') + '</div>');
-  o.push('<h2>📌 الجلسة الجاية</h2><div class="card"><div class="kv"><b>الميعاد:</b> ' + esc_(P.nextSession) + '</div><div class="kv">هات معاك الأدلة المطلوبة (صور، الدفتر، لقطات شاشة) وأرقام الأسبوع، وهنراجع كل مهمة مع بعض.</div>' +
+  o.push('<h2>📌 الجلسة القادمة</h2><div class="card"><div class="kv"><b>الموعد:</b> ' + esc_(P.nextSession) + '</div><div class="kv">يُرجى إحضار الأدلة المطلوبة (صور، الدفتر، لقطات شاشة) وأرقام الأسبوع لمراجعة كل مهمة معًا.</div>' +
     (P.mentorSummary ? '<div class="kv"><b>كلمة المنتور:</b> ' + esc_(P.mentorSummary) + '</div>' : '') + '</div>');
   o.push('<p class="muted">تم إنشاء الخطة من نظام أثر لإدارة المنتورينج — ' + esc_(DB.today()) + '</p></div></body></html>');
   return o.join('');
@@ -825,7 +825,7 @@ function apiPlanText(sessionId) {
   o.push('');
   o.push('*✅ المهام الجديدة:*');
   P.newTasks.forEach(function (t, i) {
-    o.push((i + 1) + ') *' + t.TaskName + '* — آخر ميعاد ' + t.Deadline);
+    o.push((i + 1) + ') *' + t.TaskName + '* — الموعد النهائي ' + t.Deadline);
     if (t.Summary) o.push('   ' + t.Summary);
     o.push('   المطلوب: ' + t.Deliverable);
     o.push('   الدليل: ' + t.Evidence);
@@ -835,13 +835,13 @@ function apiPlanText(sessionId) {
   var any = false;
   ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'PERIODIC'].forEach(function (k) { if (P.routines[k].length) { if (!any) { o.push(''); o.push('*📅 الروتين:*'); any = true; }
     o.push(names[k] + ': ' + P.routines[k].map(function (r) { return r.RoutineName + (r.WhenWhere ? ' (' + r.WhenWhere + ')' : ''); }).join('، ')); } });
-  o.push(''); o.push('📌 الجلسة الجاية: ' + P.nextSession + ' — هات الأدلة والأرقام معاك.');
+  o.push(''); o.push('📌 الجلسة القادمة: ' + P.nextSession + ' — يُرجى إحضار الأدلة والأرقام.');
   return o.join('\n');
 }
 
 /* ------------------------------------------------------------------ session sheet (print) */
 /**
- * The printed sheet «خطتك لحد الجلسة الجاية» (program template): project, mentor, session number,
+ * The printed sheet «خطة العمل حتى الجلسة القادمة» (program template): project, mentor, session number,
  * every open task with all of its library steps (one tick box per step) and its evidence, and every active routine
  * with a tick box for each day of the week. The same layout prints empty as a handwritten template.
  */
@@ -849,7 +849,7 @@ function apiSessionSheet(sessionId) {
   var L = lib_();
   var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
   if (!s) throw AppError('الجلسة غير موجودة');
-  if (s.Status !== C.SES_SAVED) throw AppError('الورقة بتطلع بعد حفظ الجلسة');
+  if (s.Status !== C.SES_SAVED) throw AppError('تصدر الورقة بعد حفظ الجلسة');
   var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === s.ProjectID; })[0] || {};
   var mentor = DB.all('DB_Mentors').filter(function (m) { return m.MentorID === s.MentorID; })[0] || {};
   var asgAll = DB.all('DB_TaskAssignments').filter(function (a) { return a.ProjectID === s.ProjectID; });
@@ -868,7 +868,7 @@ function apiSessionSheet(sessionId) {
   };
   var tasks = asgAll.filter(function (a) { return a.SessionID === sessionId; }).map(function (a) { return task(a, { deadline: a.OriginalDeadline }); });
   asgAll.filter(function (a) { var r = revBy[a.AssignmentID]; return r && C.CLOSING_DECISIONS.indexOf(r.Decision) < 0 && r.Decision !== C.DEC_PAUSE; })
-    .forEach(function (a) { var r = revBy[a.AssignmentID]; tasks.push(task(a, { deadline: r.NewDeadline || a.CurrentDeadline, tag: 'مكمّلة من الجلسة ' + a.SessionNo })); });
+    .forEach(function (a) { var r = revBy[a.AssignmentID]; tasks.push(task(a, { deadline: r.NewDeadline || a.CurrentDeadline, tag: 'مستمرة من الجلسة ' + a.SessionNo })); });
   var order = { DAILY: 1, WEEKLY: 2, BIWEEKLY: 3, MONTHLY: 4 };
   var routines = DB.all('DB_RoutineAssignments').filter(function (r) {
     return r.ProjectID === s.ProjectID && r.StartDate <= s.PlanEnd && (r.Status === C.RS_ACTIVE || (r.EndDate && r.EndDate > s.SessionDate)); })
@@ -914,34 +914,34 @@ function sheetBody_(d) {
   d = d || { project: '', mentor: '', sessionNo: '', tasks: [], routines: [] };
   var cb = '<span class="cb"></span>', o = [];
   o.push('<div class="sheet' + (blank ? ' blank' : '') + '"><div class="hd">' + (A.athar ? '<img class="a" src="' + A.athar + '" alt="athar">' : '<span></span>') +
-    '<div class="t"><h1>خطتك لحد الجلسة الجاية</h1><div class="sub">' + esc_(C.PROGRAM_NAME) + '</div></div>' +
+    '<div class="t"><h1>خطة العمل حتى الجلسة القادمة</h1><div class="sub">' + esc_(C.PROGRAM_NAME) + '</div></div>' +
     (A.stc ? '<img class="s" src="' + A.stc + '" alt="Save the Children">' : '<span></span>') + '</div>');
   o.push('<div class="meta"><b>اسم المشروع</b><div class="pill p1">' + esc_(d.project) +
     '</div><b>المنتور</b><div class="pill p2">' + esc_(d.mentor) + '</div><b>رقم الجلسة</b><div class="pill p3">' + esc_(d.sessionNo) + '</div></div>');
   // tasks
-  o.push('<div class="sec"><span class="pill">المهام</span><span class="note">علّم ✓ في المربع الكبير لما المهمة تخلص، وفي الصغير لما تخلص كل خطوة.</span></div>');
-  o.push('<table class="g"><thead><tr><th style="width:13mm">خلصت</th><th style="width:8mm;text-align:center">#</th><th>المهمة</th><th>الخطوات</th><th>الدليل</th></tr></thead><tbody>');
+  o.push('<div class="sec"><span class="pill">المهام</span><span class="note">ضع علامة ✓ في المربع الكبير عند إنجاز المهمة، وفي المربع الصغير عند إنجاز كل خطوة.</span></div>');
+  o.push('<table class="g"><thead><tr><th style="width:13mm">تمت</th><th style="width:8mm;text-align:center">#</th><th>المهمة</th><th>الخطوات</th><th>الدليل</th></tr></thead><tbody>');
   var tasks = blank ? [{}, {}, {}, {}] : d.tasks;
-  if (!tasks.length) o.push('<tr><td colspan="5" style="color:#777;text-align:center;padding:4mm">مفيش مهام جديدة الفترة دي — التركيز على الروتينات.</td></tr>');
+  if (!tasks.length) o.push('<tr><td colspan="5" style="color:#777;text-align:center;padding:4mm">لا توجد مهام جديدة في هذه الفترة — التركيز على الروتينات.</td></tr>');
   tasks.forEach(function (t, i) {
-    var steps = blank ? [{}, {}, {}, {}] : (t.steps.length ? t.steps : [{ text: 'نفّذ المهمة زي ما اتفقنا في الجلسة' }]);
+    var steps = blank ? [{}, {}, {}, {}] : (t.steps.length ? t.steps : [{ text: 'نفّذ المهمة وفق ما تم الاتفاق عليه في الجلسة' }]);
     var sub = [];
     if (t.tag) sub.push(esc_(t.tag));
-    if (t.deadline) sub.push('آخر ميعاد: ' + dt_(t.deadline));
+    if (t.deadline) sub.push('الموعد النهائي: ' + dt_(t.deadline));
     o.push('<tr><td class="done"><span class="big"></span></td><td class="num">' + (i + 1) + '</td><td class="task">' + (blank ? '' : '<div class="n">' + esc_(t.name) + '</div>' +
       (sub.length ? '<div class="m">' + sub.join(' · ') + '</div>' : '') + (t.notes || []).map(function (n) { return '<div class="m">' + esc_(n) + '</div>'; }).join('')) +
       '</td><td>' + steps.map(function (x) {
         return '<div class="st">' + cb + '<div>' + (x.title ? '<b>' + esc_(x.title) + (x.text ? ':' : '') + '</b> ' : '') + esc_(x.text || '') + '</div></div>'; }).join('') +
-      '</td><td class="ev">' + (blank ? '' : esc_(t.evidence) + (t.deliverable ? '<div class="m">المطلوب في الآخر: ' + esc_(t.deliverable) + '</div>' : '')) + '</td></tr>');
+      '</td><td class="ev">' + (blank ? '' : esc_(t.evidence) + (t.deliverable ? '<div class="m">المُخرَج المطلوب: ' + esc_(t.deliverable) + '</div>' : '')) + '</td></tr>');
   });
   o.push('</tbody></table>');
   // routines
-  o.push('<div class="sec"><span class="pill">الروتينات</span><span class="note">علّم ✓ في كل يوم تعمل فيه الروتين.</span></div>');
+  o.push('<div class="sec"><span class="pill">الروتينات</span><span class="note">ضع علامة ✓ في كل يوم يُنفَّذ فيه الروتين.</span></div>');
   o.push('<table class="g r"><thead><tr><th>الروتين</th><th style="width:22mm">التكرار</th>' + SHEET_DAYS_.map(function (x) { return '<th class="d">' + x + '</th>'; }).join('') + '</tr></thead><tbody>');
   var routines = blank ? [{}, {}, {}, {}, {}] : d.routines;
-  if (!routines.length) o.push('<tr><td colspan="9" style="color:#777;text-align:center;padding:4mm">مفيش روتينات لسه.</td></tr>');
+  if (!routines.length) o.push('<tr><td colspan="9" style="color:#777;text-align:center;padding:4mm">لا توجد روتينات بعد.</td></tr>');
   routines.forEach(function (r) {
-    var sub = [r.when ? 'إمتى وفين: ' + r.when : '', r.note || ''].filter(String);
+    var sub = [r.when ? 'التوقيت والمكان: ' + r.when : '', r.note || ''].filter(String);
     o.push('<tr><td class="rn">' + (blank ? '' : '<b>' + esc_(r.name) + '</b>' + (sub.length ? '<div class="m">' + esc_(sub.join(' · ')) + '</div>' : '')) + '</td><td class="f">' + esc_(r.freq || '') + '</td>' +
       SHEET_DAYS_.map(function () { return '<td class="d">' + cb + '</td>'; }).join('') + '</tr>');
   });
@@ -962,10 +962,10 @@ function sheetDoc_(title, body, withToolbar) {
 }
 function apiSessionSheetHtml(sessionId, forPdf) {
   var d = apiSessionSheet(sessionId);
-  return sheetDoc_('خطتك لحد الجلسة الجاية — ' + d.project + ' — جلسة ' + d.sessionNo, sheetBody_(d), !forPdf);
+  return sheetDoc_('خطة العمل حتى الجلسة القادمة — ' + d.project + ' — جلسة ' + d.sessionNo, sheetBody_(d), !forPdf);
 }
 /** The same sheet with nothing filled in, for writing by hand. */
-function apiBlankSheetHtml() { return sheetDoc_('خطتك لحد الجلسة الجاية — نموذج فاضي', sheetBody_(null), false); }
+function apiBlankSheetHtml() { return sheetDoc_('خطة العمل حتى الجلسة القادمة — نموذج فارغ', sheetBody_(null), false); }
 
 /* ------------------------------------------------------------------ dashboard */
 function inRange_(d, from, to) { return d && (!from || d >= from) && (!to || d <= to); }
@@ -1112,7 +1112,7 @@ function apiListSessions(opts) {
 /** Several session sheets in one printable document (each starts on a new page). */
 function apiSessionSheetsHtml(sessionIds) {
   sessionIds = (sessionIds || []).slice(0, 40);
-  if (!sessionIds.length) throw AppError('اختار جلسة واحدة على الأقل');
+  if (!sessionIds.length) throw AppError('اختر جلسة واحدة على الأقل');
   var head = '', bodies = [];
   sessionIds.forEach(function (sid) {
     var h = apiSessionSheetHtml(sid, true);

@@ -102,7 +102,7 @@ ok(planA2.newTasks.length === 1 && planA2.newTasks[0].Steps.length >= 4, 'new ta
 ok(planA2.continuing.length === 2 && planA2.continuing.every(c => c.Deadline === '2026-10-18' && c.Decision), 'previous tasks requiring continuation show decision + updated deadline');
 ok(planA2.routines.DAILY.length === 2 && planA2.routines.WEEKLY.length === 1, 'continuing routines grouped by frequency');
 const html = run(`apiPlanHtml('${sA2.SessionID}')`);
-ok(html.includes('dir="rtl"') && html.includes('بيانات تجريبية') && html.includes('تعمل إيه خطوة بخطوة'), 'printable Arabic RTL plan, test data flagged');
+ok(html.includes('dir="rtl"') && html.includes('بيانات تجريبية') && html.includes('الخطوات بالتفصيل'), 'printable Arabic RTL plan, test data flagged');
 fs.writeFileSync(path.join(__dirname, 'plan_sample.html'), html);
 const txt = run(`apiPlanText('${sA2.SessionID}')`);
 ok(txt.includes('خطة الأسبوع') && txt.length < 4000, 'WhatsApp text version generated');

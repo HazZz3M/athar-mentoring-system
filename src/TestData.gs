@@ -43,8 +43,8 @@ function testScenarios_() {
               { TaskID: 'MK-A07', Deadline: '2026-10-11', Responsible: 'منى وابنتها (الرد على واتساب)' },
               { TaskID: 'MK-A10', Deadline: '2026-10-11', OffStrategyReason: 'الصور الحالية مظلمة وبلا مقاسات؛ تحسين العرض جزء من نفس المشكلة.', CustomInstructions: 'ابدئي بالعباية الأكثر طلبًا.' }],
             newRoutines: [{ RoutineID: 'R-MK01', Responsible: 'منى' }, { RoutineID: 'R-MK03', Responsible: 'منى' }, { RoutineID: 'R-MK02' }],
-            kpiValues: [{ KPIID: 'K03', Value: 40, Source: 'عد يدوي لمحادثات واتساب' }, { KPIID: 'K04', Value: 4 }, { KPIID: 'K02', Value: 9 }, { KPIID: 'K01', Value: 5400 }],
-            newProjectKPIs: [{ KPIID: 'K04', TargetValue: 10 }],
+            kpiValues: [{ KPIID: 'EX03', Value: 40, Source: 'عد يدوي لمحادثات واتساب' }, { KPIID: 'MD01', Value: 4 }, { KPIID: 'GR01', Value: 9 }, { KPIID: 'GR02', Value: 5400 }],
+            newProjectKPIs: [{ KPIID: 'MD01', TargetValue: 10 }],
             readiness: 4, mentorSummary: 'البداية بتنظيم المتابعة وتحسين بطاقة منتج واحد.' } },
         { date: '2026-10-12', reviews: {
             'MK-A08': { Status: C.ST_DONE, ImplementationNote: 'عملت كشف في كراسة وسجلت كل الاستفسارات من 6 أكتوبر.', Metrics: { 'عدد الاستفسارات المسجلة': 32, 'عدد المتابعات المنفذة': 18, 'طلبات ناتجة عن المتابعة': 5 },
@@ -58,7 +58,7 @@ function testScenarios_() {
             diagnosis: { ProblemID: 'P-MK03', ContinuedFocus: true, causes: [{ CauseID: 'C-MK03-2', Classification: C.DIAG_CONF }, { CauseID: 'C-MK03-4', Classification: C.DIAG_LIKELY, EvidenceNote: 'عدة عميلات اعترضن على السعر.' }] },
             strategy: { PrimaryStrategyID: 'S-MK05' },
             newTasks: [{ TaskID: 'MK-A19', Deadline: '2026-10-18', Responsible: 'منى' }],
-            kpiValues: [{ KPIID: 'K03', Value: 38 }, { KPIID: 'K04', Value: 7 }, { KPIID: 'K02', Value: 12 }, { KPIID: 'K01', Value: 7100 }],
+            kpiValues: [{ KPIID: 'EX03', Value: 38 }, { KPIID: 'MD01', Value: 7 }, { KPIID: 'GR01', Value: 12 }, { KPIID: 'GR02', Value: 7100 }],
             readiness: 3, workloadNote: 'تم تبسيط مهمة التصوير لمنتج واحد.' } },
         { date: '2026-10-19', reviews: {
             'MK-A07': { Status: C.ST_DONE, ImplementationNote: 'استكملت 10 ردود وحفظتها ردودًا سريعة.', Metrics: { 'عدد الأسئلة التي لها رد جاهز': 10 }, ActualResult: 'وقت الرد قل لأقل من ساعة في أغلب المحادثات',
@@ -70,7 +70,7 @@ function testScenarios_() {
           payload: { planEnd: '2026-10-26', businessResultNote: 'الطلبات وصلت 15 والمبيعات 8,900 جنيه؛ نسبة التحويل تتحسن تدريجيًا.',
             diagnosis: { ProblemID: 'P-MK03', ContinuedFocus: true, causes: [{ CauseID: 'C-MK03-4', Classification: C.DIAG_CONF, EvidenceNote: 'نتائج سؤال 3 عميلات.' }] },
             strategy: { PrimaryStrategyID: 'S-MK05' }, newTasks: [{ TaskID: 'MK-A25', Deadline: '2026-10-24' }],
-            kpiValues: [{ KPIID: 'K03', Value: 41 }, { KPIID: 'K04', Value: 10 }, { KPIID: 'K02', Value: 15 }, { KPIID: 'K01', Value: 8900 }],
+            kpiValues: [{ KPIID: 'EX03', Value: 41 }, { KPIID: 'MD01', Value: 10 }, { KPIID: 'GR01', Value: 15 }, { KPIID: 'GR02', Value: 8900 }],
             readiness: 4 } }
       ] },
     { project: { ProjectName: 'مزرعة الخير لإنتاج البيض (تجريبي)', OwnerName: 'حسن عبد الله (تجريبي)', Phone: '01000000002', BusinessType: 'دواجن وبيض',
@@ -84,7 +84,7 @@ function testScenarios_() {
             strategy: { PrimaryStrategyID: 'S-FN03' },
             newTasks: [{ TaskID: 'FN-A04', Deadline: '2026-10-12', Responsible: 'حسن مع المنتور', CustomInstructions: 'الوحدة: كرتونة 30 بيضة؛ الدفعة: إنتاج أسبوع.' }],
             newRoutines: [{ RoutineID: 'R-FN01' }, { RoutineID: 'R-FN02', CustomNote: 'سجّل شكاير العلف والأدوية يومًا بيوم.' }],
-            kpiValues: [{ KPIID: 'K10', Value: 15200, Source: 'تقدير صاحب المشروع' }, { KPIID: 'K11', Value: 13900, Source: 'تقدير صاحب المشروع' }],
+            kpiValues: [{ KPIID: 'GR02', Value: 15200, Source: 'تقدير صاحب المشروع' }, { KPIID: 'GR03', Value: 13900, Source: 'تقدير صاحب المشروع' }],
             readiness: 4 } },
         { date: '2026-10-13', reviews: {
             'FN-A04': { Status: C.ST_DONE, ImplementationNote: 'حسب العلف والأدوية والكراتين والعمالة والنفوق والمكسور لأسبوع.', Metrics: { 'تكلفة الوحدة المحسوبة (جنيه)': 78, 'سعر البيع الحالي (جنيه)': 85 },
@@ -93,7 +93,7 @@ function testScenarios_() {
           payload: { planEnd: '2026-10-20', businessResultNote: 'لأول مرة يعرف أن هامشه 8% فقط؛ لا تغير في المبيعات بعد.',
             diagnosis: { ProblemID: 'P-FN02', ContinuedFocus: true, causes: [{ CauseID: 'C-FN02-5', Classification: C.DIAG_CONF, EvidenceNote: 'السعر محدد بسعر التاجر المجاور.' }] },
             strategy: { PrimaryStrategyID: 'S-FN04' }, newTasks: [{ TaskID: 'FN-A05', Deadline: '2026-10-19' }],
-            kpiValues: [{ KPIID: 'K13', Value: 78 }, { KPIID: 'K14', Value: 8.2 }, { KPIID: 'K10', Value: 15800 }, { KPIID: 'K11', Value: 14600 }],
+            kpiValues: [{ KPIID: 'OG03', Value: 78 }, { KPIID: 'GR05', Value: 8.2 }, { KPIID: 'GR02', Value: 15800 }, { KPIID: 'GR03', Value: 14600 }],
             readiness: 4 } }
       ] },
     { project: { ProjectName: 'مطبخ أم يوسف للمخبوزات (تجريبي)', OwnerName: 'سعاد محمود (تجريبي)', Phone: '01000000003', BusinessType: 'تصنيع وتجهيز أغذية',
@@ -107,7 +107,7 @@ function testScenarios_() {
             strategy: { PrimaryStrategyID: 'S-OP03', SupportingStrategyID: 'S-OP01', SupportJustification: 'التأخير مرتبط أيضًا بغياب خطة إنتاج مرتبطة بالطلبات.' },
             newTasks: [{ TaskID: 'OP-A05', Deadline: '2026-10-10' }, { TaskID: 'OP-A02', Deadline: '2026-10-13', TargetNote: 'كل طلبات الأسبوع داخل الخطة' }],
             newRoutines: [{ RoutineID: 'R-OP03' }, { RoutineID: 'R-OP04' }, { RoutineID: 'R-OP10' }],
-            kpiValues: [{ KPIID: 'K23', Value: 4 }, { KPIID: 'K22', Value: 6 }, { KPIID: 'K18', Value: 900 }],
+            kpiValues: [{ KPIID: 'OG01', Value: 4 }, { KPIID: 'GR01', Value: 6 }, { KPIID: 'OG02', Value: 900 }],
             readiness: 5 } },
         { date: '2026-10-14', reviews: {
             'OP-A05': { Status: C.ST_DONE, ImplementationNote: 'عملت 5 بطاقات (دقيق، سمن، سكر، عبوات، بيض) وعلقتها على الرف.', Metrics: { 'عدد الأصناف التي لها بطاقة': 5, 'حركات مسجلة في نفس اليوم': 21 },
@@ -118,7 +118,7 @@ function testScenarios_() {
           payload: { planEnd: '2026-10-21', businessResultNote: 'نفاد الخامات قل من 4 مرات إلى مرة واحدة، والطلبات المتأخرة من 6 إلى 3.',
             diagnosis: { ProblemID: 'P-OP02', ContinuedFocus: true, causes: [{ CauseID: 'C-OP02-3', Classification: C.DIAG_CONF, EvidenceNote: 'السمن نفد مرة رغم البطاقة لأن الطلب يتم عند النفاد.' }] },
             strategy: { PrimaryStrategyID: 'S-OP03' }, newTasks: [{ TaskID: 'OP-A06', Deadline: '2026-10-20' }],
-            kpiValues: [{ KPIID: 'K23', Value: 1 }, { KPIID: 'K22', Value: 3 }, { KPIID: 'K18', Value: 1050 }],
+            kpiValues: [{ KPIID: 'OG01', Value: 1 }, { KPIID: 'GR01', Value: 3 }, { KPIID: 'OG02', Value: 1050 }],
             readiness: 4 } }
       ] }
   ];

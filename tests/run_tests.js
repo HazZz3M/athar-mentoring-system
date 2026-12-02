@@ -119,7 +119,7 @@ const od = R.filter(r => r.Status === 'مكتملة' || r.Status === 'مكتمل
 ok(d.metrics.outcomeCoverage === Math.round(od.filter(r => r.OutcomeRecorded === 'نعم').length / od.length * 1000) / 10, 'outcome coverage = outcomes recorded ÷ outcomes due');
 ok(run('apiDashboard({}).metrics.projects') === 0, 'test data excluded from the dashboard by default');
 const dA = run(`apiDashboard({includeTest:true, projectId:'${pA}'})`);
-ok(dA.performance.find(p => p.KPIID === 'K04').first === 4 && dA.performance.find(p => p.KPIID === 'K04').last === 10, 'KPI trend: first vs latest value per project');
+ok(dA.performance.find(p => p.KPIID === 'MD01').first === 4 && dA.performance.find(p => p.KPIID === 'MD01').last === 10, 'KPI trend: first vs latest value per project');
 const dMK = run(`apiDashboard({includeTest:true, areaId:'FN'})`);
 ok(dMK.metrics.reviews === R.filter(r => r.AreaID === 'FN').length, 'area filter applied to reviews');
 const dDate = run(`apiDashboard({includeTest:true, dateFrom:'2026-10-13', dateTo:'2026-10-13'})`);

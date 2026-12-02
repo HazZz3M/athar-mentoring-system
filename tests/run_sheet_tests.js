@@ -133,6 +133,15 @@ console.log('== No deadline picked by the mentor');
   ok(!/P\+'Deadline'/.test(fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8').split('function vSS')[1].split('function vSSBar')[0]), 'no deadline input on the session page');
 }
 
+console.log('== Numbers list (5 groups) and described achievements');
+{
+  const K = run('lib_()').LIB_KPIs, groups = [...new Set(K.map(k => k.Group))];
+  ok(K.length === 27 && groups.length === 5 && groups[0] === 'النمو التجاري والمالي' && K.filter(k => k.KPIName === 'أخرى').length === 5, '27 numbers in 5 groups, each group with «أخرى»');
+  const L2 = run('lib_()'), P = { planEnd: '2026-12-09', sessionDate: '2026-12-02', kpiValues: [{ KPIID: 'IN01', Value: 'تم استخراج السجل التجاري' }, { KPIID: 'GR01', Value: 'كتير' }] };
+  const errs = run(`(function(){var e=[];(${J(P.kpiValues)}).forEach(function (k) { if (!lib_().kpi[k.KPIID]) e.push('x'); else if (lib_().kpi[k.KPIID].Unit !== 'وصف' && num_(k.Value) === null) e.push(k.KPIID); });return e;})()`);
+  ok(errs.length === 1 && errs[0] === 'GR01', 'a described item accepts text; a number item still needs a number');
+}
+
 console.log('== Coordinator sheets («متابعة المشروعات» / «سجل الجلسات»)');
 {
   const cd = run(`coordinatorData_('2026-12-02')`);

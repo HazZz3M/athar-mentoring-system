@@ -506,7 +506,7 @@ function validateFinalize_(ctx, P) {
   if (!isDate_(P.planEnd) || P.planEnd <= P.sessionDate) errs.push('حدد موعد الجلسة التالية بعد تاريخ هذه الجلسة');
   if (!simple && !ctx.isFirstSession && !str_(P.businessResultNote)) errs.push('اكتب النتيجة الفعلية للأعمال منذ الجلسة السابقة (حتى لو: لا تغيير بعد)');
   if (ctx.isFirstSession) C.PROFILE.forEach(function (a) { if (!str_((P.profile || {})[a[0]])) errs.push('وصف المشروع — أكمل «' + a[1] + '» (أو «' + C.UNKNOWN + '»)'); });
-  (P.kpiValues || []).forEach(function (k) { if (!L.kpi[k.KPIID]) errs.push('رقم متابعة غير موجود في المكتبة — احذفه'); else if (num_(k.Value) === null) errs.push('قيمة غير رقمية للمؤشر «' + L.kpi[k.KPIID].KPIName + '»'); });
+  (P.kpiValues || []).forEach(function (k) { if (!L.kpi[k.KPIID]) errs.push('رقم متابعة غير موجود في المكتبة — احذفه'); else if (L.kpi[k.KPIID].Unit !== 'وصف' && num_(k.Value) === null) errs.push('قيمة غير رقمية للمؤشر «' + L.kpi[k.KPIID].KPIName + '»'); });
   return errs;
 }
 
@@ -613,12 +613,14 @@ function apiFinalizeSession(sessionId, P) {
         pkRows.push({ PKID: gPK(), ProjectID: p.ProjectID, KPIID: k.KPIID, BaselineValue: num_(k.BaselineValue), TargetValue: num_(k.TargetValue),
           AddedSessionID: s.SessionID, Active: C.YES, DataType: dt, CreatedAt: now }); }
     });
-    var kvRows = (P.kpiValues || []).filter(function (k) { return num_(k.Value) !== null; }).map(function (k) {
-      if (pkIds.indexOf(k.KPIID) < 0) { pkIds.push(k.KPIID); pkRows.push({ PKID: gPK(), ProjectID: p.ProjectID, KPIID: k.KPIID, BaselineValue: num_(k.Value),
+    var isText = function (k) { return (L.kpi[k.KPIID] || {}).Unit === 'وصف'; };   // described achievements (no number)
+    var kvVal = function (k) { return isText(k) ? (str_(k.Value) || null) : num_(k.Value); };
+    var kvRows = (P.kpiValues || []).filter(function (k) { return kvVal(k) !== null; }).map(function (k) {
+      if (pkIds.indexOf(k.KPIID) < 0) { pkIds.push(k.KPIID); pkRows.push({ PKID: gPK(), ProjectID: p.ProjectID, KPIID: k.KPIID, BaselineValue: isText(k) ? null : num_(k.Value),
         TargetValue: null, AddedSessionID: s.SessionID, Active: C.YES, DataType: dt, CreatedAt: now }); }
       return { ValueID: gKV(), ProjectID: p.ProjectID, SessionID: s.SessionID, SessionNo: s.SessionNo, KPIID: k.KPIID,
         PeriodStart: isDate_(k.PeriodStart) ? k.PeriodStart : s.ReviewFrom, PeriodEnd: isDate_(k.PeriodEnd) ? k.PeriodEnd : date,
-        Value: num_(k.Value), Source: str_(k.Source) || 'سجل المشروع', Note: str_(k.Note), AreaID: (L.kpi[k.KPIID] || {}).AreaID,
+        Value: kvVal(k), Source: str_(k.Source) || 'سجل المشروع', Note: str_(k.Note), AreaID: (L.kpi[k.KPIID] || {}).AreaID,
         MentorID: s.MentorID, Round: s.Round, DataType: dt, CreatedAt: now };
     });
 
@@ -1029,7 +1031,7 @@ function apiDashboard(F) {
   var kv = DB.all('DB_KPIValues').filter(function (v) { return okRow(v, 'PeriodEnd', 'AreaID'); });
   var pname = index_(projects, 'ProjectID');
   var byPK = {};
-  kv.forEach(function (v) { var k = v.ProjectID + '|' + v.KPIID; (byPK[k] = byPK[k] || []).push(v); });
+  kv.forEach(function (v) { if (num_(v.Value) === null) return; var k = v.ProjectID + '|' + v.KPIID; (byPK[k] = byPK[k] || []).push(v); });
   var perf = Object.keys(byPK).map(function (k) {
     var vals = byPK[k].sort(function (a, b) { return a.PeriodEnd < b.PeriodEnd ? -1 : a.PeriodEnd > b.PeriodEnd ? 1 : a.SessionNo - b.SessionNo; });
     var f = vals[0], l = vals[vals.length - 1], kp = L.kpi[f.KPIID] || {};

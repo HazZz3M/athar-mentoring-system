@@ -60,7 +60,8 @@ function api(fn, argsJson) {
     useSheets_();
     var args = argsJson ? JSON.parse(argsJson) : [];
     var ext = { savePlanPdf: savePlanPdf_, loadTestData: loadTestData_, deleteTestData: deleteTestData_, webAppUrl: webAppUrl_,
-      refreshCoordinator: function () { refreshCoordinatorSheets_(); return true; } };
+      refreshCoordinator: function () { refreshCoordinatorSheets_(); return true; },
+      reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); } };
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
     // keep the coordinator's sheets current: rebuilt after every saved session (a failure here never blocks the save)
     if (fn === 'finalize') { try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); } }

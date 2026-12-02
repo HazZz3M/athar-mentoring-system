@@ -418,6 +418,9 @@ function normalizeSimple_(ctx, P) {
     if ((r.Decision === C.DEC_CARRY || r.Decision === C.DEC_MOD) && !isDate_(r.NewDeadline)) r.NewDeadline = P.planEnd;
   });
   (P.routineReviews || []).forEach(function (r) { if (!r.Decision) r.Decision = C.R_CONT; });
+  // the mentor no longer picks a deadline: every new task is due by the next session (end of the plan week)
+  if (!isDate_(P.planEnd)) P.planEnd = dAdd_(P.sessionDate, 7);
+  (P.newTasks || []).forEach(function (t) { if (!isDate_(t.Deadline) || t.Deadline < P.sessionDate) t.Deadline = P.planEnd; });
   return P;
 }
 

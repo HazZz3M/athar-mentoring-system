@@ -126,6 +126,13 @@ const multi = run(`apiSessionSheetsHtml(${J(recs.map(x => x.SessionID))})`);
 ok((multi.match(/<body>/g) || []).length === 1 && (multi.match(/class="sheetbreak"/g) || []).length === 1 && (multi.match(/class="sheet"/g) || []).length === 2 && multi.indexOf('class="toolbar"') < 0,
   'several sheets merge into one document, each on a new page');
 
+console.log('== No deadline picked by the mentor');
+{
+  const P = run(`normalizeSimple_({}, {mode:'simple', sessionDate:'2026-12-02', newTasks:[{TaskID:'X'},{TaskID:'Y',Deadline:'2026-11-01'}], reviews:[], routineReviews:[]})`);
+  ok(P.planEnd === '2026-12-09' && P.newTasks.every(t => t.Deadline === '2026-12-09'), 'new tasks without a deadline are due by the end of the plan week');
+  ok(!/P\+'Deadline'/.test(fs.readFileSync(path.join(SRC, 'Index.html'), 'utf8').split('function vSS')[1].split('function vSSBar')[0]), 'no deadline input on the session page');
+}
+
 console.log('== Coordinator sheets («متابعة المشروعات» / «سجل الجلسات»)');
 {
   const cd = run(`coordinatorData_('2026-12-02')`);

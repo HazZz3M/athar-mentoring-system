@@ -14,6 +14,7 @@ function useSheets_() { DB = SheetDb_(); resetLibCache_(); return DB; }
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('🟢 أثر — المنتورينج')
     .addItem('فتح مساحة عمل المنتور', 'openApp')
+    .addItem('تحديث شيت متابعة المشروعات', 'menuRefreshCoordinator')
     .addSeparator()
     .addItem('إعداد / فحص النظام (أول مرة)', 'setupSystem')
     .addItem('فحص سلامة البيانات', 'menuIntegrity')
@@ -58,8 +59,11 @@ function api(fn, argsJson) {
   try {
     useSheets_();
     var args = argsJson ? JSON.parse(argsJson) : [];
-    var ext = { savePlanPdf: savePlanPdf_, loadTestData: loadTestData_, deleteTestData: deleteTestData_, webAppUrl: webAppUrl_ };
+    var ext = { savePlanPdf: savePlanPdf_, loadTestData: loadTestData_, deleteTestData: deleteTestData_, webAppUrl: webAppUrl_,
+      refreshCoordinator: function () { refreshCoordinatorSheets_(); return true; } };
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
+    // keep the coordinator's sheets current: rebuilt after every saved session (a failure here never blocks the save)
+    if (fn === 'finalize') { try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); } }
     return JSON.stringify({ ok: true, data: data });
   } catch (err) {
     console.error(fn, err && err.stack);

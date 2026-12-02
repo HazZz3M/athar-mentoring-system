@@ -5,7 +5,7 @@ const SRC = path.join(__dirname, '..', 'src');
 const lib = JSON.parse(fs.readFileSync(path.join(__dirname, 'library.json'), 'utf8'));
 const X = { console, JSON, Math, Date, Object, Array, String, Number, RegExp, Error, isNaN };
 vm.createContext(X);
-for (const f of ['Schema.gs', 'Core.gs', 'TestData.gs', 'Assets.gs']) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), X, { filename: f });
+for (const f of ['Schema.gs', 'Core.gs', 'TestData.gs', 'Assets.gs', 'Coordinator.gs']) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), X, { filename: f });
 vm.runInContext(fs.readFileSync(path.join(__dirname, 'MemoryDb.js'), 'utf8'), X, { filename: 'MemoryDb.js' });
 X.DB = X.MemoryDb(JSON.parse(JSON.stringify(lib)), { clock: () => new Date('2026-11-16T10:00:00Z') });
 const run = code => vm.runInContext(code, X);
@@ -123,6 +123,23 @@ ok(recs.length === 2 && recs[0].OwnerName === 'سهير حسين' && !('Checklis
 const multi = run(`apiSessionSheetsHtml(${J(recs.map(x => x.SessionID))})`);
 ok((multi.match(/<body>/g) || []).length === 1 && (multi.match(/class="sheetbreak"/g) || []).length === 1 && (multi.match(/class="sheet"/g) || []).length === 2 && multi.indexOf('class="toolbar"') < 0,
   'several sheets merge into one document, each on a new page');
+
+console.log('== Coordinator sheets («متابعة المشروعات» / «سجل الجلسات»)');
+{
+  const cd = run(`coordinatorData_('2026-12-02')`);
+  const h = cd.overview[0], rowOf = owner => cd.overview.find(r => r[0] === owner);
+  ok(h[0] === 'صاحب المشروع' && h[5] === 'المنتور الحالي' && h.indexOf('جلسة 1 — التاريخ') > 0 && h.indexOf('جلسة 2 — التطور') > 0, 'overview headers: owner, mentor, and per session date / mentor / progress');
+  const ra = rowOf('سهير حسين');
+  ok(ra && ra[5] === 'منار محمود' && +ra[6] >= 2, 'project row: current mentor and number of saved sessions');
+  const i1 = h.indexOf('جلسة 1 — التاريخ');
+  ok(ra[i1] === '2026-10-05' && ra[i1 + 1] === 'منار محمود' && /جلسة أولى/.test(ra[i1 + 2]) && /مهام جديدة: 2/.test(ra[i1 + 2]), 'session 1: date, mentor, progress text');
+  ok(/أُنجزت \d+ من \d+ مهام/.test(ra[i1 + 5]), 'session 2 progress counts the reviewed tasks');
+  ok(['منتظم', 'متأخر', 'لم تبدأ', 'جلسة مفتوحة لم تُحفظ'].indexOf(ra[11]) >= 0, 'status column');
+  ok(cd.overview.every(r => r.length === h.length), 'every row has every column');
+  ok(cd.overview.slice(1).every(r => !/TEST|R4G_|PF-|-S0/.test(r.join('|'))), 'no internal codes in the coordinator sheet');
+  ok(cd.log[0][0] === 'تاريخ الجلسة' && cd.log.length - 1 === X.DB.tables.DB_Sessions.filter(s => s.Status === 'محفوظة' && s.DataType !== 'تجريبي').length, 'one log row per saved session');
+  ok(cd.log.slice(2).every((r, i) => String(cd.log[i + 1][0]) >= String(r[0])), 'log is newest first');
+}
 
 console.log(`SHEET RESULT: ${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

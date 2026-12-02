@@ -14,6 +14,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  ✗ FAIL:', m); } };
 const text = h => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/src="data:[^"]*"/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const esc = t => run(`esc_(${J(t)})`);
+const PF = { Product: 'دواجن تسمين', Market: 'الجيران', Marketing: 'واتساب', Operations: 'هي وابنها', Finance: 'لسه معروفش', Team: 'هي', Legal: 'من غير سجل', Growth: 'لسه معروفش' };
 
 console.log('== Checklist and roadmap are gone');
 const L = run('lib_()');
@@ -34,7 +35,7 @@ const c1 = run(`apiStartSession('${pA.ProjectID}','','2026-10-05')`);
 ok(!('isRoadmap' in c1) && !('checklistItems' in c1), 'session context has no checklist');
 const tasks = L.LIB_Actions.filter(a => a.ProblemID === 'P-FN01').slice(0, 2).map(a => ({ TaskID: a.TaskID, Deadline: '2026-10-11' }));
 const routines = L.LIB_Routines.filter(r => r.FrequencyCode === 'DAILY').slice(0, 1).concat(L.LIB_Routines.filter(r => r.FrequencyCode === 'WEEKLY').slice(0, 1));
-const r1 = run(`apiFinalizeSession('${c1.session.SessionID}', ${J({ mode: 'simple', planEnd: '2026-10-12', diagnosis: { ProblemID: 'P-FN01' }, newTasks: tasks,
+const r1 = run(`apiFinalizeSession('${c1.session.SessionID}', ${J({ profile: PF, mode: 'simple', planEnd: '2026-10-12', diagnosis: { ProblemID: 'P-FN01' }, newTasks: tasks,
   newRoutines: [{ RoutineID: routines[0].RoutineID, WhenWhere: 'كل يوم قبل النوم' }, { RoutineID: routines[1].RoutineID }],
   checklist: [{ ItemID: 'RC-01', Value: 'لأ' }], projectMode: 'بينتج', reviews: [], routineReviews: [] })})`);
 ok(r1.ok && r1.newTasks === 2 && r1.newRoutines === 2 && !('checklistPct' in r1), 'Assiut session saves; leftover checklist fields from old drafts are ignored');
@@ -70,7 +71,7 @@ ok(d1.routines.some(r => r.name === routines[1].RoutineName && r.freq === routin
 console.log('== Hand-written routine');
 { const pc = run(`apiCreateProject({ProjectName:'محل',OwnerName:'منى',BusinessType:'تجارة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const sc = run(`apiStartSession('${pc.ProjectID}','','2026-10-05')`);
-  const P = (nr) => J({ mode: 'simple', planEnd: '2026-10-12', diagnosis: { ProblemID: 'P-FN01' }, newTasks: [], newRoutines: nr, reviews: [], routineReviews: [] });
+  const P = (nr) => J({ profile: PF, mode: 'simple', planEnd: '2026-10-12', diagnosis: { ProblemID: 'P-FN01' }, newTasks: [], newRoutines: nr, reviews: [], routineReviews: [] });
   let err = ''; try { run(`apiFinalizeSession('${sc.session.SessionID}', ${P([{ RoutineID: 'CUSTOM', RoutineName: '', FrequencyCode: 'DAILY' }])})`); } catch (e) { err = e.message; }
   ok(/اكتب اسم الروتين/.test(err), 'a hand-written routine needs a name');
   const rc = run(`apiFinalizeSession('${sc.session.SessionID}', ${P([{ RoutineID: 'CUSTOM', RoutineName: 'اكتب المصروف في الكشكول', FrequencyCode: 'WEEKLY', WhenWhere: 'الجمعة الصبح', CustomNote: 'بالقلم الأحمر' },
@@ -82,6 +83,32 @@ console.log('== Hand-written routine');
   ok(dc.routines.length === 2 && dc.routines.some(r => r.name === 'اكتب المصروف في الكشكول' && r.freq === 'أسبوعي' && r.when === 'الجمعة الصبح' && r.note === 'بالقلم الأحمر'), 'printed on the sheet with frequency, when/where and note');
   const s2 = run(`apiStartSession('${pc.ProjectID}','','2026-10-12')`);
   ok(s2.routines.length === 2 && s2.routines.find(r => r.RoutineName === 'عد الفلوس في الدرج').slots.length >= 6, 'next session reviews it day by day like any routine');
+}
+
+console.log('== Project description («الوصف الحالي للمشروع»)');
+{ const pp = run(`apiCreateProject({ProjectName:'ورشة',OwnerName:'نجلاء',BusinessType:'خياطة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const s1 = run(`apiStartSession('${pp.ProjectID}','','2026-10-05')`);
+  ok(s1.isFirstSession && s1.profile === null && s1.profileAspects.length === 8 && s1.profileAspects[0][1] === 'المنتج أو الخدمة', 'first session: empty description, 8 aspects offered');
+  const base = (pf) => J({ profile: pf, mode: 'simple', planEnd: '2026-12-31', diagnosis: { ProblemID: 'P-FN01' }, newTasks: [], reviews: [], routineReviews: [] });
+  let err = ''; try { run(`apiFinalizeSession('${s1.session.SessionID}', ${base({ Product: 'فساتين' })})`); } catch (e) { err = e.message; }
+  ok((err.match(/وصف المشروع/g) || []).length === 7, 'first session: every empty aspect is reported (7 missing)');
+  run(`apiFinalizeSession('${s1.session.SessionID}', ${base(Object.assign({}, PF, { Product: 'فساتين (٨٠٠ لـ ١٢٠٠)' }))})`);
+  let rows = X.DB.tables.DB_ProjectProfiles.filter(r => r.ProjectID === pp.ProjectID);
+  ok(rows.length === 1 && rows[0].Product === 'فساتين (٨٠٠ لـ ١٢٠٠)' && rows[0].Finance === 'لسه معروفش' && +rows[0].SessionNo === 1, 'saved as a snapshot tied to session 1');
+  const s2 = run(`apiStartSession('${pp.ProjectID}','','2026-10-12')`);
+  ok(!s2.isFirstSession && s2.profile.values.Product === 'فساتين (٨٠٠ لـ ١٢٠٠)' && +s2.profile.SessionNo === 1, 'next session gets the latest description as a reminder');
+  run(`apiFinalizeSession('${s2.session.SessionID}', ${base(s2.profile.values)})`);
+  rows = X.DB.tables.DB_ProjectProfiles.filter(r => r.ProjectID === pp.ProjectID);
+  ok(rows.length === 1, 'nothing changed → no new version');
+  const s3 = run(`apiStartSession('${pp.ProjectID}','','2026-10-19')`);
+  let e3 = ''; try { run(`apiFinalizeSession('${s3.session.SessionID}', ${J({ mode: 'simple', planEnd: '2026-10-26', newTasks: [], reviews: [], routineReviews: [] })})`); } catch (e) { e3 = e.message; }
+  ok(!/وصف المشروع/.test(e3), 'later sessions do not require the description');
+  const s4 = run(`apiStartSession('${pp.ProjectID}','','2026-10-19')`);
+  run(`apiFinalizeSession('${s4.session.SessionID}', ${base(Object.assign({}, s4.profile.values, { Finance: 'الدخل الأسبوعي حوالي ٣ آلاف' }))})`);
+  rows = X.DB.tables.DB_ProjectProfiles.filter(r => r.ProjectID === pp.ProjectID);
+  const latest = run(`latestProfile_('${pp.ProjectID}')`);
+  ok(rows.length === 2 && latest.values.Finance === 'الدخل الأسبوعي حوالي ٣ آلاف' && latest.values.Product === 'فساتين (٨٠٠ لـ ١٢٠٠)' && +latest.SessionNo === +s4.session.SessionNo, 'an edit saves a new version; the latest one is used from then on');
+  ok(X.DB.tables.DB_SessionHistory.some(l => l.Action === 'تحديث وصف المشروع' && /الإدارة المالية/.test(l.Details)), 'history records which aspects changed');
 }
 
 console.log('== Blank template');

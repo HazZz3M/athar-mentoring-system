@@ -21,8 +21,20 @@ var C = {
   MAX_DAILY_SLOTS: 31,
   NEW_TASKS_SOFT_LIMIT: 3,
   PROGRAM_NAME: 'برنامج جذور النمو · تدريب أصحاب المشاريع',
-  T_CUSTOM_R: 'روتين مخصص'   // a routine the mentor writes by hand (RoutineID 'CUSTOM')
+  T_CUSTOM_R: 'روتين مخصص',   // a routine the mentor writes by hand (RoutineID 'CUSTOM')
+  UNKNOWN: 'لسه معروفش'
 };
+/** «التمبلت الأول: الوصف الحالي للمشروع» — eight aspects, filled in the first session, then updated when something changes. */
+C.PROFILE = [
+  ['Product', 'المنتج أو الخدمة', 'بتبيع إيه بالظبط؟ الأصناف والأسعار وأي رقم تعرفه.'],
+  ['Market', 'السوق والعملاء', 'مين بيشتري؟ منين؟ كام عميل أو طلب في الفترة الأخيرة؟'],
+  ['Marketing', 'التسويق والمبيعات', 'بتجيب العملاء منين؟ إيه اللي شغال؟'],
+  ['Operations', 'العمليات والإنتاج', 'إزاي الشغل بيتعمل؟ مين بيشتغل، المعدات، الطاقة؟'],
+  ['Finance', 'الإدارة المالية', 'الدخل قد إيه وفي فترة إيه؟ فيه سجل؟ التكاليف محسوبة؟'],
+  ['Team', 'الإدارة والفريق', 'مين بياخد القرار ومين بيساعد؟'],
+  ['Legal', 'القانوني والتراخيص', 'فيه سجل أو تراخيص؟ ناقص إيه؟'],
+  ['Growth', 'النمو والشراكات', 'فيه شراكات أو فرص توسع قريبة؟']];
+C.PROFILE_KEYS = C.PROFILE.map(function (a) { return a[0]; });
 C.CLOSING_DECISIONS = [C.DEC_DONE, C.DEC_CANCEL, C.DEC_SPLIT];
 C.TASK_STATUSES = [C.ST_DONE, C.ST_PART, C.ST_PROG, C.ST_NOT, C.ST_BLOCK];
 C.TASK_DECISIONS = [C.DEC_DONE, C.DEC_CONT, C.DEC_CARRY, C.DEC_MOD, C.DEC_SPLIT, C.DEC_PAUSE, C.DEC_CANCEL, C.DEC_ESC];
@@ -300,8 +312,19 @@ function sessionContext_(session) {
   });
   var saved = j.sessions.filter(function (s) { return s.Status === C.SES_SAVED; });
   var prev = saved[saved.length - 1] || null;
+  var prof = latestProfile_(session.ProjectID);
   return { session: session, project: j.project, openAssignments: open, routines: routines, previousSession: prev,
-    journey: j, isFirstSession: saved.length === 0 };
+    journey: j, isFirstSession: saved.length === 0, profile: prof, profileAspects: C.PROFILE };
+}
+/** The project's current description = its most recent saved snapshot (or null before the first one). */
+function latestProfile_(projectId) {
+  var rows = DB.all('DB_ProjectProfiles').filter(function (r) { return r.ProjectID === projectId; })
+    .sort(function (a, b) { return (+a.SessionNo || 0) - (+b.SessionNo || 0) || String(a.CreatedAt).localeCompare(String(b.CreatedAt)); });
+  var r = rows[rows.length - 1];
+  if (!r) return null;
+  var o = { SessionNo: r.SessionNo, SessionID: r.SessionID, values: {} };
+  C.PROFILE_KEYS.forEach(function (k) { o.values[k] = str_(r[k]); });
+  return o;
 }
 
 function apiStartSession(projectId, mentorId, sessionDate) {
@@ -479,6 +502,7 @@ function validateFinalize_(ctx, P) {
   else if (rd <= 2 && (P.newTasks || []).length > 1 && !str_(P.workloadNote)) errs.push('الاستعداد منخفض: قلّل المهام أو اكتب سبب الإبقاء عليها');
   if (!isDate_(P.planEnd) || P.planEnd <= P.sessionDate) errs.push('حدد موعد الجلسة التالية بعد تاريخ هذه الجلسة');
   if (!simple && !ctx.isFirstSession && !str_(P.businessResultNote)) errs.push('اكتب النتيجة الفعلية للأعمال منذ الجلسة السابقة (حتى لو: لا تغيير بعد)');
+  if (ctx.isFirstSession) C.PROFILE.forEach(function (a) { if (!str_((P.profile || {})[a[0]])) errs.push('وصف المشروع — اكتب «' + a[1] + '» (أو «' + C.UNKNOWN + '»)'); });
   (P.kpiValues || []).forEach(function (k) { if (!L.kpi[k.KPIID]) errs.push('رقم متابعة غير موجود في المكتبة — شيله'); else if (num_(k.Value) === null) errs.push('قيمة غير رقمية للمؤشر «' + L.kpi[k.KPIID].KPIName + '»'); });
   return errs;
 }
@@ -656,6 +680,17 @@ function apiFinalizeSession(sessionId, P) {
     if (kvRows.length) DB.insert('DB_KPIValues', kvRows);
     if (dxRows.length) DB.insert('DB_Diagnoses', dxRows);
     if (evidence.length) DB.insert('DB_Evidence', evidence);
+    // project description: a new snapshot whenever something in it changed (always in the first session)
+    var pf = P.profile || {}, old = (ctx.profile || {}).values || {};
+    var changed = C.PROFILE_KEYS.some(function (k) { return str_(pf[k]) !== str_(old[k]); });
+    if (changed && C.PROFILE_KEYS.some(function (k) { return str_(pf[k]); })) {
+      var prow = { ProfileID: nextId_('DB_ProjectProfiles', 'ProfileID', 'PF-', 6)(), ProjectID: p.ProjectID, SessionID: s.SessionID, SessionNo: s.SessionNo,
+        MentorID: s.MentorID, DataType: dt, CreatedAt: now };
+      C.PROFILE_KEYS.forEach(function (k) { prow[k] = str_(pf[k]); });
+      DB.insert('DB_ProjectProfiles', [prow]);
+      logs.push(log_(gLog, p.ProjectID, s.SessionID, ctx.profile ? 'تحديث وصف المشروع' : 'وصف المشروع', 'Project', p.ProjectID,
+        C.PROFILE.filter(function (a) { return str_(pf[a[0]]) !== str_(old[a[0]]); }).map(function (a) { return a[1]; }).join('، '), dt));
+    }
     DB.update('DB_Sessions', 'SessionID', s.SessionID, sp);
     DB.insert('DB_SessionHistory', logs);
     return { ok: true, sessionId: s.SessionID, reviews: reviews.length, newTasks: newAsg.length, newRoutines: raRows.length, occurrences: occRows.length };

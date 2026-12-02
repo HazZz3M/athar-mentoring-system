@@ -119,6 +119,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
 .pcard .go{width:100%;margin-top:6px;font-size:16px;padding:9px}.pcard .lnk{background:none;border:0;color:var(--pri);font-weight:700;cursor:pointer;padding:2px 0;align-self:flex-start;text-decoration:underline;text-underline-offset:3px}
 .welcome{max-width:520px;margin:30px auto;text-align:center}.welcome .lgs{display:flex;justify-content:center;align-items:center;gap:26px;margin:4px 0 14px}.welcome .lgs img:first-child{height:38px}.welcome .lgs img:last-child{height:52px}
 .welcome .bigbtn{font-weight:700;border-radius:999px;border-width:1.5px}
+.pfrow{display:grid;grid-template-columns:210px 1fr;gap:12px;border-top:1px solid var(--line);padding:9px 0}.pfl b{color:var(--pri)}.pfi textarea{min-height:52px}
+.pfmini .pfr,.acc .pfr{display:grid;grid-template-columns:150px 1fr;gap:10px;font-size:14px;padding:5px 0;border-bottom:1px dashed var(--line)}.pfmini .pfr b,.acc .pfr b{color:var(--pri);font-weight:700}
+.lnk{background:none;border:0;color:var(--pri);font-weight:700;cursor:pointer;padding:2px 0;text-decoration:underline;text-underline-offset:3px;font-size:13px}
 .rmdom{background:var(--pri-l)}.rmrow{border-radius:12px}.eg{background:#fbf7f2;border-right-color:var(--acc)}
 .slot{border-radius:10px}.toast{border-radius:999px;background:#2b1f20}
 @media (max-width:640px){
@@ -138,6 +141,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
   table.resp td[data-l]::before{content:attr(data-l) ": ";color:var(--mut);font-size:12.5px}
   .modal{padding:0;place-items:stretch}.modal>.card{max-height:100vh;height:100%;border-radius:0;margin:0}
   iframe.plan{height:75vh!important}
+  .pfrow,.pfmini .pfr,.acc .pfr{grid-template-columns:1fr;gap:3px}
   .row>select.grow{flex-basis:100%}.recfil{grid-template-columns:1fr 1fr}.recfil>div:first-child{grid-column:1/-1}.recfil label.f{margin-top:0}
   html,body{overflow-x:clip}
   .toast{bottom:auto;top:calc(var(--toph) + 56px);font-size:14px;padding:7px 14px;max-width:86vw;text-align:center}
@@ -360,6 +364,7 @@ function newDraft(ctx){var prev=ctx.previousSession;var d={step:1,sessionDate:ct
 function upgradeDraft(d,ctx){delete d.checklist;delete d.projectMode;d.newRoutines=(d.newRoutines||[]).filter(function(r){return r.RoutineID==='CUSTOM'||S.L.routine[r.RoutineID]});
   (d.newRoutines||[]).forEach(function(r){if(r.WhenWhere===undefined)r.WhenWhere=''});
   ctx.routines.forEach(function(r){var rr=d.routineReviews[r.RAID];if(rr&&rr.EvidenceSeen===undefined)rr.EvidenceSeen=''});
+  if(!d.profile){d.profile={};(ctx.profileAspects||[]).forEach(function(a){d.profile[a[0]]=ctx.profile?(ctx.profile.values[a[0]]||''):''});}
   return d;}
 
 function saveDraft(silent){if(!S.ctx)return;S.d.step=S.step;var sid=S.ctx.session.SessionID;var p=call('saveDraft',sid,JSON.stringify(S.d)).then(function(r){S.dirty=false;S.lastSaved=r.savedAt;var el=document.getElementById('saveState');if(el)el.textContent='حُفظت المسودة '+r.savedAt.slice(11);if(!silent)toast('تم حفظ المسودة');});
@@ -378,7 +383,7 @@ function ta(path,ph,extra){return '<textarea data-bind="'+path+'" placeholder="'
 function chips(path,opts,cls,multi){var v=getP(S.d,path);return opts.map(function(o){var on=multi?(v||[]).indexOf(o)>=0:v===o;return '<span class="chip '+(cls?cls(o):'')+(on?' on':'')+'" data-act="'+(multi?'mchip':'chip')+'" data-path="'+path+'" data-v="'+esc(o)+'">'+esc(o)+'</span>'}).join('');}
 
 /* ---- step 1 */
-function st1(){var c=S.ctx,p=c.project,prev=c.previousSession;var h='<div class="card"><h3>1. بيانات الجلسة</h3><div class="grid g3">'+
+function st1(){var c=S.ctx,p=c.project,prev=c.previousSession;var h='<div class="card" id="sec_profile"><h3>الوصف الحالي للمشروع</h3>'+vProfile()+'</div><div class="card"><h3>1. بيانات الجلسة</h3><div class="grid g3">'+
   '<div><label class="f">رقم الجلسة</label><input type="text" value="'+c.session.SessionNo+'" disabled></div>'+
   '<div><label class="f req">تاريخ الجلسة</label>'+inp('sessionDate','date')+'</div>'+
   '<div><label class="f req">موعد الجلسة القادمة (نهاية الخطة)</label>'+inp('planEnd','date')+'</div>'+
@@ -655,11 +660,28 @@ function printHtml(html,fr){var touch=window.matchMedia&&window.matchMedia('(poi
   if(touch){var w=window.open('','_blank');if(w){w.document.open();w.document.write(html);w.document.close();setTimeout(function(){try{w.focus();w.print()}catch(e){}},600);return;}}
   if(fr){fr.contentWindow.focus();fr.contentWindow.print();}}
 var SEC_ST={done:'✓ تمام',todo:'ناقص',opt:'اختياري'};
+/** Example from the mentor guide («لمسة»), shown under the empty template. */
+var PF_EX={Product:'تفصيل فساتين (٨٠٠ لـ ١٢٠٠ جنيه). تطريز على جاهز (٣٠٠ لـ ٥٠٠). تعديلات (١٠٠ لـ ٢٠٠). أعلى ربح: الفساتين المطرزة.',
+  Market:'عميلات من سوهاج والقرى المجاورة. آخر ٢٠ طلب أغلبهم معارف، و٧ استفسارات جديدة من فيسبوك في أسبوعين، منهم طلبين.',
+  Marketing:'صفحة فيسبوك نشطة: ٥ منشورات جديدة بصور شغل حقيقي. مفيش إعلانات مدفوعة. البيع كله واتساب.',
+  Operations:'هي وبنتها (جزئيًا). ماكينة خياطة وماكينة تطريز. الطاقة حوالي ٣ فساتين في الأسبوع. قماش متراكم مش مستخدم من شهور.',
+  Finance:'الدخل الأسبوعي حوالي ٣ آلاف جنيه. مفيش قائمة أسعار: نفس الفستان اتباع بـ ٨٠٠ و١١٠٠ في نفس الشهر. تكلفة الفستان مش محسوبة.',
+  Team:'هي المديرة والمنفذة الوحيدة. بنتها بتساعد وقت الفراغ.',Legal:'شغل منزلي من غير سجل تجاري.',Growth:'محل ملابس في وسط البلد عرض يعرض شغلها، والاتفاق لسه متمش.'};
+function vProfile(){var c=S.ctx,d=S.d,A=c.profileAspects||[],first=c.isFirstSession||!c.profile,edit=first||S.openCards.pfEdit;
+  if(!edit)return '<div class="pfmini">'+A.map(function(a){var v=String(d.profile[a[0]]||'').trim();return '<div class="pfr"><b>'+esc(a[1])+'</b><span class="'+(!v||v==='لسه معروفش'?'mut':'')+'">'+esc(v||'—')+'</span></div>'}).join('')+'</div>'+
+    '<div class="row" style="margin-top:8px"><span class="sm mut">آخر تحديث: الجلسة '+esc(c.profile.SessionNo)+'</span><span class="grow"></span><button class="btn sm sec" data-act="toggle" data-v="pfEdit">✎ تعديل الوصف</button></div>';
+  var h='<div class="box info sm"><b>٣ قواعد:</b> اكتب اللي تعرفه فعلًا بس، واللي متعرفوش اكتب «لسه معروفش» (ده مش مشكلة، ده بيحدد أول سؤال للجلسة الجاية). أي رقم معاه فترته. أي معلومة معاها مصدرها.</div>';
+  h+=A.map(function(a){var k=a[0],v=String(d.profile[k]||'');return '<div class="pfrow" id="pf_'+k+'"><div class="pfl"><b>'+esc(a[1])+(first?' <span style="color:var(--bad)">*</span>':'')+'</b><div class="sm mut">'+esc(a[2])+'</div></div>'+
+    '<div class="pfi">'+ta('profile|'+k,a[2],'rows="2"')+'<div class="row" style="gap:6px;margin-top:2px"><button class="lnk" data-act="pfUnknown" data-v="'+k+'">لسه معروفش</button>'+(v&&v!==((c.profile&&c.profile.values[k])||'')&&c.profile?'<span class="tag acc">اتعدّل</span>':'')+'</div></div></div>'}).join('');
+  var ke='pfEx';h+='<div class="acc '+(S.openCards[ke]?'open':'')+'" style="margin-top:10px"><div class="hd" data-act="toggle" data-v="'+ke+'"><span class="caret">◀</span><b>مثال معمول (من «لمسة»)</b></div>'+
+    (S.openCards[ke]?'<div class="bd">'+A.map(function(a){return '<div class="pfr"><b>'+esc(a[1])+'</b><span>'+esc(PF_EX[a[0]]||'')+'</span></div>'}).join('')+'</div>':'')+'</div>';
+  if(!first)h+='<div class="row" style="margin-top:8px"><span class="grow"></span><button class="btn sm" data-act="toggle" data-v="pfEdit">تم — اقفل التعديل</button></div>';
+  return h;}
 function sec(n,title,body,sub,id){var st=id&&S.secState?S.secState[id]:'';return '<div class="card"'+(id?' id="'+id+'"':'')+'><div class="sh"><span class="n">'+n+'</span><span class="pill">'+title+'</span>'+(st?'<span class="st '+st+'">'+SEC_ST[st]+'</span>':'')+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+body+'</div>';}
 /** Section status for the progress strip: «ناقص» when a required thing is missing there, «اختياري» when it is optional and empty. */
-function ssSections(){var c=S.ctx,d=S.d,errs=ssChecks(),bad={};errs.forEach(function(e){var a=e.a||'';var k=/^f_/.test(a)?'sec_dates':/^rv_/.test(a)?'sec_prev':/^(nt_|sec_problem)/.test(a)?'sec_problem':/^nr_/.test(a)?'sec_newrt':'';if(k)bad[k]=1});
+function ssSections(){var c=S.ctx,d=S.d,errs=ssChecks(),bad={};errs.forEach(function(e){var a=e.a||'';var k=/^pf_/.test(a)?'sec_profile':/^f_/.test(a)?'sec_dates':/^rv_/.test(a)?'sec_prev':/^(nt_|sec_problem)/.test(a)?'sec_problem':/^nr_/.test(a)?'sec_newrt':'';if(k)bad[k]=1});
   var kpiFilled=Object.keys(d.kpiValues||{}).some(function(k){var v=d.kpiValues[k].Value;return v!==''&&v!==undefined})||!!String(d.businessResultNote||'').trim();
-  var L=[];
+  var L=[['sec_profile','وصف المشروع',bad.sec_profile?'todo':'done']];
   if(c.openAssignments.length)L.push(['sec_prev','المهام اللي فاتت',bad.sec_prev?'todo':'done']);
   if(c.routines.length)L.push(['sec_rt','الروتين اللي فات','done']);
   L.push(['sec_kpi','الأرقام',kpiFilled?'done':'opt']);
@@ -677,7 +699,10 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
     '<div class="meta2">الجلسة '+c.session.SessionNo+[p.OwnerName?p.ProjectName:'',p.BusinessType].filter(Boolean).map(function(x){return ' · '+esc(x)}).join('')+'</div></div></div>';
   h+='<div class="prog">'+P0.list.map(function(x,i){return '<span class="pg '+x[2]+'" data-act="jumpErr" data-v="'+x[0]+'">'+(i+1)+'. '+esc(x[1])+(x[2]==='done'?' ✓':x[2]==='todo'?' •':'')+'</span>'}).join('')+'</div>';
   // 1 dates
-    // 2 previous tasks
+    // 1 project description
+  var first=c.isFirstSession||!c.profile;
+  h+=sec(++n,'الوصف الحالي للمشروع',vProfile(),first?'الجلسة الأولى: غطّي الجوانب الثمانية. بعد كده حدّث اللي اتغير بس.':'تذكير بالمشروع — لو حاجة اتغيرت دوس «تعديل الوصف».','sec_profile');
+  // 2 previous tasks
   if(c.openAssignments.length)h+=sec(++n,'المهام اللي فاتت ('+c.openAssignments.length+')',c.openAssignments.map(function(a){var P='reviews|'+a.AssignmentID+'|',r=d.reviews[a.AssignmentID],k='ssr_'+a.AssignmentID;
     return '<div class="card flat" id="rv_'+esc(a.AssignmentID)+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(a.TaskName)+'</b><span class="sm mut">من جلسة '+a.SessionNo+' · ميعادها '+esc(a.CurrentDeadline||a.OriginalDeadline||'')+'</span><button class="btn sm ghost" data-act="toggle" data-v="'+k+'">'+(S.openCards[k]?'إخفاء الخطوات':'الخطوات')+'</button></div>'+
       (S.openCards[k]?stepsOf(a):'')+'<div style="margin:4px 0"><span class="sm">اتعملت؟ </span>'+chipsL(P+'Status',SS_STATUS)+'</div>'+
@@ -731,6 +756,7 @@ function vSSBar(){var e=ssChecks();
     '<button class="btn big" data-act="ssFinalize">احفظ واطبع ورقة الجلسة</button><button class="btn sec" data-act="saveDraft">حفظ مسودة</button>'+
     '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'اتحفظت المسودة '+esc(S.lastSaved.slice(11)):'المسودة بتتحفظ لوحدها')+'</span><button class="btn sm danger" data-act="discard">حذف المسودة</button></div>';}
 function ssChecks(){var d=S.d,c=S.ctx,e=[],E=function(m,a){e.push({m:m,a:a})};
+  if(c.isFirstSession||!c.profile)(c.profileAspects||[]).forEach(function(a){if(!String((d.profile||{})[a[0]]||'').trim())E('وصف المشروع: اكتب «'+a[1]+'» (أو «لسه معروفش»)','pf_'+a[0])});
   c.openAssignments.forEach(function(a){if(!d.reviews[a.AssignmentID].Status)E('علّم المهمة «'+a.TaskName+'»: اتعملت ولا لأ','rv_'+a.AssignmentID)});
   
   if(!d.diagnosis.ProblemID&&!(c.previousSession&&c.previousSession.FocusProblemID))E('اختار المشكلة اللي هتشتغلوا عليها','sec_problem');
@@ -803,6 +829,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   pickStrategy:function(){S.d.strategy.PrimaryStrategyID=v;if(S.d.strategy.SupportingStrategyID===v)S.d.strategy.SupportingStrategyID='';S.dirty=true;keepScroll(render)},
   addTask:function(){var a=S.L.action[v];S.d.newTasks.push({TaskID:v,Deadline:addDays(S.d.planEnd,-1),Responsible:'',CustomInstructions:'',TargetNote:'',ExpectedResult:'',OffStrategyReason:''});S.dirty=true;keepScroll(render);toast('أضيفت: '+a.TaskName)},
   addExtra:function(){var t=document.getElementById('extraTask').value;if(!t)return;if(S.d.newTasks.some(function(x){return x.TaskID===t})){toast('مضافة بالفعل');return;}if(openByTask()[t]){toast('هذه المهمة مسندة ومفتوحة بالفعل');return;}S.d.newTasks.push({TaskID:t,Deadline:addDays(S.d.planEnd,-1),OffStrategyReason:''});S.dirty=true;render()},
+  pfUnknown:function(){S.d.profile[v]='لسه معروفش';S.dirty=true;keepScroll(render)},
   addCustomRoutine:function(){S.d.newRoutines.push({RoutineID:'CUSTOM',RoutineName:'',FrequencyCode:'DAILY',WhenWhere:'',CustomNote:'',Responsible:'',StartDate:S.d.sessionDate});S.dirty=true;
     keepScroll(render);setTimeout(function(){var i=S.d.newRoutines.length-1,x=document.querySelector('[data-bind="newRoutines|'+i+'|RoutineName"]');if(x){x.focus();x.scrollIntoView({block:'center'})}},50)},
   addCustom:function(){S.d.newTasks.push({TaskID:'CUSTOM',TaskName:'',CustomInstructions:'',Deadline:addDays(S.d.planEnd,-1),OffStrategyReason:''});S.dirty=true;render()},
@@ -838,7 +865,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   copyPlan:function(){if(!S.plan.text){run(call('planText',S.plan.sid),'تجهيز النص…').then(function(t){S.plan.text=t;H.copyPlan()});return;}var t=S.plan.text;if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){toast('تم النسخ')},function(){prompt('انسخ النص:',t)});else prompt('انسخ النص:',t)},
   applyDash:loadDash,resetDash:function(){S.df={};loadDash()}};
   if(H[a]){e.preventDefault();H[a]();}});
-function payload(){var d=S.d,c=S.ctx;return {sessionDate:d.sessionDate,planEnd:d.planEnd,businessResultNote:d.businessResultNote,readiness:d.readiness,workloadNote:d.workloadNote,mentorSummary:d.mentorSummary,
+function payload(){var d=S.d,c=S.ctx;return {profile:d.profile||{},sessionDate:d.sessionDate,planEnd:d.planEnd,businessResultNote:d.businessResultNote,readiness:d.readiness,workloadNote:d.workloadNote,mentorSummary:d.mentorSummary,
   reviews:c.openAssignments.map(function(a){var r=JSON.parse(JSON.stringify(d.reviews[a.AssignmentID]));r.AssignmentID=a.AssignmentID;return r}),
   routineReviews:c.routines.map(function(r){var rr=d.routineReviews[r.RAID];return {RAID:r.RAID,Decision:rr.Decision,Note:rr.Note,EvidenceLink:rr.EvidenceLink,NewNote:rr.NewNote,Responsible:rr.Responsible,EvidenceSeen:rr.EvidenceSeen||'',
     occurrences:r.slots.map(function(s){return {DueDate:s.DueDate,PeriodLabel:s.PeriodLabel,Status:rr.occ[s.DueDate+'#'+s.PeriodLabel]}})}}),

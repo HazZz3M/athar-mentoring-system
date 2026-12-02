@@ -22,6 +22,7 @@ function testFill_(ctx, spec) {
       EvidenceSeen: rs.EvidenceSeen || '' };
   });
   var out = Object.assign({}, spec.payload, { reviews: reviews, routineReviews: routineReviews });
+  if (!out.profile && ctx.isFirstSession) out.profile = testProfile_(ctx.project);
   return out;
 }
 
@@ -139,4 +140,10 @@ function loadTestData_() {
     });
   });
   return out;
+}
+
+/** A filled-in project description for test sessions (first session requires one). */
+function testProfile_(p) {
+  return { Product: 'المنتج: ' + str_(p.BusinessType || p.ProjectName) + ' (تجريبي)', Market: 'الجيران والقرية — حوالي ١٥ عميل في الشهر', Marketing: 'كلام الناس وواتساب',
+    Operations: 'صاحب المشروع وفرد من الأسرة', Finance: C.UNKNOWN, Team: 'صاحب المشروع بياخد القرار', Legal: 'من غير سجل تجاري', Growth: C.UNKNOWN };
 }

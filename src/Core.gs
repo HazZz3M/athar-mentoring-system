@@ -912,7 +912,7 @@ function sheetBody_(d) {
   });
   o.push('</tbody></table>');
   o.push('<div class="ft">' + (A.art ? '<img src="' + A.art + '" alt="">' : '<span></span>') +
-    '<div class="nx">' + (blank ? '' : (d.nextSession ? 'الجلسة الجاية: ' + dt_(d.nextSession) : '')) + '</div></div>');
+    '<div class="nx"></div></div>');
   o.push('</div>');
   return o.join('');
 }

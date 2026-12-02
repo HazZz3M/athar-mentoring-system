@@ -609,15 +609,14 @@ function vHome(){var ms=S.boot.mentors.filter(function(m){return m.DataType!=='�
     (ms.length?ms:S.boot.mentors).map(function(m){return '<button class="bigbtn" data-act="pickMentor" data-v="'+esc(m.MentorID)+'">'+esc(m.MentorName)+'</button>'}).join('')+'</div>';
   var me=S.boot.mentors.filter(function(m){return m.MentorID===S.mentorId})[0]||{};
   var q=normAr(S.q||''),mine=myProjects(),list=(mine.length?mine:S.projects).filter(function(p){return !q||normAr(p.OwnerName+' '+p.ProjectName+' '+(p.Governorate||'')+' '+(p.Location||'')).indexOf(q)>=0});
-  var today=S.boot.today,rank=function(p){return p.DraftSessionID?0:(p.NextSessionDate&&p.NextSessionDate<=today)?1:!p.LastSessionNo?2:3};
-  list=list.slice().sort(function(a,b){return rank(a)-rank(b)||String(a.NextSessionDate||'9').localeCompare(String(b.NextSessionDate||'9'))||String(a.OwnerName).localeCompare(String(b.OwnerName),'ar')});
+  var rank=function(p){return p.DraftSessionID?0:!p.LastSessionNo?1:2};
+  list=list.slice().sort(function(a,b){return rank(a)-rank(b)||String(a.LastSessionDate||'').localeCompare(String(b.LastSessionDate||''))||String(a.OwnerName).localeCompare(String(b.OwnerName),'ar')});
   var h='<div class="hello"><h2>أهلًا يا '+esc(String(me.MentorName||'').split(' ')[0])+'</h2><span class="sm mut grow">'+(mine.length?'دي المشروعات اللي معاك ('+list.length+')':'دي كل المشروعات ('+list.length+')')+'</span><button class="btn sec" data-act="newProject">+ مشروع جديد</button></div>'+
     '<input type="text" id="pq" data-act="searchProjects" value="'+esc(S.q||'')+'" placeholder="🔍 دوّر باسم صاحب المشروع أو القرية" style="margin:8px 0 12px">';
   h+='<div class="pgrid">'+list.map(function(p){var no=p.LastSessionNo+1,st,cls;
     if(p.DraftSessionID){st='جلسة '+no+' مفتوحة — كمّلها';cls='draft';}
     else if(!p.LastSessionNo){st='لسه ما بدأش';cls='new';}
-    else if(p.NextSessionDate&&p.NextSessionDate<=today){st='ميعاد الجلسة '+no+': '+p.NextSessionDate;cls='due';}
-    else{st=p.NextSessionDate?'الجلسة الجاية: '+p.NextSessionDate:'آخر جلسة: '+p.LastSessionDate;cls='';}
+    else{st='آخر جلسة: '+p.LastSessionDate+' (رقم '+p.LastSessionNo+')';cls='';}
     return '<div class="pcard"><span class="stt '+cls+'"><bdi>'+esc(st)+'</bdi></span><div class="own">'+esc(p.OwnerName||p.ProjectName)+'</div>'+
       '<div class="act">'+[p.ProjectName&&p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate].filter(Boolean).map(esc).join(' · ')+'</div>'+
       (p.OpenTasks?'<div class="sm">'+p.OpenTasks+' مهام مفتوحة من الجلسة اللي فاتت</div>':'')+
@@ -648,7 +647,7 @@ function vRecords(){var r=S.rec;if(!r||!r.list)return '<div class="card">جار�
     '<div class="own">'+esc(x.OwnerName||x.ProjectName)+(x.DataType==='تجريبي'?' <span class="testflag">تجريبي</span>':'')+'</div>'+
     '<div class="sm">الجلسة '+esc(x.SessionNo)+' · <bdi>'+esc(x.SessionDate)+'</bdi>'+(x.MentorName?' · '+esc(x.MentorName):'')+(x.Location?' · '+esc(x.Location):'')+'</div>'+
     (x.ProblemName?'<div class="sm mut">التركيز: '+esc(x.ProblemName)+'</div>':'')+
-    '<div class="sm"><span class="tag">مهام جديدة: '+x.NewTasks+'</span>'+(x.PlanEnd?'<span class="tag gray">الجاية: <bdi>'+esc(x.PlanEnd)+'</bdi></span>':'')+'</div>'+
+    '<div class="sm"><span class="tag">مهام جديدة: '+x.NewTasks+'</span>'+'</div>'+
     '<div class="acts"><button class="btn sm" data-act="recOpen" data-v="'+esc(x.SessionID)+'">ورقة الجلسة / طباعة</button></div></div></div>'}).join('')+'<div style="height:60px"></div>';}
 function vRecBar(){if(!S.rec||!S.rec.list||!S.rec.list.length)return '';var n=recSelIds().length;
   return '<div class="recbar"><button class="btn" data-act="recPrint"'+(n?'':' disabled')+'>اطبع المحدد ('+n+')</button><button class="btn sec" data-act="recAll">حدد كل الظاهر</button>'+(n?'<button class="btn sec" data-act="recNone">إلغاء التحديد</button>':'')+'<span class="grow sm mut cnt">حدد جلسة أو أكتر واطبعهم مرة واحدة — كل جلسة بتبدأ في صفحة جديدة.</span></div>';}
@@ -660,7 +659,7 @@ function sec(n,title,body,sub,id){var st=id&&S.secState?S.secState[id]:'';return
 /** Section status for the progress strip: «ناقص» when a required thing is missing there, «اختياري» when it is optional and empty. */
 function ssSections(){var c=S.ctx,d=S.d,errs=ssChecks(),bad={};errs.forEach(function(e){var a=e.a||'';var k=/^f_/.test(a)?'sec_dates':/^rv_/.test(a)?'sec_prev':/^(nt_|sec_problem)/.test(a)?'sec_problem':/^nr_/.test(a)?'sec_newrt':'';if(k)bad[k]=1});
   var kpiFilled=Object.keys(d.kpiValues||{}).some(function(k){var v=d.kpiValues[k].Value;return v!==''&&v!==undefined})||!!String(d.businessResultNote||'').trim();
-  var L=[['sec_dates','المواعيد',bad.sec_dates?'todo':'done']];
+  var L=[];
   if(c.openAssignments.length)L.push(['sec_prev','المهام اللي فاتت',bad.sec_prev?'todo':'done']);
   if(c.routines.length)L.push(['sec_rt','الروتين اللي فات','done']);
   L.push(['sec_kpi','الأرقام',kpiFilled?'done':'opt']);
@@ -678,9 +677,7 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
     '<div class="meta2">الجلسة '+c.session.SessionNo+[p.OwnerName?p.ProjectName:'',p.BusinessType].filter(Boolean).map(function(x){return ' · '+esc(x)}).join('')+'</div></div></div>';
   h+='<div class="prog">'+P0.list.map(function(x,i){return '<span class="pg '+x[2]+'" data-act="jumpErr" data-v="'+x[0]+'">'+(i+1)+'. '+esc(x[1])+(x[2]==='done'?' ✓':x[2]==='todo'?' •':'')+'</span>'}).join('')+'</div>';
   // 1 dates
-  h+=sec(++n,'المواعيد','<div class="grid g3"><div id="f_sessionDate"><label class="f req">تاريخ الجلسة</label>'+inp('sessionDate','date')+'</div><div id="f_planEnd"><label class="f req">الجلسة الجاية</label>'+inp('planEnd','date')+'</div>'+
-    '</div>','','sec_dates');
-  // 2 previous tasks
+    // 2 previous tasks
   if(c.openAssignments.length)h+=sec(++n,'المهام اللي فاتت ('+c.openAssignments.length+')',c.openAssignments.map(function(a){var P='reviews|'+a.AssignmentID+'|',r=d.reviews[a.AssignmentID],k='ssr_'+a.AssignmentID;
     return '<div class="card flat" id="rv_'+esc(a.AssignmentID)+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(a.TaskName)+'</b><span class="sm mut">من جلسة '+a.SessionNo+' · ميعادها '+esc(a.CurrentDeadline||a.OriginalDeadline||'')+'</span><button class="btn sm ghost" data-act="toggle" data-v="'+k+'">'+(S.openCards[k]?'إخفاء الخطوات':'الخطوات')+'</button></div>'+
       (S.openCards[k]?stepsOf(a):'')+'<div style="margin:4px 0"><span class="sm">اتعملت؟ </span>'+chipsL(P+'Status',SS_STATUS)+'</div>'+
@@ -734,7 +731,6 @@ function vSSBar(){var e=ssChecks();
     '<button class="btn big" data-act="ssFinalize">احفظ واطبع ورقة الجلسة</button><button class="btn sec" data-act="saveDraft">حفظ مسودة</button>'+
     '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'اتحفظت المسودة '+esc(S.lastSaved.slice(11)):'المسودة بتتحفظ لوحدها')+'</span><button class="btn sm danger" data-act="discard">حذف المسودة</button></div>';}
 function ssChecks(){var d=S.d,c=S.ctx,e=[],E=function(m,a){e.push({m:m,a:a})};
-  if(!d.sessionDate)E('اكتب تاريخ الجلسة','f_sessionDate');if(!d.planEnd||d.planEnd<=d.sessionDate)E('ميعاد الجلسة الجاية لازم يكون بعد تاريخ الجلسة','f_planEnd');
   c.openAssignments.forEach(function(a){if(!d.reviews[a.AssignmentID].Status)E('علّم المهمة «'+a.TaskName+'»: اتعملت ولا لأ','rv_'+a.AssignmentID)});
   
   if(!d.diagnosis.ProblemID&&!(c.previousSession&&c.previousSession.FocusProblemID))E('اختار المشكلة اللي هتشتغلوا عليها','sec_problem');
@@ -754,6 +750,7 @@ function jumpTo(id){var el=document.getElementById(id);if(!el)return;var top=doc
   window.scrollTo({top:Math.max(0,y),behavior:'smooth'});el.classList.remove('errhl');void el.offsetWidth;el.classList.add('errhl');
   var f=el.querySelector('input:not([type=checkbox]),textarea');if(f&&!f.value&&el.tagName!=='TR')setTimeout(function(){try{f.focus({preventScroll:true})}catch(x){}},450);}
 function ssPayload(){var P=payload(),c=S.ctx;P.mode='simple';
+  P.sessionDate=S.d.sessionDate||c.session.SessionDate||S.boot.today;if(!P.planEnd||P.planEnd<=P.sessionDate)P.planEnd=addDays(P.sessionDate,7);
   P.reviews.forEach(function(r){if(r.Status==='مكتملة')r.Decision='تم الإنجاز';else if(r.Decision!=='إلغاء لعدم الملاءمة')r.Decision='ترحيل بموعد جديد';});
   P.routineReviews.forEach(function(r){if(!r.Decision)r.Decision='استمرار';r.occurrences.forEach(function(o){if(!o.Status)o.Status='لم يتم'});});
   if(!P.diagnosis.ProblemID)P.diagnosis={ProblemID:'',causes:[]};else P.diagnosis.causes=P.diagnosis.causes||[];

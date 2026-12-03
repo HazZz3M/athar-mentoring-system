@@ -152,5 +152,23 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   ok(anon.data.user !== 'mentor@athareg.com', 'a web visitor who has not picked a name is never taken for the script owner (got ' + anon.data.user + ')');
   vm.runInContext("REQUEST_USER_='';WEB_REQUEST_=false", ctx);
 }
+{ // reopening a saved session on the real sheet adapter: rows of that save are deleted, others untouched
+  const keyIdx = (t, k) => ctx.SCHEMA[t].indexOf(k);
+  const rows = t => sheets[t].data.slice(2);
+  const sIdx = keyIdx('DB_Sessions', 'SessionID'), stIdx = keyIdx('DB_Sessions', 'Status'), pIdx = keyIdx('DB_Sessions', 'ProjectID'), nIdx = keyIdx('DB_Sessions', 'SessionNo');
+  const saved = rows('DB_Sessions').filter(r => r[stIdx] === 'محفوظة');
+  const last = saved.filter(r => !saved.some(x => x[pIdx] === r[pIdx] && +x[nIdx] > +r[nIdx]))[0];
+  const sid = last[sIdx];
+  const count = t => rows(t).filter(r => r[keyIdx(t, 'SessionID')] === sid).length;
+  const otherRev = rows('DB_TaskReviews').length - count('DB_TaskReviews');
+  ok(count('DB_TaskReviews') + count('DB_RoutineOccurrences') > 0, 'test session ' + sid + ' has reviews to undo');
+  const r = call('reopenSession', sid);
+  ok(r.ok, 'reopenSession through api bridge: ' + (r.error || ''));
+  ok(count('DB_TaskReviews') === 0 && count('DB_RoutineOccurrences') === 0 && count('DB_TaskAssignments') === 0 && rows('DB_TaskReviews').length === otherRev,
+    'sheet rows written by that save are deleted; other sessions\' rows untouched');
+  ok(rows('DB_Sessions').find(x => x[sIdx] === sid)[stIdx] === 'مسودة', 'session row back to draft');
+  const again = call('reopenSession', sid);
+  ok(!again.ok, 'a draft cannot be reopened twice');
+}
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

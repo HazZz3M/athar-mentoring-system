@@ -366,7 +366,8 @@ function newDraft(ctx){var prev=ctx.previousSession;var d={step:1,sessionDate:ct
   ctx.routines.forEach(function(r){var occ={};r.slots.forEach(function(s){occ[s.DueDate+'#'+s.PeriodLabel]=s.defaultStatus||''});d.routineReviews[r.RAID]={occ:occ,Note:'',EvidenceLink:'',Decision:r.Status==='نشط'?'':'استمرار',NewNote:'',Responsible:''}});
   if(prev&&prev.FocusProblemID){d.diagnosis.AreaID=prev.FocusAreaID;}
   return d;}
-function upgradeDraft(d,ctx){delete d.checklist;delete d.projectMode;d.newRoutines=(d.newRoutines||[]).filter(function(r){return r.RoutineID==='CUSTOM'||S.L.routine[r.RoutineID]});
+function upgradeDraft(d,ctx){var nd=newDraft(ctx);Object.keys(nd).forEach(function(k){if(d[k]===undefined)d[k]=nd[k]});['reviews','routineReviews'].forEach(function(k){Object.keys(nd[k]).forEach(function(id){if(!d[k][id])d[k][id]=nd[k][id]})});
+  delete d.checklist;delete d.projectMode;d.newRoutines=(d.newRoutines||[]).filter(function(r){return r.RoutineID==='CUSTOM'||S.L.routine[r.RoutineID]});
   (d.newRoutines||[]).forEach(function(r){if(r.WhenWhere===undefined)r.WhenWhere=''});
   ctx.routines.forEach(function(r){var rr=d.routineReviews[r.RAID];if(rr&&rr.EvidenceSeen===undefined)rr.EvidenceSeen=''});
   if(!d.profile){d.profile={};(ctx.profileAspects||[]).forEach(function(a){d.profile[a[0]]=ctx.profile?(ctx.profile.values[a[0]]||''):''});}
@@ -643,11 +644,14 @@ function vHome(){var ms=S.boot.mentors.filter(function(m){return m.DataType!=='�
       '<div class="act">'+[p.ProjectName&&p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate].filter(Boolean).map(esc).join(' · ')+'</div>'+
       (p.OpenTasks?'<div class="sm">'+p.OpenTasks+' مهام مفتوحة من الجلسة السابقة</div>':'')+
       '<button class="btn go" data-act="ssStart" data-v="'+esc(p.ProjectID)+'" data-d="'+esc(p.DraftSessionID||'')+'">'+(p.DraftSessionID?'استكمال الجلسة '+no:'بدء الجلسة '+no)+'</button>'+
-      (p.LastSessionNo?'<button class="lnk" data-act="openSheet" data-v="'+esc(p.ProjectID+'-S'+(p.LastSessionNo<10?'0':'')+p.LastSessionNo)+'">ورقة الجلسة '+p.LastSessionNo+' (إعادة الطباعة)</button>':'')+'</div>'}).join('')+'</div>';
+      (p.LastSessionNo?'<button class="lnk" data-act="openSheet" data-v="'+esc(p.ProjectID+'-S'+(p.LastSessionNo<10?'0':'')+p.LastSessionNo)+'">ورقة الجلسة '+p.LastSessionNo+' (إعادة الطباعة)</button>'+
+        (!p.DraftSessionID?'<button class="lnk" data-act="editSession" data-v="'+esc(p.ProjectID+'-S'+(p.LastSessionNo<10?'0':'')+p.LastSessionNo)+'">✎ تعديل الجلسة '+p.LastSessionNo+'</button>':''):'')+'</div>'}).join('')+'</div>';
   if(!list.length)h+='<div class="card mut">لا توجد نتائج.</div>';
   return h;}
 function ssStart(pid,draftId){var p=draftId?call('getDraft',draftId):call('startSession',pid,S.mentorId,S.boot.today);
   run(p,'تحضير الجلسة…').then(function(ctx){S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.d.mode='simple';S.view='ss';S.dirty=false;S.openCards={};S.ssErr=null;render();window.scrollTo(0,0);});}
+/** Reopens a saved session (the project's latest) as a draft, then opens it like any draft; saving it again replaces the old save. */
+function editSession(sid){run(call('reopenSession',sid),'فتح الجلسة للتعديل…').then(function(r){S.editingSid=r.sessionId;S.rec=null;toast('الجلسة مفتوحة للتعديل — بعد التعديل اضغط «احفظ واطبع ورقة الجلسة»',4500);ssStart(r.projectId,r.sessionId);});}
 function openSheet(sid,fromRec){run(call('sessionSheetHtml',sid),'تجهيز ورقة الجلسة…').then(function(h){S.plan={sid:sid,a4:h,mode:'a4',fromRecords:!!fromRec};S.view='plan';render();window.scrollTo(0,0)});}
 
 
@@ -670,7 +674,7 @@ function vRecords(){var r=S.rec;if(!r||!r.list)return '<div class="card">جار�
     '<div class="sm">الجلسة '+esc(x.SessionNo)+' · <bdi>'+esc(x.SessionDate)+'</bdi>'+(x.MentorName?' · '+esc(x.MentorName):'')+(x.Location?' · '+esc(x.Location):'')+'</div>'+
     (x.ProblemName?'<div class="sm mut">التركيز: '+esc(x.ProblemName)+'</div>':'')+
     '<div class="sm"><span class="tag">مهام جديدة: '+x.NewTasks+'</span>'+'</div>'+
-    '<div class="acts"><button class="btn sm" data-act="recOpen" data-v="'+esc(x.SessionID)+'">ورقة الجلسة / طباعة</button></div></div></div>'}).join('')+'<div style="height:60px"></div>';}
+    '<div class="acts"><button class="btn sm" data-act="recOpen" data-v="'+esc(x.SessionID)+'">ورقة الجلسة / طباعة</button>'+(x.CanEdit?'<button class="btn sm sec" data-act="editSession" data-v="'+esc(x.SessionID)+'">✎ تعديل الجلسة</button>':'')+'</div></div></div>'}).join('')+'<div style="height:60px"></div>';}
 function vRecBar(){if(!S.rec||!S.rec.list||!S.rec.list.length)return '';var n=recSelIds().length;
   return '<div class="recbar"><button class="btn" data-act="recPrint"'+(n?'':' disabled')+'>اطبع المحدد ('+n+')</button><button class="btn sec" data-act="recAll">حدد كل الظاهر</button>'+(n?'<button class="btn sec" data-act="recNone">إلغاء التحديد</button>':'')+'<span class="grow sm mut cnt">حدد جلسة أو أكثر لطباعتها معًا، وتبدأ كل جلسة في صفحة مستقلة.</span></div>';}
 function printHtml(html,fr){var touch=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;
@@ -715,6 +719,7 @@ function stepsOf(a){var st=S.L.steps[a.TaskID]||[];if(st.length)return '<ol clas
 function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
   h+='<div class="shead"><button class="btn ghost" data-act="home">→ رجوع</button><div class="grow"><div class="own">'+esc(p.OwnerName||p.ProjectName)+(p.DataType==='تجريبي'?' <span class="testflag">تجريبي</span>':'')+'</div>'+
     '<div class="meta2">الجلسة '+c.session.SessionNo+[p.OwnerName?p.ProjectName:'',p.BusinessType].filter(Boolean).map(function(x){return ' · '+esc(x)}).join('')+'</div></div></div>';
+  if(c.session.UndoJSON==='REOPENED'||S.editingSid===c.session.SessionID)h+='<div class="box warn"><b>تعديل جلسة محفوظة:</b> عدّل ما تريد ثم اضغط «احفظ واطبع ورقة الجلسة» لحفظ التعديلات.</div>';
   h+='<div class="prog">'+P0.list.map(function(x,i){return '<span class="pg '+x[2]+'" data-act="jumpErr" data-v="'+x[0]+'">'+(i+1)+'. '+esc(x[1])+(x[2]==='done'?' ✓':x[2]==='todo'?' •':'')+'</span>'}).join('')+'</div>';
   // 1 dates
     // 1 project description
@@ -798,7 +803,7 @@ function ssPayload(){var P=payload(),c=S.ctx;P.mode='simple';
   if(!P.diagnosis.ProblemID)P.diagnosis={ProblemID:'',causes:[]};else P.diagnosis.causes=P.diagnosis.causes||[];
   P.strategy={PrimaryStrategyID:'',SupportingStrategyID:'',SupportJustification:''};return P;}
 function ssFinalize(){var e=ssChecks();S.ssErr=e.length?e:null;S.ssLocal=true;if(e.length){render();toast('ناقص: '+e[0].m+(e.length>1?' (+'+(e.length-1)+')':''),3500);jumpTo(e[0].a);return;}
-  var sid=S.ctx.session.SessionID;run(call('finalize',sid,ssPayload()),'حفظ الجلسة…').then(function(){S.dirty=false;S.ssErr=null;toast('تم حفظ الجلسة');S.ctx=null;S.d=null;openSheet(sid);},
+  var sid=S.ctx.session.SessionID,P=ssPayload();P.draftJSON=JSON.stringify(S.d);run(call('finalize',sid,P),'حفظ الجلسة…').then(function(){S.dirty=false;S.ssErr=null;S.editingSid=null;toast('تم حفظ الجلسة');S.ctx=null;S.d=null;openSheet(sid);},
     function(err){S.ssLocal=false;S.ssErr=((err&&err.details)||[String(err&&err.message||err)]).map(function(m){return {m:m}});closeModal();render();jumpTo('ssErrBox');});}
 
 /* ============================================================ events */
@@ -862,7 +867,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
     if(S.blankHtml){show(S.blankHtml);return;}run(call('blankSheetHtml'),'تجهيز النموذج…').then(function(h){S.blankHtml=h;show(h)})},
   planBack:function(){var b=(S.plan&&S.plan.back)||'home';S.plan=S.planPrev||null;S.planPrev=null;if(b==='records'&&!(S.rec&&S.rec.list)){loadRecords();return;}if((b==='ss'||b==='session')&&!S.ctx)b='home';if(b==='journey'&&!S.journey)b='home';S.view=b;if(b==='projects'){loadProjects();return;}if(b==='dashboard'){loadDash();return;}render();window.scrollTo(0,0)},
   recBack:function(){S.plan=null;S.view='records';render();window.scrollTo(0,0)},
-  recOpen:function(){openSheet(v,true)},
+  recOpen:function(){openSheet(v,true)},editSession:function(){editSession(v)},
   recAll:function(){recFiltered().forEach(function(x){S.rec.sel[x.SessionID]=1});keepScroll(render)},
   recNone:function(){S.rec.sel={};keepScroll(render)},
   recPrint:function(){var ids=recSelIds();if(!ids.length)return;if(ids.length>40){toast('الحد الأقصى 40 جلسة في المرة الواحدة');return;}
@@ -889,7 +894,7 @@ function payload(){var d=S.d,c=S.ctx;return {profile:d.profile||{},sessionDate:d
   newProjectKPIs:Object.keys(d.newProjectKPIs).map(function(k){return {KPIID:k,TargetValue:d.newProjectKPIs[k].TargetValue}}),
   diagnosis:{ProblemID:d.diagnosis.ProblemID,ContinuedFocus:d.diagnosis.ContinuedFocus,causes:Object.keys(d.diagnosis.causes).map(function(k){return {CauseID:k,Classification:d.diagnosis.causes[k].Classification,EvidenceNote:d.diagnosis.causes[k].EvidenceNote}})},
   strategy:d.strategy,newTasks:d.newTasks,newRoutines:d.newRoutines};}
-function finalize(){var sid=S.ctx.session.SessionID,pid=S.ctx.project.ProjectID;run(call('finalize',sid,payload()),'حفظ الجلسة…').then(function(){S.dirty=false;toast('تم حفظ الجلسة');return call('journey',pid)}).then(function(j){S.journey=j;S.ctx=null;S.d=null;openPlan(sid);});}
+function finalize(){var sid=S.ctx.session.SessionID,pid=S.ctx.project.ProjectID,P=payload();P.draftJSON=JSON.stringify(S.d);run(call('finalize',sid,P),'حفظ الجلسة…').then(function(){S.dirty=false;toast('تم حفظ الجلسة');return call('journey',pid)}).then(function(j){S.journey=j;S.ctx=null;S.d=null;openPlan(sid);});}
 init();
 </script>
 </body>

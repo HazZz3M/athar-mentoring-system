@@ -140,6 +140,15 @@ function SheetDb_() {
       sh.deleteRow(r._row);
       delete cache[t];
     },
+    /** Deletes every row of t matching pred (bottom-up, so row numbers stay valid). Used to reopen a saved session. */
+    removeWhere: function (t, pred) {
+      requireLock_('حذف', t);
+      var c = load(t), sh = sheet(t);
+      var rows = c.rows.filter(pred).map(function (r) { return r._row; }).sort(function (a, b) { return b - a; });
+      rows.forEach(function (n) { sh.deleteRow(n); });
+      delete cache[t];
+      return rows.length;
+    },
     /**
      * Serialises every write across all users (~20 mentors at once).
      * On entry the read cache is dropped so that IDs, row numbers and statuses are re-read

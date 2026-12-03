@@ -169,6 +169,54 @@ console.log('== Saving without choosing an area / problem');
   ok(run(`coordinatorData_('2026-10-13')`).overview.some(r => r[0] === 'هدى' && +r[6] === 2), 'coordinator sheet lists it');
 }
 
+console.log('== Editing a saved session (reopen → draft → save again)');
+{ const pr = run(`apiCreateProject({ProjectName:'تعديل',OwnerName:'نوال',BusinessType:'خياطة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const Lb = run('lib_()'), acts = Lb.LIB_Actions.filter(a => a.ProblemID === 'P-FN01').slice(0, 2), daily = Lb.LIB_Routines.find(r => r.FrequencyCode === 'DAILY');
+  const a1 = run(`apiStartSession('${pr.ProjectID}','','2026-10-05')`);
+  run(`apiFinalizeSession('${a1.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: { ProblemID: 'P-FN01' }, newTasks: acts.map(a => ({ TaskID: a.TaskID })),
+    newRoutines: [{ RoutineID: daily.RoutineID }], kpiValues: [{ KPIID: 'GR01', Value: 5 }], reviews: [], routineReviews: [], draftJSON: JSON.stringify({ note: 'page1' }) })})`);
+  const a2 = run(`apiStartSession('${pr.ProjectID}','','2026-10-12')`);
+  const TABLES = ['DB_TaskAssignments', 'DB_TaskReviews', 'DB_RoutineAssignments', 'DB_RoutineOccurrences', 'DB_KPIValues', 'DB_ProjectKPIs', 'DB_Diagnoses', 'DB_Evidence', 'DB_ProjectProfiles'];
+  const snap = () => JSON.stringify(TABLES.map(t => (X.DB.tables[t] || []).filter(r => r.ProjectID === pr.ProjectID).map(r => JSON.stringify(r)).sort()));
+  const beforeSave = snap();
+  const P2 = { profile: Object.assign({}, PF, { Finance: 'تغيّر' }), mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة الجلسة 2' }], newRoutines: [],
+    kpiValues: [{ KPIID: 'GR01', Value: 9 }, { KPIID: 'IN01', Value: 'تم السجل' }], mentorSummary: 'رأي أول',
+    reviews: a2.openAssignments.map((a, i) => ({ AssignmentID: a.AssignmentID, Status: i ? 'لم تبدأ' : 'مكتملة' })),
+    routineReviews: a2.routines.map(r => ({ RAID: r.RAID, Decision: 'إيقاف مؤقت', occurrences: r.slots.map(o => ({ ...o, Status: 'تم' })) })), draftJSON: JSON.stringify({ note: 'page2' }) };
+  run(`apiFinalizeSession('${a2.session.SessionID}', ${J(P2)})`);
+  ok(snap() !== beforeSave, 'saving session 2 changed tasks, routines and numbers');
+  const recs = run(`apiListSessions({})`).filter(x => x.ProjectID === pr.ProjectID);
+  ok(recs.find(x => x.SessionNo == 2).CanEdit === true && recs.find(x => x.SessionNo == 1).CanEdit === false, 'records: only the latest session of a project is editable');
+  let e1 = ''; try { run(`apiReopenSession('${a1.session.SessionID}')`); } catch (e) { e1 = e.message; }
+  ok(/بعدها جلسة أحدث/.test(e1), 'an earlier session cannot be reopened');
+  run(`apiReopenSession('${a2.session.SessionID}')`);
+  const s2 = X.DB.tables.DB_Sessions.find(x => x.SessionID === a2.session.SessionID);
+  ok(s2.Status === 'مسودة' && JSON.parse(s2.DraftJSON).note === 'page2', 'reopened: back to a draft holding the page as the mentor left it');
+  ok(snap() === beforeSave, 'reopen undoes exactly what the save wrote (reviews, task/routine states, occurrences, numbers, description)');
+  let e2 = ''; try { run(`apiDiscardDraft('${a2.session.SessionID}')`); } catch (e) { e2 = e.message; }
+  ok(/احفظها مرة أخرى/.test(e2), 'a reopened session cannot be thrown away as a draft');
+  const c2 = run(`apiGetDraft('${a2.session.SessionID}')`);
+  ok(c2.openAssignments.length === 2 && c2.routines.length === 1 && c2.draft.note === 'page2', 'reopened draft reviews the same earlier tasks and routines');
+  run(`apiFinalizeSession('${a2.session.SessionID}', ${J(Object.assign({}, P2, { mentorSummary: 'رأي بعد التعديل', newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة معدلة' }] }))})`);
+  const s2b = X.DB.tables.DB_Sessions.find(x => x.SessionID === a2.session.SessionID);
+  const t2 = X.DB.tables.DB_TaskAssignments.filter(a => a.SessionID === a2.session.SessionID);
+  ok(s2b.Status === 'محفوظة' && s2b.MentorSummary === 'رأي بعد التعديل' && t2.length === 1 && t2[0].TaskName === 'مهمة معدلة', 'saved again with the edits, no duplicates');
+  ok(X.DB.tables.DB_TaskReviews.filter(r => r.SessionID === a2.session.SessionID).length === 2 && X.DB.tables.DB_KPIValues.filter(v => v.SessionID === a2.session.SessionID).length === 2
+    && X.DB.tables.DB_ProjectProfiles.filter(r => r.ProjectID === pr.ProjectID).length === 2, 'reviews, numbers and description recorded once');
+  // older saves (no undo record): a first session can still be reopened, its page rebuilt from what it saved
+  run(`apiReopenSession('${a2.session.SessionID}')`); run(`apiFinalizeSession('${a2.session.SessionID}', ${J(P2)})`);
+  const po = run(`apiCreateProject({ProjectName:'قديمة',OwnerName:'ليلى',BusinessType:'بقالة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const o1 = run(`apiStartSession('${po.ProjectID}','','2026-10-05')`);
+  run(`apiFinalizeSession('${o1.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'جرد', CustomInstructions: 'عد البضاعة' }, { TaskID: acts[0].TaskID }],
+    newRoutines: [{ RoutineID: 'CUSTOM', RoutineName: 'دفتر', FrequencyCode: 'DAILY', CustomNote: 'كل ليلة' }], kpiValues: [{ KPIID: 'GR02', Value: 1500 }], mentorSummary: 'قديمة', reviews: [], routineReviews: [] })})`);
+  const so = X.DB.tables.DB_Sessions.find(x => x.SessionID === o1.session.SessionID); so.UndoJSON = ''; so.DraftJSON = '';
+  run(`apiReopenSession('${o1.session.SessionID}')`);
+  const dd = JSON.parse(X.DB.tables.DB_Sessions.find(x => x.SessionID === o1.session.SessionID).DraftJSON);
+  ok(dd.newTasks.length === 2 && dd.newTasks[0].TaskName === 'جرد' && dd.newRoutines[0].RoutineName === 'دفتر' && dd.kpiValues.GR02.Value === 1500 && dd.profile.Product === PF.Product && dd.mentorSummary === 'قديمة',
+    'older first session: reopened with tasks, routines, numbers, description and feedback rebuilt');
+  ok(!X.DB.tables.DB_TaskAssignments.some(a => a.SessionID === o1.session.SessionID) && !X.DB.tables.DB_ProjectProfiles.some(r => r.ProjectID === po.ProjectID), 'older first session: its rows were removed until saved again');
+}
+
 console.log('== Coordinator sheets («متابعة المشروعات» / «سجل الجلسات»)');
 {
   const cd = run(`coordinatorData_('2026-12-02')`);

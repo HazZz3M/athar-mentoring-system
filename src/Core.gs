@@ -15,6 +15,7 @@ var C = {
   RS_ACTIVE: 'نشط', RS_PAUSED: 'متوقف مؤقتًا', RS_ENDED: 'منتهي',
   OCC_DONE: 'تم', OCC_PART: 'جزئي', OCC_MISS: 'لم يتم', OCC_NA: 'غير مستحق/إجازة',
   SES_DRAFT: 'مسودة', SES_SAVED: 'محفوظة',
+  REOPENED: 'REOPENED',   // UndoJSON of a saved session reopened for editing (its draft must not be discarded)
   T_IMPROVE: 'تحسين', T_CORE: 'روتين أساسي', T_LINKED: 'روتين مرتبط بالاستراتيجية',
   DIAG_CONF: 'مؤكد بدليل', DIAG_LIKELY: 'مرجح ويحتاج تحقق', DIAG_NA: 'غير منطبق',
   WEEKEND: [5],          // Friday (0=Sunday). Change if the business rests on another day.
@@ -234,7 +235,7 @@ function apiGetJourney(projectId) {
     s.SupportingStrategyName = (L.strategy[s.SupportingStrategyID] || {}).StrategyName || '';
     s.diagnoses = diags.filter(function (d) { return d.SessionID === s.SessionID; }).map(function (d) {
       d.CauseText = (L.cause[d.CauseID] || {}).CauseText || ''; return d; });
-    delete s.DraftJSON;
+    delete s.DraftJSON; delete s.UndoJSON;
   });
   var kpis = pk.map(function (k) {
     var lk = L.kpi[k.KPIID] || {};
@@ -372,6 +373,7 @@ function apiDiscardDraft(sessionId) {
   return DB.withLock(function () {
     var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
     if (!s || s.Status !== C.SES_DRAFT) throw AppError('لا توجد مسودة بهذا المعرف');
+    if (s.UndoJSON === C.REOPENED) throw AppError('هذه جلسة محفوظة مفتوحة للتعديل — احفظها مرة أخرى بدل حذفها');
     DB.remove('DB_Sessions', 'SessionID', sessionId);   // a draft holds no history yet
     var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
     DB.insert('DB_SessionHistory', [log_(lg, s.ProjectID, sessionId, 'حذف مسودة', 'Session', sessionId, '', s.DataType)]);
@@ -400,6 +402,7 @@ function apiSuggest(problemId, causeIds) {
  * to the next session; review notes, barriers, readiness and the business-result note become optional.
  */
 function normalizeSimple_(ctx, P) {
+  if (!isDate_(P.planEnd) || P.planEnd <= P.sessionDate) P.planEnd = dAdd_(P.sessionDate, 7);
   if (P.mode !== 'simple') return P;
   var L = lib_(), D = P.diagnosis = P.diagnosis || {};
   if (!D.ProblemID && ctx.previousSession && ctx.previousSession.FocusProblemID) { D.ProblemID = ctx.previousSession.FocusProblemID; D.ContinuedFocus = true; }
@@ -419,7 +422,6 @@ function normalizeSimple_(ctx, P) {
   });
   (P.routineReviews || []).forEach(function (r) { if (!r.Decision) r.Decision = C.R_CONT; });
   // the mentor no longer picks a deadline: every new task is due by the next session (end of the plan week)
-  if (!isDate_(P.planEnd)) P.planEnd = dAdd_(P.sessionDate, 7);
   (P.newTasks || []).forEach(function (t) { if (!isDate_(t.Deadline) || t.Deadline < P.sessionDate) t.Deadline = P.planEnd; });
   return P;
 }
@@ -505,7 +507,7 @@ function validateFinalize_(ctx, P) {
   });
   var rd = num_(P.readiness);
   if (!(rd >= 1 && rd <= 5)) { if (!simple || str_(P.readiness)) errs.push('سجّل درجة استعداد صاحب المشروع من 1 إلى 5'); }
-  else if (rd <= 2 && (P.newTasks || []).length > 1 && !str_(P.workloadNote)) errs.push('الاستعداد منخفض: قلّل المهام أو اكتب سبب الإبقاء عليها');
+  else if (!simple && rd <= 2 && (P.newTasks || []).length > 1 && !str_(P.workloadNote)) errs.push('الاستعداد منخفض: قلّل المهام أو اكتب سبب الإبقاء عليها');
   if (!isDate_(P.planEnd) || P.planEnd <= P.sessionDate) errs.push('حدد موعد الجلسة التالية بعد تاريخ هذه الجلسة');
   if (!simple && !ctx.isFirstSession && !str_(P.businessResultNote)) errs.push('اكتب النتيجة الفعلية للأعمال منذ الجلسة السابقة (حتى لو: لا تغيير بعد)');
   // the project description is optional (saved whenever something is written in it)
@@ -678,6 +680,20 @@ function apiFinalizeSession(sessionId, P) {
       MentorSummary: str_(P.mentorSummary), DraftJSON: '', SavedAt: now, AfterTrainingDay: str_(P.afterTrainingDay), SessionMode: P.mode === 'simple' ? 'بسيطة' : 'متقدمة' };
     logs.push(log_(gLog, p.ProjectID, s.SessionID, 'حفظ جلسة', 'Session', s.SessionID, 'مراجعة ' + reviews.length + ' مهمة، ' + newAsg.length + ' مهمة جديدة، ' + raRows.length + ' روتين جديد', dt));
 
+    // what this save changes, so the session can be reopened for editing later (see apiReopenSession)
+    var before = function (t, key, id, patch) { var row = DB.all(t).filter(function (x) { return x[key] === id; })[0] || {}, o = {};
+      Object.keys(patch).forEach(function (k) { o[k] = row[k] === undefined || row[k] === null ? '' : row[k]; }); return o; };
+    var idsOf = function (rows, k) { return rows.map(function (r) { return r[k]; }); };
+    var undo = { v: 1, asg: asgUpdates.map(function (u) { return [u[0], before('DB_TaskAssignments', 'AssignmentID', u[0], u[1])]; }),
+      ra: raUpdates.map(function (u) { return [u[0], before('DB_RoutineAssignments', 'RAID', u[0], u[1])]; }),
+      ses: before('DB_Sessions', 'SessionID', s.SessionID, sp),
+      ins: { DB_TaskReviews: ['ReviewID', idsOf(reviews, 'ReviewID')], DB_TaskAssignments: ['AssignmentID', idsOf(newAsg, 'AssignmentID')],
+        DB_RoutineOccurrences: ['OccurrenceID', idsOf(occRows, 'OccurrenceID')], DB_RoutineAssignments: ['RAID', idsOf(raRows, 'RAID')],
+        DB_ProjectKPIs: ['PKID', idsOf(pkRows, 'PKID')], DB_KPIValues: ['ValueID', idsOf(kvRows, 'ValueID')], DB_Diagnoses: ['DiagnosisID', idsOf(dxRows, 'DiagnosisID')],
+        DB_Evidence: ['EvidenceID', idsOf(evidence, 'EvidenceID')], DB_ProjectProfiles: ['ProfileID', []] } };
+    undo.ses.DraftJSON = s.DraftJSON || '';
+    var draftJson = typeof P.draftJSON === 'string' && P.draftJSON.length < 45000 ? P.draftJSON : '';
+
     // writes (all validated above)
     if (reviews.length) DB.insert('DB_TaskReviews', reviews);
     asgUpdates.forEach(function (u) { DB.update('DB_TaskAssignments', 'AssignmentID', u[0], u[1]); });
@@ -697,13 +713,84 @@ function apiFinalizeSession(sessionId, P) {
         MentorID: s.MentorID, DataType: dt, CreatedAt: now };
       C.PROFILE_KEYS.forEach(function (k) { prow[k] = str_(pf[k]); });
       DB.insert('DB_ProjectProfiles', [prow]);
+      undo.ins.DB_ProjectProfiles[1].push(prow.ProfileID);
       logs.push(log_(gLog, p.ProjectID, s.SessionID, ctx.profile ? 'تحديث وصف المشروع' : 'وصف المشروع', 'Project', p.ProjectID,
         C.PROFILE.filter(function (a) { return str_(pf[a[0]]) !== str_(old[a[0]]); }).map(function (a) { return a[1]; }).join('، '), dt));
     }
+    var undoJson = JSON.stringify(undo);
+    sp.DraftJSON = draftJson;                                   // the page as the mentor left it, to reopen for editing
+    sp.UndoJSON = undoJson.length < 48000 ? undoJson : '';      // too big for one cell → this session cannot be reopened
     DB.update('DB_Sessions', 'SessionID', s.SessionID, sp);
     DB.insert('DB_SessionHistory', logs);
     return { ok: true, sessionId: s.SessionID, reviews: reviews.length, newTasks: newAsg.length, newRoutines: raRows.length, occurrences: occRows.length };
   });
+}
+
+/* ------------------------------------------------------------------ edit a saved session */
+/**
+ * Whether a saved session can be reopened: it must be the project's latest session (nothing saved or started after it),
+ * and either its save recorded what it changed (UndoJSON), or it changed nothing that existed before (no reviews of earlier
+ * tasks or routines — e.g. any first session saved before editing existed).
+ */
+function reopenCheck_(s, all) {
+  if (!s || s.Status !== C.SES_SAVED) return 'الجلسة غير محفوظة';
+  var later = (all || DB.all('DB_Sessions')).filter(function (x) { return x.ProjectID === s.ProjectID && x.SessionID !== s.SessionID && +x.SessionNo > +s.SessionNo; });
+  if (later.length) return 'لا يمكن تعديل هذه الجلسة لأن بعدها جلسة أحدث لنفس المشروع';
+  if (s.UndoJSON && s.UndoJSON !== C.REOPENED) return '';
+  var touched = DB.all('DB_TaskReviews').some(function (r) { return r.SessionID === s.SessionID; }) ||
+    DB.all('DB_RoutineOccurrences').some(function (o) { return o.SessionID === s.SessionID; });
+  return touched ? 'هذه الجلسة حُفظت قبل إتاحة التعديل وتراجع مهامًا سابقة؛ لا يمكن تعديلها' : '';
+}
+/** Turns a saved session back into a draft (everything it wrote is undone) so the mentor can edit it and save again. */
+function apiReopenSession(sessionId) {
+  return DB.withLock(function () {
+    var all = DB.all('DB_Sessions'), s = all.filter(function (x) { return x.SessionID === sessionId; })[0];
+    if (!s) throw AppError('الجلسة غير موجودة');
+    var why = reopenCheck_(s, all);
+    if (why) throw AppError(why);
+    var undo = s.UndoJSON && s.UndoJSON !== C.REOPENED ? JSON.parse(s.UndoJSON) : null, draft = s.DraftJSON || '';
+    if (!undo) {   // older save: it only added rows of its own
+      var by = function (t, k, f) { return [k, DB.all(t).filter(function (r) { return r[f || 'SessionID'] === s.SessionID; }).map(function (r) { return r[k]; })]; };
+      undo = { asg: [], ra: [], ses: {}, ins: { DB_TaskAssignments: by('DB_TaskAssignments', 'AssignmentID'), DB_RoutineAssignments: by('DB_RoutineAssignments', 'RAID', 'StartSessionID'),
+        DB_KPIValues: by('DB_KPIValues', 'ValueID'), DB_Diagnoses: by('DB_Diagnoses', 'DiagnosisID'), DB_Evidence: by('DB_Evidence', 'EvidenceID'),
+        DB_ProjectProfiles: by('DB_ProjectProfiles', 'ProfileID') } };
+      // project numbers first recorded in this session
+      var kv = DB.all('DB_KPIValues'), mine = {}; kv.forEach(function (v) { if (v.SessionID === s.SessionID) mine[v.KPIID] = 1; });
+      var elsewhere = {}; kv.forEach(function (v) { if (v.ProjectID === s.ProjectID && v.SessionID !== s.SessionID) elsewhere[v.KPIID] = 1; });
+      undo.ins.DB_ProjectKPIs = ['PKID', DB.all('DB_ProjectKPIs').filter(function (k) { return k.ProjectID === s.ProjectID && mine[k.KPIID] && !elsewhere[k.KPIID]; }).map(function (k) { return k.PKID; })];
+      if (!draft) draft = JSON.stringify(rebuildDraft_(s, undo));
+    }
+    Object.keys(undo.ins).forEach(function (t) {
+      var k = undo.ins[t][0], set = {}; (undo.ins[t][1] || []).forEach(function (id) { set[id] = 1; });
+      if (Object.keys(set).length) DB.removeWhere(t, function (r) { return set[r[k]]; });
+    });
+    (undo.asg || []).forEach(function (u) { DB.update('DB_TaskAssignments', 'AssignmentID', u[0], u[1]); });
+    (undo.ra || []).forEach(function (u) { DB.update('DB_RoutineAssignments', 'RAID', u[0], u[1]); });
+    var patch = Object.assign({}, undo.ses || {}, { Status: C.SES_DRAFT, SavedAt: '', UndoJSON: C.REOPENED, DraftJSON: draft });
+    DB.update('DB_Sessions', 'SessionID', s.SessionID, patch);
+    DB.insert('DB_SessionHistory', [log_(nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), s.ProjectID, s.SessionID, 'فتح جلسة محفوظة للتعديل', 'Session', s.SessionID,
+      'جلسة رقم ' + s.SessionNo, s.DataType)]);
+    return { ok: true, sessionId: s.SessionID, projectId: s.ProjectID };
+  });
+}
+/** A page draft rebuilt from what an older save stored (used only when that save kept no draft). */
+function rebuildDraft_(s, undo) {
+  var set = function (t) { var o = {}; (undo.ins[t] ? undo.ins[t][1] : []).forEach(function (id) { o[id] = 1; }); return o; };
+  var A = set('DB_TaskAssignments'), R = set('DB_RoutineAssignments'), K = set('DB_KPIValues'), F = set('DB_ProjectProfiles');
+  var d = { step: 1, mode: 'simple', sessionDate: s.SessionDate, planEnd: s.PlanEnd, reviews: {}, routineReviews: {}, kpiValues: {}, newProjectKPIs: {},
+    diagnosis: { AreaID: s.FocusAreaID || '', ProblemID: s.FocusProblemID || '', ContinuedFocus: false, causes: {} },
+    strategy: { PrimaryStrategyID: '', SupportingStrategyID: '', SupportJustification: '' }, readiness: s.Readiness || '', workloadNote: s.WorkloadNote || '',
+    mentorSummary: s.MentorSummary || '', businessResultNote: s.BusinessResultNote || '' };
+  d.newTasks = DB.all('DB_TaskAssignments').filter(function (a) { return A[a.AssignmentID] && !a.ParentAssignmentID; }).map(function (a) {
+    return { TaskID: a.TaskID, TaskName: a.TaskID === 'CUSTOM' ? a.TaskName : '', CustomInstructions: a.CustomInstructions || '', Deadline: a.OriginalDeadline,
+      Responsible: a.Responsible || '', Deliverable: a.TaskID === 'CUSTOM' ? (a.Deliverable || '') : '', OffStrategyReason: a.OffStrategyReason || '' }; });
+  d.newRoutines = DB.all('DB_RoutineAssignments').filter(function (r) { return R[r.RAID]; }).map(function (r) {
+    return { RoutineID: r.RoutineID, RoutineName: r.RoutineID === 'CUSTOM' ? r.RoutineName : '', FrequencyCode: r.FrequencyCode, WhenWhere: r.WhenWhere || '',
+      CustomNote: r.CustomNote || '', Responsible: r.Responsible || '', StartDate: r.StartDate }; });
+  DB.all('DB_KPIValues').filter(function (v) { return K[v.ValueID]; }).forEach(function (v) { d.kpiValues[v.KPIID] = { Value: v.Value, Source: v.Source || '' }; });
+  var pf = DB.all('DB_ProjectProfiles').filter(function (r) { return F[r.ProfileID]; })[0];
+  if (pf) { d.profile = {}; C.PROFILE_KEYS.forEach(function (k) { d.profile[k] = str_(pf[k]); }); }
+  return d;
 }
 
 /* ------------------------------------------------------------------ weekly plan */
@@ -1104,8 +1191,8 @@ function apiListSessions(opts) {
   opts = opts || {};
   var L = lib_();
   var projects = index_(DB.all('DB_Projects'), 'ProjectID'), mentors = index_(DB.all('DB_Mentors'), 'MentorID');
-  var tasks = group_(DB.all('DB_TaskAssignments'), 'SessionID');
-  return DB.all('DB_Sessions').filter(function (s) {
+  var tasks = group_(DB.all('DB_TaskAssignments'), 'SessionID'), all = DB.all('DB_Sessions');
+  return all.filter(function (s) {
     return s.Status === C.SES_SAVED && (opts.includeTest || s.DataType !== C.TEST);
   }).map(function (s) {
     var p = projects[s.ProjectID] || {};
@@ -1114,7 +1201,7 @@ function apiListSessions(opts) {
       MentorID: s.MentorID, MentorName: (mentors[s.MentorID] || {}).MentorName || '',
       ProblemName: s.FocusProblemID ? (L.problem[s.FocusProblemID] || {}).ProblemName || '' : '',
       NewTasks: (tasks[s.SessionID] || []).length, MentorSummary: s.MentorSummary || '',
-      DataType: s.DataType, SavedAt: s.SavedAt };
+      DataType: s.DataType, SavedAt: s.SavedAt, CanEdit: !reopenCheck_(s, all) };
   }).sort(function (a, b) { return String(b.SessionDate).localeCompare(String(a.SessionDate)) || String(b.SavedAt).localeCompare(String(a.SavedAt)); });
 }
 
@@ -1136,7 +1223,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeSession, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

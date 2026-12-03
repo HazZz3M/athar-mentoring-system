@@ -64,7 +64,7 @@ function api(fn, argsJson) {
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); } };
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
     // keep the coordinator's sheets current: rebuilt after every saved session (a failure here never blocks the save)
-    if (fn === 'finalize') { try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); } }
+    if (fn === 'finalize' || fn === 'reopenSession') { try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); } }
     return JSON.stringify({ ok: true, data: data });
   } catch (err) {
     console.error(fn, err && err.stack);

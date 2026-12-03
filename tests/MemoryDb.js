@@ -28,6 +28,7 @@ function MemoryDb(tables, opts) {
       Object.keys(n).forEach(function (k) { r[k] = n[k]; });
     },
     remove: function (t, key, val) { T[t] = (T[t] || []).filter(function (x) { return x[key] !== val; }); },
+    removeWhere: function (t, pred) { var n = (T[t] || []).length; T[t] = (T[t] || []).filter(function (x) { return !pred(x); }); return n - T[t].length; },
     withLock: function (fn) { return fn(); },
     now: function () { var d = clock ? clock() : new Date(); return d.toISOString().slice(0, 16).replace('T', ' '); },
     today: function () { var d = clock ? clock() : new Date(); return d.toISOString().slice(0, 10); },

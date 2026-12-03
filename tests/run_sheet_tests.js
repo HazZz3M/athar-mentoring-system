@@ -231,6 +231,16 @@ console.log('== Drafts in the records list, printable');
   const e = run(`apiStartSession('${pd.ProjectID}','','2026-10-05')`); ok(e.session.SessionID === sd.session.SessionID, 'the draft itself is unchanged and resumes normally');
 }
 
+console.log('== Records: newest save first (session save or draft save)');
+{ const l = run(`apiListSessions({})`);
+  ok(l.every(x => x.LastSaved !== undefined) && l.every((x, i) => i === 0 || String(l[i - 1].LastSaved) >= String(x.LastSaved)), 'records sorted by last save time, newest first');
+  const pz = run(`apiCreateProject({ProjectName:'ترتيب',OwnerName:'زينب',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const sz = run(`apiStartSession('${pz.ProjectID}','','2026-10-01')`);
+  X.DB.tables.DB_Sessions.find(x => x.SessionID === sz.session.SessionID).UpdatedAt = '2099-01-01 09:00';
+  ok(run(`apiListSessions({})`)[0].SessionID === sz.session.SessionID, 'a draft saved most recently comes first, whatever its session date');
+  run(`apiDiscardDraft('${sz.session.SessionID}')`);
+}
+
 console.log('== Coordinator sheets («متابعة المشروعات» / «سجل الجلسات»)');
 {
   const cd = run(`coordinatorData_('2026-12-02')`);

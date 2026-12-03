@@ -342,7 +342,7 @@ function apiStartSession(projectId, mentorId, sessionDate) {
     var no = (last ? +last.SessionNo : 0) + 1;
     var s = { SessionID: projectId + '-S' + pad_(no, 2), ProjectID: projectId, SessionNo: no, SessionDate: date,
       MentorID: str_(mentorId) || p.MentorID, Round: p.Round, ReviewFrom: last ? last.SessionDate : p.StartDate,
-      PlanStart: date, PlanEnd: dAdd_(date, 7), Status: C.SES_DRAFT, DataType: p.DataType, CreatedAt: DB.now(), DraftJSON: '' };
+      PlanStart: date, PlanEnd: dAdd_(date, 7), Status: C.SES_DRAFT, DataType: p.DataType, CreatedAt: DB.now(), UpdatedAt: DB.now(), DraftJSON: '' };
     DB.insert('DB_Sessions', [s]);
     var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
     DB.insert('DB_SessionHistory', [log_(lg, projectId, s.SessionID, 'بدء جلسة', 'Session', s.SessionID, 'جلسة رقم ' + no, p.DataType)]);
@@ -358,8 +358,9 @@ function apiSaveDraft(sessionId, draft) {
     var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
     if (!s) throw AppError('الجلسة غير موجودة');
     if (s.Status !== C.SES_DRAFT) throw AppError('الجلسة محفوظة بالفعل ولا يمكن تعديلها');
-    DB.update('DB_Sessions', 'SessionID', sessionId, { DraftJSON: json });
-    return { ok: true, savedAt: DB.now() };
+    var now = DB.now();
+    DB.update('DB_Sessions', 'SessionID', sessionId, { DraftJSON: json, UpdatedAt: now });
+    return { ok: true, savedAt: now };
   });
 }
 function apiGetDraft(sessionId) {
@@ -720,6 +721,7 @@ function apiFinalizeSession(sessionId, P) {
     var undoJson = JSON.stringify(undo);
     sp.DraftJSON = draftJson;                                   // the page as the mentor left it, to reopen for editing
     sp.UndoJSON = undoJson.length < 48000 ? undoJson : '';      // too big for one cell → this session cannot be reopened
+    sp.UpdatedAt = now;
     DB.update('DB_Sessions', 'SessionID', s.SessionID, sp);
     DB.insert('DB_SessionHistory', logs);
     return { ok: true, sessionId: s.SessionID, reviews: reviews.length, newTasks: newAsg.length, newRoutines: raRows.length, occurrences: occRows.length };
@@ -766,7 +768,7 @@ function apiReopenSession(sessionId) {
     });
     (undo.asg || []).forEach(function (u) { DB.update('DB_TaskAssignments', 'AssignmentID', u[0], u[1]); });
     (undo.ra || []).forEach(function (u) { DB.update('DB_RoutineAssignments', 'RAID', u[0], u[1]); });
-    var patch = Object.assign({}, undo.ses || {}, { Status: C.SES_DRAFT, SavedAt: '', UndoJSON: C.REOPENED, DraftJSON: draft });
+    var patch = Object.assign({}, undo.ses || {}, { Status: C.SES_DRAFT, SavedAt: '', UndoJSON: C.REOPENED, DraftJSON: draft, UpdatedAt: DB.now() });
     DB.update('DB_Sessions', 'SessionID', s.SessionID, patch);
     DB.insert('DB_SessionHistory', [log_(nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), s.ProjectID, s.SessionID, 'فتح جلسة محفوظة للتعديل', 'Session', s.SessionID,
       'جلسة رقم ' + s.SessionNo, s.DataType)]);
@@ -1244,8 +1246,10 @@ function apiListSessions(opts) {
       MentorID: s.MentorID, MentorName: (mentors[s.MentorID] || {}).MentorName || '',
       ProblemName: (function (pid) { return pid ? (L.problem[pid] || {}).ProblemName || '' : ''; })(draft ? (dj.diagnosis || {}).ProblemID : s.FocusProblemID),
       NewTasks: draft ? (dj.newTasks || []).length : (tasks[s.SessionID] || []).length, MentorSummary: draft ? str_(dj.mentorSummary) : s.MentorSummary || '',
-      DataType: s.DataType, SavedAt: s.SavedAt, IsDraft: draft, CanEdit: !draft && !reopenCheck_(s, all) };
-  }).sort(function (a, b) { return String(b.SessionDate).localeCompare(String(a.SessionDate)) || String(b.SavedAt).localeCompare(String(a.SavedAt)); });
+      DataType: s.DataType, SavedAt: s.SavedAt, IsDraft: draft, CanEdit: !draft && !reopenCheck_(s, all),
+      // when it was last saved: the save itself, or the latest draft save
+      LastSaved: str_(draft ? (s.UpdatedAt || s.CreatedAt) : (s.SavedAt || s.UpdatedAt)) };
+  }).sort(function (a, b) { return String(b.LastSaved).localeCompare(String(a.LastSaved)) || String(b.SessionDate).localeCompare(String(a.SessionDate)); });
 }
 
 /** Several session sheets in one printable document (each starts on a new page). */

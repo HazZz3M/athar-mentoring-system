@@ -93,8 +93,12 @@ console.log('== Project description («الوصف الحالي للمشروع»)
   const s1 = run(`apiStartSession('${pp.ProjectID}','','2026-10-05')`);
   ok(s1.isFirstSession && s1.profile === null && s1.profileAspects.length === 8 && s1.profileAspects[0][1] === 'المنتج أو الخدمة', 'first session: empty description, 8 aspects offered');
   const base = (pf) => J({ profile: pf, mode: 'simple', planEnd: '2026-12-31', diagnosis: { ProblemID: 'P-FN01' }, newTasks: [], reviews: [], routineReviews: [] });
-  let err = ''; try { run(`apiFinalizeSession('${s1.session.SessionID}', ${base({ Product: 'فساتين' })})`); } catch (e) { err = e.message; }
-  ok((err.match(/وصف المشروع/g) || []).length === 7, 'first session: every empty aspect is reported (7 missing)');
+  { const pe = run(`apiCreateProject({ProjectName:'بلا وصف',OwnerName:'سعاد',BusinessType:'بقالة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+    const se = run(`apiStartSession('${pe.ProjectID}','','2026-10-05')`);
+    run(`apiFinalizeSession('${se.session.SessionID}', ${J({ profile: {}, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'ترتيب الرفوف' }], reviews: [], routineReviews: [] })})`);
+    ok(X.DB.tables.DB_Sessions.find(x => x.SessionID === se.session.SessionID).Status === 'محفوظة' && !X.DB.tables.DB_ProjectProfiles.some(r => r.ProjectID === pe.ProjectID),
+      'description optional: a first session saves with it empty (nothing stored), and a hand-written task needs only its name');
+    ok(run(`apiSessionSheetHtml('${se.session.SessionID}')`).includes('ترتيب الرفوف'), 'a hand-written task without steps still prints'); }
   run(`apiFinalizeSession('${s1.session.SessionID}', ${base(Object.assign({}, PF, { Product: 'فساتين (٨٠٠ لـ ١٢٠٠)' }))})`);
   let rows = X.DB.tables.DB_ProjectProfiles.filter(r => r.ProjectID === pp.ProjectID);
   ok(rows.length === 1 && rows[0].Product === 'فساتين (٨٠٠ لـ ١٢٠٠)' && rows[0].Finance === 'غير معروف حتى الآن' && +rows[0].SessionNo === 1, 'saved as a snapshot tied to session 1');

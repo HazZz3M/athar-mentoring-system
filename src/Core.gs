@@ -471,7 +471,7 @@ function validateFinalize_(ctx, P) {
   var seen = {};
   (P.newTasks || []).forEach(function (t) {
     var act = L.action[t.TaskID];
-    if (t.TaskID === 'CUSTOM') { if (!str_(t.TaskName)) errs.push('اكتب اسم المهمة المخصصة'); if (!str_(t.CustomInstructions)) errs.push('اكتب خطوات تنفيذ المهمة المخصصة «' + str_(t.TaskName) + '»'); }
+    if (t.TaskID === 'CUSTOM') { if (!str_(t.TaskName)) errs.push('اكتب اسم المهمة المخصصة'); if (!simple && !str_(t.CustomInstructions)) errs.push('اكتب خطوات تنفيذ المهمة المخصصة «' + str_(t.TaskName) + '»'); }
     else if (!act) { errs.push('مهمة غير موجودة في المكتبة (ربما حُذفت) — احذفها واختر غيرها'); return; }
     var nm = '«' + (act ? act.TaskName : t.TaskName) + '»';
     if (t.TaskID !== 'CUSTOM') {
@@ -508,7 +508,7 @@ function validateFinalize_(ctx, P) {
   else if (rd <= 2 && (P.newTasks || []).length > 1 && !str_(P.workloadNote)) errs.push('الاستعداد منخفض: قلّل المهام أو اكتب سبب الإبقاء عليها');
   if (!isDate_(P.planEnd) || P.planEnd <= P.sessionDate) errs.push('حدد موعد الجلسة التالية بعد تاريخ هذه الجلسة');
   if (!simple && !ctx.isFirstSession && !str_(P.businessResultNote)) errs.push('اكتب النتيجة الفعلية للأعمال منذ الجلسة السابقة (حتى لو: لا تغيير بعد)');
-  if (ctx.isFirstSession) C.PROFILE.forEach(function (a) { if (!str_((P.profile || {})[a[0]])) errs.push('وصف المشروع — أكمل «' + a[1] + '» (أو «' + C.UNKNOWN + '»)'); });
+  // the project description is optional (saved whenever something is written in it)
   (P.kpiValues || []).forEach(function (k) { if (!L.kpi[k.KPIID]) errs.push('رقم متابعة غير موجود في المكتبة — احذفه'); else if (L.kpi[k.KPIID].Unit !== 'وصف' && num_(k.Value) === null) errs.push('قيمة غير رقمية للمؤشر «' + L.kpi[k.KPIID].KPIName + '»'); });
   return errs;
 }

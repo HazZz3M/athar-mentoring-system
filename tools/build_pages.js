@@ -6,11 +6,14 @@ const out = path.resolve(process.argv[2] || path.join(root, '_site'));
 const { apiUrl } = JSON.parse(fs.readFileSync(path.join(root, 'pages.config.json'), 'utf8'));
 if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(apiUrl)) throw new Error('pages.config.json: apiUrl must be the Apps Script /exec URL');
 let html = fs.readFileSync(path.join(root, 'src', 'Index.html'), 'utf8');
-const cfg = '<script>window.ATHAR_API = ' + JSON.stringify(apiUrl) + ';</script>\n';
+const build = String(process.env.GITHUB_SHA || Date.now()).slice(0, 12);
+const cfg = '<script>window.ATHAR_API = ' + JSON.stringify(apiUrl) + ';window.ATHAR_BUILD = ' + JSON.stringify(build) + ';</script>\n';
 const i = html.indexOf('<script>');
 if (i < 0) throw new Error('src/Index.html: no <script> found');
 html = html.slice(0, i) + cfg + html.slice(i);
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
+// open pages compare this with their own build and offer a reload when a newer version is published
+fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify({ build: build }));
 console.log('built', path.join(out, 'index.html'), html.length, 'bytes');

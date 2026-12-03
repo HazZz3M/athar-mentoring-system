@@ -148,6 +148,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
 }
 @media print{.top,.foot,.noprint{display:none!important}}
 .lastme{border:2px solid #b72b35!important}
+.updbar{position:fixed;left:10px;right:10px;bottom:84px;z-index:9999;background:#b72b35;color:#fff;padding:12px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;font-size:14px;text-align:center}
 </style>
 </head>
 <body>
@@ -372,8 +373,14 @@ function upgradeDraft(d,ctx){delete d.checklist;delete d.projectMode;d.newRoutin
   return d;}
 
 function saveDraft(silent){if(!S.ctx)return;S.d.step=S.step;var sid=S.ctx.session.SessionID;var p=call('saveDraft',sid,JSON.stringify(S.d)).then(function(r){S.dirty=false;S.lastSaved=r.savedAt;var el=document.getElementById('saveState');if(el)el.textContent='حُفظت المسودة '+r.savedAt.slice(11);if(!silent)toast('تم حفظ المسودة');});
-  if(!silent)run(p,'حفظ المسودة…');}
+  if(!silent)run(p,'حفظ المسودة…');return p;}
 setInterval(function(){if((S.view==='session'||S.view==='ss')&&S.dirty)saveDraft(true);},45000);
+/* New version published while the page is open → a banner; the draft is saved before reloading. */
+function checkUpdate(){if(!window.ATHAR_BUILD||S.updateShown)return;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(v){
+  if(v&&v.build&&v.build!==window.ATHAR_BUILD&&!S.updateShown){S.updateShown=true;var b=document.createElement('div');b.className='updbar';b.setAttribute('data-act','appReload');
+    b.innerHTML='<b>يتوفر تحديث جديد للموقع</b> — اضغط هنا للتحديث (سيتم حفظ المسودة أولًا)';document.body.appendChild(b);}}).catch(function(){});}
+setInterval(checkUpdate,120000);document.addEventListener('visibilitychange',function(){if(!document.hidden)checkUpdate()});setTimeout(checkUpdate,15000);
+function appReload(){var go=function(){location.reload()};if((S.view==='session'||S.view==='ss')&&S.ctx&&S.dirty){var p=saveDraft(true);(p&&p.then?p.then(go,go):go());}else go();}
 function vFoot(){return '<div class="foot"><button class="btn sec" data-act="prevStep" '+(S.step===1?'disabled':'')+'>السابق</button><button class="btn" data-act="nextStep" '+(S.step===10?'disabled':'')+'>التالي ←</button>'+
   '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'حُفظت المسودة '+esc(S.lastSaved.slice(11)):'المسودة تُحفظ تلقائيًا')+'</span><button class="btn sm sec" data-act="saveDraft">حفظ المسودة</button><button class="btn sm ghost" data-act="exitSession">خروج</button></div>';}
 function reviewProgress(){var c=S.ctx,d=S.d;var n=c.openAssignments.filter(function(a){var r=d.reviews[a.AssignmentID];return r.Status&&r.Decision}).length;
@@ -516,7 +523,7 @@ function st6(){var d=S.d,L=S.L,cs=chosenStrats();if(!cs.length)return '<div clas
   var lim=S.boot.constants.newTasksSoftLimit;var h='<div class="card"><div class="row"><h3 class="grow" style="margin:0">6. اختر المهام الجديدة</h3><span class="tag '+(d.newTasks.length>lim?'bad':'ok')+'">مختارة: '+d.newTasks.length+'</span></div><div class="sm mut">ابدأ عادةً بـ2–3 مهام جديدة في الأسبوع بالإضافة للمهام المستمرة والروتينات. افتح التعليمات قبل الإسناد.</div>'+(d.newTasks.length>lim?'<div class="box warn sm">عدد المهام أكبر من المعتاد — تأكد من قدرة صاحب المشروع.</div>':'')+'</div>';
   if(d.newTasks.length){h+='<div class="card"><h4>المهام المضافة للخطة — خصّصها</h4>'+d.newTasks.map(function(t,i){var a=L.action[t.TaskID]||{};var P='newTasks|'+i+'|';var off=t.TaskID==='CUSTOM'||!ids(a.StrategyIDs).some(function(x){return cs.indexOf(x)>=0});
     return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(t.TaskID==='CUSTOM'?t.TaskName||'مهمة مخصصة':a.TaskName)+'</b>'+(off?'<span class="tag warn">من خارج الاستراتيجية</span>':'')+'<button class="btn sm danger" data-act="delTask" data-i="'+i+'">إزالة</button></div>'+
-    (t.TaskID==='CUSTOM'?'<div class="grid g2"><div><label class="f req">اسم المهمة</label>'+inp(P+'TaskName')+'</div><div><label class="f">المخرج المطلوب</label>'+inp(P+'Deliverable')+'</div></div><label class="f req">خطوات التنفيذ (سطر لكل خطوة)</label>'+ta(P+'CustomInstructions'):'')+
+    (t.TaskID==='CUSTOM'?'<div class="grid g2"><div><label class="f req">اسم المهمة</label>'+inp(P+'TaskName')+'</div><div><label class="f">المخرج المطلوب</label>'+inp(P+'Deliverable')+'</div></div><label class="f">خطوات التنفيذ (اختياري — سطر لكل خطوة)</label>'+ta(P+'CustomInstructions'):'')+
     '<div class="grid g4"><div><label class="f req">آخر موعد</label>'+inp(P+'Deadline','date')+'</div><div><label class="f">المسؤول</label>'+inp(P+'Responsible','text',a.Responsible||'')+'</div><div><label class="f">الرقم المستهدف</label>'+inp(P+'TargetNote','text','مثال: 10 عملاء')+'</div><div><label class="f">النتيجة المتوقعة</label>'+inp(P+'ExpectedResult','text',a.OutcomeIndicator||'')+'</div></div>'+
     (t.TaskID!=='CUSTOM'?'<label class="f">تخصيص/تبسيط للمشروع</label>'+inp(P+'CustomInstructions','text','مثال: ابدئي بالعباية الأكثر طلبًا'):'')+(off?'<label class="f req">مبرر الإسناد من خارج الاستراتيجية</label>'+inp(P+'OffStrategyReason'):'')+'</div>'}).join('')+'</div>';}
   h+='<h4>مهام الاستراتيجية المختارة ('+tasks.length+')</h4><div class="grid g2">'+tasks.map(function(tid){return taskCard(tid,open[tid],done[tid],added[tid])}).join('')+'</div>';
@@ -691,7 +698,8 @@ function sec(n,title,body,sub,id){var st=id&&S.secState?S.secState[id]:'';return
 /** Section status for the progress strip: «ناقص» when a required thing is missing there, «اختياري» when it is optional and empty. */
 function ssSections(){var c=S.ctx,d=S.d,errs=ssChecks(),bad={};errs.forEach(function(e){var a=e.a||'';var k=/^pf_/.test(a)?'sec_profile':/^f_/.test(a)?'sec_dates':/^rv_/.test(a)?'sec_prev':/^(nt_|sec_problem)/.test(a)?'sec_problem':/^nr_/.test(a)?'sec_newrt':'';if(k)bad[k]=1});
   var kpiFilled=Object.keys(d.kpiValues||{}).some(function(k){var v=d.kpiValues[k].Value;return v!==''&&v!==undefined})||!!String(d.businessResultNote||'').trim();
-  var L=[['sec_profile','وصف المشروع',bad.sec_profile?'todo':'done']];
+  var pfAny=Object.keys(d.profile||{}).some(function(k){return String(d.profile[k]||'').trim()})||!!c.profile;
+  var L=[['sec_profile','وصف المشروع',pfAny?'done':'opt']];
   if(c.openAssignments.length)L.push(['sec_prev','مراجعة المهام السابقة',bad.sec_prev?'todo':'done']);
   if(c.routines.length)L.push(['sec_rt','مراجعة الروتينات السابقة','done']);
   L.push(['sec_kpi','الأرقام',kpiFilled?'done':'opt']);
@@ -711,7 +719,7 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
   // 1 dates
     // 1 project description
   var first=c.isFirstSession||!c.profile;
-  h+=sec(++n,'الوصف الحالي للمشروع',vProfile(),first?'الجلسة الأولى: استكمل الجوانب الثمانية، وفي الجلسات التالية حدّث ما تغيّر فقط.':'ملخص المشروع للتذكير — إذا تغيّر شيء فاضغط «تعديل الوصف».','sec_profile');
+  h+=sec(++n,'الوصف الحالي للمشروع',vProfile(),first?'اختياري — يُفضّل ملؤه في الجلسة الأولى، وتحديث ما تغيّر في الجلسات التالية.':'ملخص المشروع للتذكير — إذا تغيّر شيء فاضغط «تعديل الوصف».','sec_profile');
   // 2 previous tasks
   if(c.openAssignments.length)h+=sec(++n,'مراجعة المهام السابقة ('+c.openAssignments.length+')',c.openAssignments.map(function(a){var P='reviews|'+a.AssignmentID+'|',r=d.reviews[a.AssignmentID],k='ssr_'+a.AssignmentID;
     return '<div class="card flat" id="rv_'+esc(a.AssignmentID)+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(a.TaskName)+'</b><span class="sm mut">من جلسة '+a.SessionNo+' · موعدها '+esc(a.CurrentDeadline||a.OriginalDeadline||'')+'</span><button class="btn sm ghost" data-act="toggle" data-v="'+k+'">'+(S.openCards[k]?'إخفاء الخطوات':'الخطوات')+'</button></div>'+
@@ -740,7 +748,7 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
     body+='<h4>مهام هذه المشكلة من المكتبة ('+pt.length+')</h4><div class="grid g2">'+pt.map(function(a){return taskCard(a.TaskID,open[a.TaskID],done[a.TaskID],added[a.TaskID])}).join('')+'</div>';}
   if(d.newTasks.length)body+='<h4>المهام التي ستُسند ('+d.newTasks.length+')</h4>'+d.newTasks.map(function(t,i){var a=L.action[t.TaskID]||{},P='newTasks|'+i+'|';
     return '<div class="card flat" id="nt_'+i+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(t.TaskID==='CUSTOM'?(t.TaskName||'مهمة جديدة'):a.TaskName)+'</b><button class="btn sm danger" data-act="delTask" data-i="'+i+'">حذف</button></div>'+
-      (t.TaskID==='CUSTOM'?'<div class="grid g2"><div><label class="f req">اسم المهمة</label>'+inp(P+'TaskName')+'</div><div><label class="f">المُخرَج المطلوب</label>'+inp(P+'Deliverable')+'</div></div><label class="f req">الخطوات (سطر لكل خطوة)</label>'+ta(P+'CustomInstructions'):'')+
+      (t.TaskID==='CUSTOM'?'<div class="grid g2"><div><label class="f req">اسم المهمة</label>'+inp(P+'TaskName')+'</div><div><label class="f">المُخرَج المطلوب</label>'+inp(P+'Deliverable')+'</div></div><label class="f">الخطوات (اختياري — سطر لكل خطوة)</label>'+ta(P+'CustomInstructions'):'')+
       '<div class="grid g2"><div><label class="f">المسؤول</label>'+inp(P+'Responsible','text',a.Responsible||'صاحب المشروع')+'</div>'+(t.TaskID!=='CUSTOM'?'<div><label class="f">ملاحظة خاصة بهذا المشروع</label>'+inp(P+'CustomInstructions','text','مثال: ابدأ بالمنتج الأكثر مبيعًا')+'</div>':'')+'</div></div>'}).join('');
   body+='<div class="row" style="margin-top:8px"><select id="extraTask" class="grow" style="width:auto"><option value="">+ مهمة أخرى من المكتبة…</option>'+areasWithTasks().map(function(a){return '<optgroup label="'+esc(a.AreaName)+'">'+L.LIB_Actions.filter(function(x){return x.AreaID===a.AreaID}).map(function(x){return '<option value="'+x.TaskID+'">'+esc(x.TaskName)+'</option>'}).join('')+'</optgroup>'}).join('')+'</select><button class="btn sm sec" data-act="addExtra">إضافة</button><button class="btn sm sec" data-act="addCustom">+ مهمة يدوية</button></div>';
   h+=sec(++n,'المشكلة والمهام الجديدة',body,prevP?'★ = المشكلة التي كان العمل عليها. اختر المشكلة ثم المهام، أو أضف مهمة يدوية مباشرة.':'اختر المجال والمشكلة ثم المهام، أو أضف مهمة يدوية مباشرة دون اختيار مجال.','sec_problem');
@@ -766,10 +774,9 @@ function vSSBar(){var e=ssChecks();
     '<button class="btn big" data-act="ssFinalize">احفظ واطبع ورقة الجلسة</button><button class="btn sec" data-act="saveDraft">حفظ مسودة</button>'+
     '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'تم حفظ المسودة '+esc(S.lastSaved.slice(11)):'تُحفظ المسودة تلقائيًا')+'</span><button class="btn sm danger" data-act="discard">حذف المسودة</button></div>';}
 function ssChecks(){var d=S.d,c=S.ctx,e=[],E=function(m,a){e.push({m:m,a:a})};
-  if(c.isFirstSession||!c.profile)(c.profileAspects||[]).forEach(function(a){if(!String((d.profile||{})[a[0]]||'').trim())E('وصف المشروع: أكمل «'+a[1]+'» (أو «غير معروف حتى الآن»)','pf_'+a[0])});
   c.openAssignments.forEach(function(a){if(!d.reviews[a.AssignmentID].Status)E('حدد حالة المهمة «'+a.TaskName+'»','rv_'+a.AssignmentID)});
   
-  d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?(t.TaskName||'المهمة اليدوية'):((S.L.action[t.TaskID]||{}).TaskName||'');if(t.TaskID==='CUSTOM'&&(!String(t.TaskName||'').trim()||!String(t.CustomInstructions||'').trim()))E('اسم وخطوات المهمة اليدوية','nt_'+i)});
+  d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?(t.TaskName||'المهمة اليدوية'):((S.L.action[t.TaskID]||{}).TaskName||'');if(t.TaskID==='CUSTOM'&&!String(t.TaskName||'').trim())E('اكتب اسم المهمة اليدوية','nt_'+i)});
   d.newRoutines.forEach(function(r,i){if(r.RoutineID==='CUSTOM'&&!String(r.RoutineName||'').trim())E('اكتب اسم الروتين اليدوي','nr_'+i)});
   return e;}
 function nrLib(r){return r.RoutineID==='CUSTOM'?{RoutineName:r.RoutineName||'روتين جديد',FrequencyCode:r.FrequencyCode,FrequencyText:(FREQ_AR[r.FrequencyCode]||''),RoutineType:'روتين مخصص',Responsible:'صاحب المشروع'}:(S.L.routine[r.RoutineID]||{});}
@@ -862,7 +869,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
     run(call('sessionSheetsHtml',ids),'تجهيز '+ids.length+' ورقة…').then(function(h){S.plan={a4:h,mode:'a4',fromRecords:true,multi:ids.length};S.view='plan';render();window.scrollTo(0,0)})},
   rmfc:function(){S.rmf[el.getAttribute('data-k')]=v;keepScroll(render)},
   rmx:function(){el.closest('.rmrow').classList.toggle('open')},
-  jumpErr:function(){jumpTo(v)},
+  jumpErr:function(){jumpTo(v)},appReload:function(){appReload()},
   home:function(){if(S.view==='ss'&&S.dirty)saveDraft(true);S.view='home';S.ctx=null;S.d=null;S.plan=null;refreshHome()},
   changeMentor:function(){S.mentorId='';lsSet('athar_mentor','');S.view='home';render()},
   uiMode:function(){if(S.view==='ss'&&S.dirty)saveDraft(true);S.mode=S.mode==='simple'?'adv':'simple';lsSet('athar_mode',S.mode);S.ctx=null;S.d=null;S.plan=null;if(S.mode==='simple'){S.view='home';refreshHome();}else go('projects');},

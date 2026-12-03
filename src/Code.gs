@@ -15,6 +15,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('🟢 أثر — المنتورينج')
     .addItem('فتح مساحة عمل المنتور', 'openApp')
     .addItem('تحديث شيت متابعة المشروعات', 'menuRefreshCoordinator')
+    .addItem('نقل مشروعات لمنتور آخر…', 'menuMoveProjects')
     .addSeparator()
     .addItem('إعداد / فحص النظام (أول مرة)', 'setupSystem')
     .addItem('فحص سلامة البيانات', 'menuIntegrity')
@@ -175,4 +176,18 @@ function deleteTestData_() {
   });
   DB.invalidate();
   return removed;
+}
+
+/* ---------------- move projects to another mentor (coordinator) ---------------- */
+function menuMoveProjects() {
+  var html = HtmlService.createHtmlOutputFromFile('MoveProjects').setWidth(560).setHeight(620);
+  SpreadsheetApp.getUi().showModalDialog(html, 'نقل مشروعات لمنتور آخر');
+}
+/** Called from the window. */
+function moveDialogData() { useSheets_(); return moveDialogData_(); }
+function moveProjectsFromDialog(projectIds, mentorId) {
+  useSheets_();
+  var r = apiMoveProjects(projectIds, mentorId);
+  try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); }
+  return r;
 }

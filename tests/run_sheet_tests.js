@@ -241,6 +241,23 @@ console.log('== Records: newest save first (session save or draft save)');
   run(`apiDiscardDraft('${sz.session.SessionID}')`);
 }
 
+console.log('== Moving projects to another mentor (coordinator tool)');
+{ const m2 = run(`apiCreateMentor({MentorName:'منتور ثاني'})`);
+  const pa = run(`apiCreateProject({ProjectName:'مخبز سلوى',OwnerName:'سلوى',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const pb = run(`apiCreateProject({ProjectName:'مخبز عفاف',OwnerName:'عفاف',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const sa = run(`apiStartSession('${pa.ProjectID}','','2026-10-05')`);
+  const d = run('moveDialogData_()');
+  ok(d.mentors.some(m => m.name === 'منتور ثاني') && d.projects.some(p => p.owner === 'سلوى' && p.mentorName === mentor.MentorName), 'window lists projects with their current mentor, and the mentors');
+  const r = run(`apiMoveProjects(['${pa.ProjectID}','${pb.ProjectID}'], '${m2.MentorID}')`);
+  ok(r.moved.length === 2 && r.mentor === 'منتور ثاني', 'two projects moved in one go');
+  ok([pa, pb].every(p => X.DB.tables.DB_Projects.find(x => x.ProjectID === p.ProjectID).MentorID === m2.MentorID), 'projects now belong to the new mentor');
+  ok(X.DB.tables.DB_Sessions.find(x => x.SessionID === sa.session.SessionID).Status === 'مسودة', 'an open draft stays (the new mentor continues it)');
+  ok(X.DB.tables.DB_SessionHistory.filter(l => l.Action === 'نقل المشروع لمنتور آخر' && /إلى منتور ثاني/.test(l.Details)).length === 2, 'each move is logged (from → to)');
+  ok(run(`apiMoveProjects(['${pa.ProjectID}'], '${m2.MentorID}')`).moved.length === 0, 'moving to the same mentor changes nothing');
+  let e = ''; try { run(`apiMoveProjects(['${pa.ProjectID}'], 'M-999')`); } catch (x) { e = x.message; } ok(/المنتور الجديد/.test(e), 'unknown mentor refused');
+  ok(!run('API_').moveProjects, 'not reachable from the web page');
+}
+
 console.log('== Coordinator sheets («متابعة المشروعات» / «سجل الجلسات»)');
 {
   const cd = run(`coordinatorData_('2026-12-02')`);

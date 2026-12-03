@@ -728,6 +728,43 @@ function apiFinalizeSession(sessionId, P) {
   });
 }
 
+/* ------------------------------------------------------------------ move projects to another mentor */
+/**
+ * Moves projects to another mentor (coordinator tool, from the sheet's menu — not exposed to the web page).
+ * Past sessions keep the mentor who held them; the new mentor sees the project, and continues any open draft.
+ */
+function apiMoveProjects(projectIds, mentorId) {
+  projectIds = (projectIds || []).filter(Boolean);
+  if (!projectIds.length) throw AppError('اختر مشروعًا واحدًا على الأقل');
+  return DB.withLock(function () {
+    var mentors = index_(DB.all('DB_Mentors'), 'MentorID'), to = mentors[mentorId];
+    if (!to) throw AppError('اختر المنتور الجديد');
+    var projects = index_(DB.all('DB_Projects'), 'ProjectID'), gen = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), logs = [], moved = [];
+    projectIds.forEach(function (id) {
+      var p = projects[id];
+      if (!p) throw AppError('مشروع غير موجود');
+      if (p.MentorID === mentorId) return;
+      var from = (mentors[p.MentorID] || {}).MentorName || '';
+      DB.update('DB_Projects', 'ProjectID', id, { MentorID: mentorId });
+      logs.push(log_(gen, id, '', 'نقل المشروع لمنتور آخر', 'Project', id, (from ? 'من ' + from + ' ' : '') + 'إلى ' + to.MentorName, p.DataType));
+      moved.push(str_(p.OwnerName) || str_(p.ProjectName));
+    });
+    if (logs.length) DB.insert('DB_SessionHistory', logs);
+    return { moved: moved, mentor: to.MentorName };
+  });
+}
+/** What the «نقل مشروعات» window lists: every project with its current mentor, and the mentors. */
+function moveDialogData_() {
+  var mentors = DB.all('DB_Mentors').filter(function (m) { return m.DataType !== C.TEST && m.Active !== C.NO; });
+  var mName = {}; mentors.forEach(function (m) { mName[m.MentorID] = m.MentorName; });
+  return {
+    mentors: mentors.map(function (m) { return { id: m.MentorID, name: m.MentorName }; }),
+    projects: DB.all('DB_Projects').filter(function (p) { return p.DataType !== C.TEST; }).map(function (p) {
+      return { id: p.ProjectID, owner: str_(p.OwnerName) || str_(p.ProjectName), village: str_(p.Location), round: str_(p.Round), mentor: p.MentorID, mentorName: mName[p.MentorID] || '' }; })
+      .sort(function (a, b) { return a.owner.localeCompare(b.owner, 'ar'); })
+  };
+}
+
 /* ------------------------------------------------------------------ edit a saved session */
 /**
  * Whether a saved session can be reopened: it must be the project's latest session (nothing saved or started after it),

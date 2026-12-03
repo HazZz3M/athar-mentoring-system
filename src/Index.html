@@ -743,7 +743,7 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
       (t.TaskID==='CUSTOM'?'<div class="grid g2"><div><label class="f req">اسم المهمة</label>'+inp(P+'TaskName')+'</div><div><label class="f">المُخرَج المطلوب</label>'+inp(P+'Deliverable')+'</div></div><label class="f req">الخطوات (سطر لكل خطوة)</label>'+ta(P+'CustomInstructions'):'')+
       '<div class="grid g2"><div><label class="f">المسؤول</label>'+inp(P+'Responsible','text',a.Responsible||'صاحب المشروع')+'</div>'+(t.TaskID!=='CUSTOM'?'<div><label class="f">ملاحظة خاصة بهذا المشروع</label>'+inp(P+'CustomInstructions','text','مثال: ابدأ بالمنتج الأكثر مبيعًا')+'</div>':'')+'</div></div>'}).join('');
   body+='<div class="row" style="margin-top:8px"><select id="extraTask" class="grow" style="width:auto"><option value="">+ مهمة أخرى من المكتبة…</option>'+areasWithTasks().map(function(a){return '<optgroup label="'+esc(a.AreaName)+'">'+L.LIB_Actions.filter(function(x){return x.AreaID===a.AreaID}).map(function(x){return '<option value="'+x.TaskID+'">'+esc(x.TaskName)+'</option>'}).join('')+'</optgroup>'}).join('')+'</select><button class="btn sm sec" data-act="addExtra">إضافة</button><button class="btn sm sec" data-act="addCustom">+ مهمة يدوية</button></div>';
-  h+=sec(++n,'المشكلة والمهام الجديدة',body,prevP?'★ = المشكلة التي كان العمل عليها. اختر المشكلة، ثم اختر المهام من المكتبة.':'اختر المجال والمشكلة، ثم اختر المهام من المكتبة.','sec_problem');
+  h+=sec(++n,'المشكلة والمهام الجديدة',body,prevP?'★ = المشكلة التي كان العمل عليها. اختر المشكلة ثم المهام، أو أضف مهمة يدوية مباشرة.':'اختر المجال والمشكلة ثم المهام، أو أضف مهمة يدوية مباشرة دون اختيار مجال.','sec_problem');
   // 7 routines
   var active={};c.routines.forEach(function(r){var f=routineFinal(r);if(f!=='منتهي')active[r.RoutineID]=f});var addedR={};d.newRoutines.forEach(function(r){addedR[r.RoutineID]=1});
   var rec=[];d.newTasks.forEach(function(t){var a=L.action[t.TaskID];if(a)ids(a.StrategyIDs).forEach(function(sid){var st=L.strategy[sid];if(st)ids(st.RoutineIDs).forEach(function(r){if(rec.indexOf(r)<0)rec.push(r)})})});
@@ -769,7 +769,6 @@ function ssChecks(){var d=S.d,c=S.ctx,e=[],E=function(m,a){e.push({m:m,a:a})};
   if(c.isFirstSession||!c.profile)(c.profileAspects||[]).forEach(function(a){if(!String((d.profile||{})[a[0]]||'').trim())E('وصف المشروع: أكمل «'+a[1]+'» (أو «غير معروف حتى الآن»)','pf_'+a[0])});
   c.openAssignments.forEach(function(a){if(!d.reviews[a.AssignmentID].Status)E('حدد حالة المهمة «'+a.TaskName+'»','rv_'+a.AssignmentID)});
   
-  if(!d.diagnosis.ProblemID&&!(c.previousSession&&c.previousSession.FocusProblemID))E('اختر المشكلة التي سيتم العمل عليها','sec_problem');
   d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?(t.TaskName||'المهمة اليدوية'):((S.L.action[t.TaskID]||{}).TaskName||'');if(t.TaskID==='CUSTOM'&&(!String(t.TaskName||'').trim()||!String(t.CustomInstructions||'').trim()))E('اسم وخطوات المهمة اليدوية','nt_'+i)});
   d.newRoutines.forEach(function(r,i){if(r.RoutineID==='CUSTOM'&&!String(r.RoutineName||'').trim())E('اكتب اسم الروتين اليدوي','nr_'+i)});
   return e;}

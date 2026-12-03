@@ -143,6 +143,28 @@ console.log('== Numbers list (5 groups) and described achievements');
   ok(errs.length === 1 && errs[0] === 'GR01', 'a described item accepts text; a number item still needs a number');
 }
 
+console.log('== Saving without choosing an area / problem');
+{ const pn = run(`apiCreateProject({ProjectName:'بدون مجال',OwnerName:'هدى',BusinessType:'خياطة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const s1 = run(`apiStartSession('${pn.ProjectID}','','2026-10-05')`);
+  const libTask = run('lib_()').LIB_Actions[0].TaskID;
+  const r = run(`apiFinalizeSession('${s1.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [
+      { TaskID: 'CUSTOM', TaskName: 'تصوير المنتجات', CustomInstructions: 'صوّر 10 قطع بخلفية بيضاء' }, { TaskID: libTask }],
+    newRoutines: [{ RoutineID: 'CUSTOM', RoutineName: 'تسجيل المصروفات', FrequencyCode: 'DAILY' }], reviews: [], routineReviews: [] })})`);
+  const sv = X.DB.tables.DB_Sessions.find(x => x.SessionID === s1.session.SessionID);
+  ok(sv.Status === 'محفوظة' && sv.FocusProblemID === '' && sv.FocusAreaID === '', 'a session with a hand-written task (and a library task) saves with no area or problem chosen');
+  const as = X.DB.tables.DB_TaskAssignments.filter(x => x.SessionID === s1.session.SessionID);
+  ok(as.length === 2 && as.find(x => x.TaskID === 'CUSTOM').TaskName === 'تصوير المنتجات' && as.find(x => x.TaskID === libTask).StrategyID, 'both tasks assigned; the library task keeps its own strategy');
+  const sh = run(`apiSessionSheetHtml('${s1.session.SessionID}')`);
+  ok(sh.includes('تصوير المنتجات') && sh.includes('صوّر 10 قطع بخلفية بيضاء'), 'the hand-written task prints with its steps');
+  const s2 = run(`apiStartSession('${pn.ProjectID}','','2026-10-12')`);
+  ok(s2.openAssignments.length === 2, 'next session opens normally and reviews both tasks');
+  const rv = {}; s2.openAssignments.forEach(a => rv[a.AssignmentID] = { Status: 'مكتملة' });
+  run(`apiFinalizeSession('${s2.session.SessionID}', ${J({ mode: 'simple', diagnosis: {}, newTasks: [], newRoutines: [],
+    reviews: s2.openAssignments.map(a => ({ AssignmentID: a.AssignmentID, Status: 'مكتملة' })), routineReviews: s2.routines.map(r => ({ RAID: r.RAID, Decision: 'استمرار', occurrences: r.slots.map(o => ({ ...o, Status: 'تم' })) })) })})`);
+  ok(X.DB.tables.DB_Sessions.find(x => x.SessionID === s2.session.SessionID).Status === 'محفوظة', 'second session also saves with no area');
+  ok(run(`coordinatorData_('2026-10-13')`).overview.some(r => r[0] === 'هدى' && +r[6] === 2), 'coordinator sheet lists it');
+}
+
 console.log('== Coordinator sheets («متابعة المشروعات» / «سجل الجلسات»)');
 {
   const cd = run(`coordinatorData_('2026-12-02')`);

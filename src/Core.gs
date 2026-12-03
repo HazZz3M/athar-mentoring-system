@@ -447,14 +447,17 @@ function validateFinalize_(ctx, P) {
     if (r.slots.length && (rr.occurrences || []).length !== r.slots.length) errs.push('سجل كل المرات المستحقة لروتين «' + r.RoutineName + '»');
   });
   var D = P.diagnosis || {};
-  if (!L.problem[D.ProblemID]) errs.push('اختر المشكلة ذات الأولوية');
+  // simple page: the focus problem is optional (hand-written tasks, or tasks picked from the whole library, need no area)
+  var noFocus = simple && !L.problem[D.ProblemID];
+  if (noFocus) { /* nothing to check */ }
+  else if (!L.problem[D.ProblemID]) errs.push('اختر المشكلة ذات الأولوية');
   else {
     var valid = (D.causes || []).filter(function (c) { return L.cause[c.CauseID] && L.cause[c.CauseID].ProblemID === D.ProblemID && (c.Classification === C.DIAG_CONF || c.Classification === C.DIAG_LIKELY); });
     if (!valid.length && !simple) errs.push('صنّف سببًا واحدًا على الأقل كمؤكد أو مرجح');
   }
   var S = P.strategy || {};
   var ps = L.strategy[S.PrimaryStrategyID];
-  if (!ps) errs.push('اختر الاستراتيجية الأساسية');
+  if (!ps) { if (!noFocus) errs.push('اختر الاستراتيجية الأساسية'); }
   else if (L.problem[D.ProblemID] && ps.ProblemID !== D.ProblemID) errs.push('الاستراتيجية الأساسية لا تخص المشكلة المختارة');
   if (S.SupportingStrategyID) {
     if (!L.strategy[S.SupportingStrategyID]) errs.push('الاستراتيجية المساندة غير معروفة');
@@ -636,11 +639,12 @@ function apiFinalizeSession(sessionId, P) {
     (P.newTasks || []).forEach(function (t) {
       var act = L.action[t.TaskID] || {};
       var custom = t.TaskID === 'CUSTOM';
-      var sid = str_(t.StrategyID) || (ids_(act.StrategyIDs).filter(function (x) { return x === S.PrimaryStrategyID || x === S.SupportingStrategyID; })[0]) || S.PrimaryStrategyID;
+      var sid = str_(t.StrategyID) || (ids_(act.StrategyIDs).filter(function (x) { return x === S.PrimaryStrategyID || x === S.SupportingStrategyID; })[0]) || str_(S.PrimaryStrategyID) || ids_(act.StrategyIDs)[0] || '';
+      var focus = L.problem[D.ProblemID] || {};
       var id = gAsg();
       newAsg.push(Object.assign({ AssignmentID: id, ProjectID: p.ProjectID, SessionID: s.SessionID, SessionNo: s.SessionNo, AssignedDate: date,
-        TaskID: t.TaskID, TaskName: custom ? str_(t.TaskName) : act.TaskName, TaskType: C.T_IMPROVE, AreaID: custom ? L.problem[D.ProblemID].AreaID : act.AreaID,
-        ProblemID: custom ? D.ProblemID : act.ProblemID, StrategyID: sid, Priority: custom ? 'مخصص' : act.Priority, FrequencyCode: custom ? 'ONCE' : act.FrequencyCode,
+        TaskID: t.TaskID, TaskName: custom ? str_(t.TaskName) : act.TaskName, TaskType: C.T_IMPROVE, AreaID: custom ? (focus.AreaID || '') : act.AreaID,
+        ProblemID: custom ? str_(D.ProblemID) : act.ProblemID, StrategyID: sid, Priority: custom ? 'مخصص' : act.Priority, FrequencyCode: custom ? 'ONCE' : act.FrequencyCode,
         OriginalDeadline: t.Deadline, Responsible: str_(t.Responsible) || act.Responsible || 'صاحب المشروع', CustomInstructions: str_(t.CustomInstructions),
         ExpectedResult: str_(t.ExpectedResult) || act.OutcomeIndicator || '', Deliverable: str_(t.Deliverable) || act.Deliverable || '',
         EvidenceRequired: str_(t.EvidenceRequired) || act.Evidence || '', TargetNote: str_(t.TargetNote), OffStrategyReason: str_(t.OffStrategyReason),
@@ -666,8 +670,8 @@ function apiFinalizeSession(sessionId, P) {
     var continuing = ctx.openAssignments.filter(function (a) { return C.CLOSING_DECISIONS.indexOf(rv[a.AssignmentID].Decision) < 0; }).length;
     var activeRoutines = ctx.routines.filter(function (r) { var d = ((P.routineReviews || []).filter(function (x) { return x.RAID === r.RAID; })[0] || {}).Decision;
       return d === C.R_RESUME || ((d === C.R_CONT || d === C.R_MOD) && r.Status === C.RS_ACTIVE); }).length + raRows.length;
-    var sp = { SessionDate: date, PlanStart: date, PlanEnd: P.planEnd, Status: C.SES_SAVED, FocusAreaID: L.problem[D.ProblemID].AreaID, FocusProblemID: D.ProblemID,
-      PrimaryStrategyID: S.PrimaryStrategyID, SupportingStrategyID: str_(S.SupportingStrategyID), SupportJustification: str_(S.SupportJustification),
+    var sp = { SessionDate: date, PlanStart: date, PlanEnd: P.planEnd, Status: C.SES_SAVED, FocusAreaID: (L.problem[D.ProblemID] || {}).AreaID || '', FocusProblemID: L.problem[D.ProblemID] ? D.ProblemID : '',
+      PrimaryStrategyID: str_(S.PrimaryStrategyID), SupportingStrategyID: str_(S.SupportingStrategyID), SupportJustification: str_(S.SupportJustification),
       ContinuedFocus: D.ContinuedFocus ? C.YES : C.NO, Readiness: num_(P.readiness), WorkloadNote: str_(P.workloadNote),
       NewTasksCount: (P.newTasks || []).length + newAsg.filter(function (a) { return a.ParentAssignmentID; }).length,
       ContinuingTasksCount: continuing, ActiveRoutinesCount: activeRoutines, BusinessResultNote: str_(P.businessResultNote),

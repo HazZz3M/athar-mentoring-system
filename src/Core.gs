@@ -944,7 +944,7 @@ function apiSessionSheet(sessionId) {
   var L = lib_();
   var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
   if (!s) throw AppError('الجلسة غير موجودة');
-  if (s.Status !== C.SES_SAVED) throw AppError('تصدر الورقة بعد حفظ الجلسة');
+  if (s.Status !== C.SES_SAVED) return draftSheet_(s);
   var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === s.ProjectID; })[0] || {};
   var mentor = DB.all('DB_Mentors').filter(function (m) { return m.MentorID === s.MentorID; })[0] || {};
   var asgAll = DB.all('DB_TaskAssignments').filter(function (a) { return a.ProjectID === s.ProjectID; });
@@ -1013,7 +1013,7 @@ function sheetBody_(d) {
     '<div class="t"><h1>خطة العمل حتى الجلسة القادمة</h1><div class="sub">' + esc_(C.PROGRAM_NAME) + '</div></div>' +
     (A.stc ? '<img class="s" src="' + A.stc + '" alt="Save the Children">' : '<span></span>') + '</div>');
   o.push('<div class="meta"><b>اسم المشروع</b><div class="pill p1">' + esc_(d.project) +
-    '</div><b>المنتور</b><div class="pill p2">' + esc_(d.mentor) + '</div><b>رقم الجلسة</b><div class="pill p3">' + esc_(d.sessionNo) + '</div></div>');
+    '</div><b>المنتور</b><div class="pill p2">' + esc_(d.mentor) + '</div><b>رقم الجلسة</b><div class="pill p3">' + esc_(d.sessionNo) + (d.draft ? ' (مسودة)' : '') + '</div></div>');
   // tasks
   o.push('<div class="sec"><span class="pill">المهام</span><span class="note">ضع علامة ✓ في المربع الكبير عند إنجاز المهمة، وفي المربع الصغير عند إنجاز كل خطوة.</span></div>');
   o.push('<table class="g"><thead><tr><th style="width:13mm">تمت</th><th style="width:8mm;text-align:center">#</th><th>المهمة</th><th>الخطوات</th><th>الدليل</th></tr></thead><tbody>');
@@ -1059,6 +1059,47 @@ function sheetDoc_(title, body, withToolbar) {
 function apiSessionSheetHtml(sessionId, forPdf) {
   var d = apiSessionSheet(sessionId);
   return sheetDoc_('خطة العمل حتى الجلسة القادمة — ' + d.project + ' — جلسة ' + d.sessionNo, sheetBody_(d), !forPdf);
+}
+/**
+ * The sheet of a session not saved yet, built from its draft as the mentor left it: the new tasks and routines on the page,
+ * the earlier tasks not marked done or cancelled, and the routines not ended or paused. Marked «مسودة» on the sheet.
+ */
+function draftSheet_(s) {
+  var L = lib_(), d = {};
+  try { d = s.DraftJSON ? JSON.parse(s.DraftJSON) : {}; } catch (e) { d = {}; }
+  var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === s.ProjectID; })[0] || {};
+  var mentor = DB.all('DB_Mentors').filter(function (m) { return m.MentorID === s.MentorID; })[0] || {};
+  var lines = function (t) { return str_(t).split(/\n+/).map(function (l) { return l.replace(/^\s*\d+[.)\-]\s*/, '').trim(); }).filter(String).map(function (l) { return { title: '', text: l }; }); };
+  var libSteps = function (id) { return (L.steps[id] || []).map(function (x) { return { title: str_(x.StepTitle), text: str_(x.Instruction) }; }); };
+  var tasks = (d.newTasks || []).map(function (t) {
+    var act = L.action[t.TaskID] || {}, custom = t.TaskID === 'CUSTOM';
+    if (!custom && !act.TaskName) return null;
+    var notes = !custom && str_(t.CustomInstructions) ? ['ملاحظة المنتور: ' + str_(t.CustomInstructions)] : [];
+    var ev = str_(act.Evidence), dl = str_(t.Deliverable || act.Deliverable);
+    return { name: custom ? str_(t.TaskName) || 'مهمة يدوية' : act.TaskName, tag: '', notes: notes, steps: custom ? lines(t.CustomInstructions) : libSteps(t.TaskID),
+      evidence: ev, deliverable: dl && dl !== ev ? dl : '' };
+  }).filter(Boolean);
+  var rv = d.reviews || {};
+  DB.all('DB_TaskAssignments').filter(function (a) { return a.ProjectID === s.ProjectID && a.IsOpen === C.YES && a.SessionID !== s.SessionID; }).forEach(function (a) {
+    var r = rv[a.AssignmentID] || {};
+    if (r.Status === C.ST_DONE || C.CLOSING_DECISIONS.indexOf(r.Decision) >= 0 || r.Decision === C.DEC_PAUSE) return;
+    var act = L.action[a.TaskID] || {}, ev = str_(a.EvidenceRequired || act.Evidence), dl = str_(a.Deliverable || act.Deliverable);
+    tasks.push({ name: a.TaskName, tag: 'مستمرة من الجلسة ' + a.SessionNo, notes: [], steps: a.TaskID === 'CUSTOM' ? lines(a.StepsSnapshot || a.CustomInstructions) : libSteps(a.TaskID),
+      evidence: ev, deliverable: dl && dl !== ev ? dl : '' });
+  });
+  var rr = d.routineReviews || {}, order = { DAILY: 1, WEEKLY: 2, BIWEEKLY: 3, MONTHLY: 4 };
+  var routine = function (id, name, code, note) { var lr = L.routine[id] || {};
+    return { code: code, name: name, freq: lr.FrequencyText || freqText_(code), note: str_(note), steps: (L.rsteps[id] || []).map(function (x) { return { title: str_(x.StepTitle), text: str_(x.Instruction) }; }) }; };
+  var routines = DB.all('DB_RoutineAssignments').filter(function (r) {
+    var dec = (rr[r.RAID] || {}).Decision;
+    return r.ProjectID === s.ProjectID && r.StartSessionID !== s.SessionID && (r.Status === C.RS_ACTIVE ? [C.R_END, C.R_PAUSE].indexOf(dec) < 0 : dec === C.R_RESUME);
+  }).map(function (r) { return routine(r.RoutineID, r.RoutineName, r.FrequencyCode, r.CustomNote); })
+    .concat((d.newRoutines || []).map(function (r) {
+      if (r.RoutineID === 'CUSTOM') return routine('CUSTOM', str_(r.RoutineName) || 'روتين يدوي', r.FrequencyCode, r.CustomNote);
+      var lr = L.routine[r.RoutineID]; return lr ? routine(r.RoutineID, lr.RoutineName, lr.FrequencyCode, r.CustomNote) : null; }).filter(Boolean))
+    .sort(function (a, b) { return (order[a.code] || 9) - (order[b.code] || 9); });
+  return { project: str_(p.OwnerName) || str_(p.ProjectName), projectName: str_(p.OwnerName) && str_(p.ProjectName) ? str_(p.ProjectName) : '',
+    mentor: mentor.MentorName || '', sessionNo: s.SessionNo, sessionDate: d.sessionDate || s.SessionDate, nextSession: s.PlanEnd, tasks: tasks, routines: routines, draft: true };
 }
 /** The same sheet with nothing filled in, for writing by hand. */
 function apiBlankSheetHtml() { return sheetDoc_('خطة العمل حتى الجلسة القادمة — نموذج فارغ', sheetBody_(null), false); }
@@ -1193,15 +1234,17 @@ function apiListSessions(opts) {
   var projects = index_(DB.all('DB_Projects'), 'ProjectID'), mentors = index_(DB.all('DB_Mentors'), 'MentorID');
   var tasks = group_(DB.all('DB_TaskAssignments'), 'SessionID'), all = DB.all('DB_Sessions');
   return all.filter(function (s) {
-    return s.Status === C.SES_SAVED && (opts.includeTest || s.DataType !== C.TEST);
+    return (s.Status === C.SES_SAVED || s.Status === C.SES_DRAFT) && (opts.includeTest || s.DataType !== C.TEST);
   }).map(function (s) {
+    var draft = s.Status === C.SES_DRAFT, dj = {};
+    if (draft) { try { dj = s.DraftJSON ? JSON.parse(s.DraftJSON) : {}; } catch (e) { dj = {}; } }
     var p = projects[s.ProjectID] || {};
     return { SessionID: s.SessionID, ProjectID: s.ProjectID, SessionNo: s.SessionNo, SessionDate: s.SessionDate, PlanEnd: s.PlanEnd,
       OwnerName: p.OwnerName || '', ProjectName: p.ProjectName || '', Governorate: p.Governorate || '', Location: p.Location || '',
       MentorID: s.MentorID, MentorName: (mentors[s.MentorID] || {}).MentorName || '',
-      ProblemName: s.FocusProblemID ? (L.problem[s.FocusProblemID] || {}).ProblemName || '' : '',
-      NewTasks: (tasks[s.SessionID] || []).length, MentorSummary: s.MentorSummary || '',
-      DataType: s.DataType, SavedAt: s.SavedAt, CanEdit: !reopenCheck_(s, all) };
+      ProblemName: (function (pid) { return pid ? (L.problem[pid] || {}).ProblemName || '' : ''; })(draft ? (dj.diagnosis || {}).ProblemID : s.FocusProblemID),
+      NewTasks: draft ? (dj.newTasks || []).length : (tasks[s.SessionID] || []).length, MentorSummary: draft ? str_(dj.mentorSummary) : s.MentorSummary || '',
+      DataType: s.DataType, SavedAt: s.SavedAt, IsDraft: draft, CanEdit: !draft && !reopenCheck_(s, all) };
   }).sort(function (a, b) { return String(b.SessionDate).localeCompare(String(a.SessionDate)) || String(b.SavedAt).localeCompare(String(a.SavedAt)); });
 }
 

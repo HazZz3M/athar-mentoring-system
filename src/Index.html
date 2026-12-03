@@ -663,18 +663,18 @@ function recFiltered(){var r=S.rec,q=normAr(r.q||'');return (r.list||[]).filter(
     (!q||normAr([x.OwnerName,x.ProjectName,x.MentorName,x.ProblemName,x.Location,x.Governorate,x.SessionID].join(' ')).indexOf(q)>=0)});}
 function recSelIds(){var sel=S.rec.sel;return recFiltered().filter(function(x){return sel[x.SessionID]}).map(function(x){return x.SessionID});}
 function vRecords(){var r=S.rec;if(!r||!r.list)return '<div class="card">جارٍ التحميل…</div>';var list=recFiltered(),ms=S.boot.mentors;
-  var h='<div class="row"><h2 class="grow" style="margin:6px 0">السجلات — كل الجلسات المحفوظة ('+list.length+(list.length!==r.list.length?' من '+r.list.length:'')+')</h2><button class="btn sm sec" data-act="records">تحديث</button></div>'+
+  var h='<div class="row"><h2 class="grow" style="margin:6px 0">السجلات — كل الجلسات ('+list.length+(list.length!==r.list.length?' من '+r.list.length:'')+')</h2><button class="btn sm sec" data-act="records">تحديث</button></div>'+
     '<input type="text" id="rq" data-act="rq" value="'+esc(r.q)+'" placeholder="ابحث باسم صاحب المشروع أو المنتور أو المشكلة أو القرية" style="margin:4px 0 8px">'+
     '<div class="recfil"><div><label class="f">المنتور</label><select data-act="recf" data-k="mentor"><option value="">الكل</option>'+ms.map(function(m){return '<option value="'+esc(m.MentorID)+'"'+(r.mentor===m.MentorID?' selected':'')+'>'+esc(m.MentorName)+'</option>'}).join('')+'</select></div>'+
     '<div><label class="f">من تاريخ</label><input type="date" data-act="recf" data-k="from" value="'+esc(r.from)+'"></div><div><label class="f">إلى تاريخ</label><input type="date" data-act="recf" data-k="to" value="'+esc(r.to)+'"></div></div>';
-  if(!r.list.length)return h+'<div class="card mut">لا توجد جلسات محفوظة بعد.</div>';
+  if(!r.list.length)return h+'<div class="card mut">لا توجد جلسات بعد.</div>';
   if(!list.length)return h+'<div class="card mut">لا توجد نتائج — عدّل البحث أو التصفية.</div>';
   return h+list.map(function(x){var on=!!r.sel[x.SessionID];return '<div class="rec'+(on?' on':'')+'"><label class="ck"><input type="checkbox" data-act="recSel" data-v="'+esc(x.SessionID)+'"'+(on?' checked':'')+'></label><div class="grow" style="min-width:0">'+
-    '<div class="own">'+esc(x.OwnerName||x.ProjectName)+(x.DataType==='تجريبي'?' <span class="testflag">تجريبي</span>':'')+'</div>'+
+    '<div class="own">'+esc(x.OwnerName||x.ProjectName)+(x.IsDraft?' <span class="tag warn">مسودة — لم تُحفظ بعد</span>':'')+(x.DataType==='تجريبي'?' <span class="testflag">تجريبي</span>':'')+'</div>'+
     '<div class="sm">الجلسة '+esc(x.SessionNo)+' · <bdi>'+esc(x.SessionDate)+'</bdi>'+(x.MentorName?' · '+esc(x.MentorName):'')+(x.Location?' · '+esc(x.Location):'')+'</div>'+
     (x.ProblemName?'<div class="sm mut">التركيز: '+esc(x.ProblemName)+'</div>':'')+
     '<div class="sm"><span class="tag">مهام جديدة: '+x.NewTasks+'</span>'+'</div>'+
-    '<div class="acts"><button class="btn sm" data-act="recOpen" data-v="'+esc(x.SessionID)+'">ورقة الجلسة / طباعة</button>'+(x.CanEdit?'<button class="btn sm sec" data-act="editSession" data-v="'+esc(x.SessionID)+'">✎ تعديل الجلسة</button>':'')+'</div></div></div>'}).join('')+'<div style="height:60px"></div>';}
+    '<div class="acts"><button class="btn sm" data-act="recOpen" data-v="'+esc(x.SessionID)+'">ورقة الجلسة / طباعة</button>'+(x.CanEdit?'<button class="btn sm sec" data-act="editSession" data-v="'+esc(x.SessionID)+'">✎ تعديل الجلسة</button>':'')+(x.IsDraft?'<button class="btn sm sec" data-act="recResume" data-v="'+esc(x.SessionID)+'" data-p="'+esc(x.ProjectID)+'">استكمال الجلسة</button>':'')+'</div></div></div>'}).join('')+'<div style="height:60px"></div>';}
 function vRecBar(){if(!S.rec||!S.rec.list||!S.rec.list.length)return '';var n=recSelIds().length;
   return '<div class="recbar"><button class="btn" data-act="recPrint"'+(n?'':' disabled')+'>اطبع المحدد ('+n+')</button><button class="btn sec" data-act="recAll">حدد كل الظاهر</button>'+(n?'<button class="btn sec" data-act="recNone">إلغاء التحديد</button>':'')+'<span class="grow sm mut cnt">حدد جلسة أو أكثر لطباعتها معًا، وتبدأ كل جلسة في صفحة مستقلة.</span></div>';}
 function printHtml(html,fr){var touch=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;
@@ -867,7 +867,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
     if(S.blankHtml){show(S.blankHtml);return;}run(call('blankSheetHtml'),'تجهيز النموذج…').then(function(h){S.blankHtml=h;show(h)})},
   planBack:function(){var b=(S.plan&&S.plan.back)||'home';S.plan=S.planPrev||null;S.planPrev=null;if(b==='records'&&!(S.rec&&S.rec.list)){loadRecords();return;}if((b==='ss'||b==='session')&&!S.ctx)b='home';if(b==='journey'&&!S.journey)b='home';S.view=b;if(b==='projects'){loadProjects();return;}if(b==='dashboard'){loadDash();return;}render();window.scrollTo(0,0)},
   recBack:function(){S.plan=null;S.view='records';render();window.scrollTo(0,0)},
-  recOpen:function(){openSheet(v,true)},editSession:function(){editSession(v)},
+  recOpen:function(){openSheet(v,true)},recResume:function(){S.rec=null;ssStart(el.getAttribute('data-p'),v)},editSession:function(){editSession(v)},
   recAll:function(){recFiltered().forEach(function(x){S.rec.sel[x.SessionID]=1});keepScroll(render)},
   recNone:function(){S.rec.sel={};keepScroll(render)},
   recPrint:function(){var ids=recSelIds();if(!ids.length)return;if(ids.length>40){toast('الحد الأقصى 40 جلسة في المرة الواحدة');return;}

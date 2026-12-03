@@ -217,6 +217,20 @@ console.log('== Editing a saved session (reopen → draft → save again)');
   ok(!X.DB.tables.DB_TaskAssignments.some(a => a.SessionID === o1.session.SessionID) && !X.DB.tables.DB_ProjectProfiles.some(r => r.ProjectID === po.ProjectID), 'older first session: its rows were removed until saved again');
 }
 
+console.log('== Drafts in the records list, printable');
+{ const pd = run(`apiCreateProject({ProjectName:'مسودة',OwnerName:'رشا',BusinessType:'حلويات',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const sd = run(`apiStartSession('${pd.ProjectID}','','2026-10-05')`);
+  const act = run('lib_()').LIB_Actions[0];
+  run(`apiSaveDraft('${sd.session.SessionID}', ${J(JSON.stringify({ sessionDate: '2026-10-05', newTasks: [{ TaskID: 'CUSTOM', TaskName: 'تسعير الحلويات', CustomInstructions: 'احسب التكلفة\nضع هامش' }, { TaskID: act.TaskID }],
+    newRoutines: [{ RoutineID: 'CUSTOM', RoutineName: 'تسجيل الطلبات', FrequencyCode: 'DAILY', CustomNote: 'في الكشكول' }], mentorSummary: 'مبشر' }))})`);
+  const rec = run(`apiListSessions({})`).find(x => x.SessionID === sd.session.SessionID);
+  ok(rec && rec.IsDraft === true && rec.CanEdit === false && rec.NewTasks === 2, 'a draft is listed in the records (marked as draft)');
+  const h = run(`apiSessionSheetHtml('${sd.session.SessionID}')`);
+  ok(h.includes('تسعير الحلويات') && h.includes('احسب التكلفة') && h.includes(esc(act.TaskName)) && h.includes('تسجيل الطلبات') && h.includes('في الكشكول') && h.includes('(مسودة)'), 'a draft prints its tasks, steps and routines, marked «مسودة»');
+  ok(run(`apiSessionSheetsHtml(['${sd.session.SessionID}'])`).includes('تسعير الحلويات'), 'drafts can be printed together with other sessions');
+  const e = run(`apiStartSession('${pd.ProjectID}','','2026-10-05')`); ok(e.session.SessionID === sd.session.SessionID, 'the draft itself is unchanged and resumes normally');
+}
+
 console.log('== Coordinator sheets («متابعة المشروعات» / «سجل الجلسات»)');
 {
   const cd = run(`coordinatorData_('2026-12-02')`);

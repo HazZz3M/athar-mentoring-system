@@ -84,7 +84,7 @@
     $('go').disabled = true; $('go').textContent = 'جارٍ النقل…'; $('msg').className = 'msg';
     google.script.run.withSuccessHandler(function (r) {
       $('msg').className = 'msg ok';
-      $('msg').textContent = r.moved.length ? 'تم نقل ' + r.moved.length + ' إلى ' + r.mentor + ': ' + r.moved.join('، ') : 'المشروعات المحددة مع هذا المنتور بالفعل.';
+      $('msg').textContent = r.moved.length ? 'تم نقل ' + r.moved.length + ' إلى ' + r.mentor + ': ' + r.moved.join('، ') + (r.drafts ? ' — ونُقلت معها ' + r.drafts + (r.drafts === 1 ? ' جلسة مفتوحة' : ' جلسات مفتوحة') + ' لم تُحفظ بعد.' : '') : 'المشروعات المحددة مع هذا المنتور بالفعل.';
       picked = {}; load();
     }).withFailureHandler(fail).moveProjectsFromDialog(ids, to);
   });

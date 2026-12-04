@@ -256,6 +256,19 @@ console.log('== Moving projects to another mentor (coordinator tool)');
   ok(run(`apiMoveProjects(['${pa.ProjectID}'], '${m2.MentorID}')`).moved.length === 0, 'moving to the same mentor changes nothing');
   let e = ''; try { run(`apiMoveProjects(['${pa.ProjectID}'], 'M-999')`); } catch (x) { e = x.message; } ok(/المنتور الجديد/.test(e), 'unknown mentor refused');
   ok(!run('API_').moveProjects, 'not reachable from the web page');
+  ok(X.DB.tables.DB_Sessions.find(x => x.SessionID === sa.session.SessionID).MentorID === m2.MentorID, 'the moved project\'s open draft now belongs to the new mentor');
+  // a saved session recorded under the old mentor: aligned to the project's current mentor everywhere
+  const pc = run(`apiCreateProject({ProjectName:'مخبز منى',OwnerName:'منى',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const sc = run(`apiStartSession('${pc.ProjectID}','','2026-10-05')`);
+  const act = run('lib_()').LIB_Actions[0], rt = run('lib_()').LIB_Routines[0];
+  run(`apiFinalizeSession('${sc.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: act.TaskID }], newRoutines: [{ RoutineID: rt.RoutineID }], kpiValues: [{ KPIID: 'GR01', Value: 3 }], reviews: [], routineReviews: [] })})`);
+  run(`apiMoveProjects(['${pc.ProjectID}'], '${m2.MentorID}')`);
+  const r2 = run(`apiAlignSessionMentors(['${sc.session.SessionID}'])`);
+  const mine = t => (X.DB.tables[t] || []).filter(x => (x.SessionID || x.StartSessionID) === sc.session.SessionID);
+  ok(r2.length === 1 && ['DB_Sessions', 'DB_TaskAssignments', 'DB_RoutineAssignments', 'DB_KPIValues', 'DB_ProjectProfiles'].every(t => mine(t).length && mine(t).every(x => x.MentorID === m2.MentorID)),
+    'saved session moved to the project\'s current mentor in sessions, tasks, routines, numbers and description');
+  ok(run(`apiSessionSheet('${sc.session.SessionID}')`).mentor === 'منتور ثاني', 'its printed sheet shows the current mentor');
+  ok(run(`apiAlignSessionMentors(['${sc.session.SessionID}'])`).length === 0, 'running it again changes nothing');
 }
 
 console.log('== Coordinator sheets («متابعة المشروعات» / «سجل الجلسات»)');

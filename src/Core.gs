@@ -750,9 +750,45 @@ function apiMoveProjects(projectIds, mentorId) {
       moved.push(str_(p.OwnerName) || str_(p.ProjectName));
     });
     if (logs.length) DB.insert('DB_SessionHistory', logs);
-    return { moved: moved, mentor: to.MentorName };
+    // an unsaved session of a moved project is continued by the new mentor: it moves with the project
+    var set = {}; projectIds.forEach(function (id) { set[id] = 1; });
+    var drafts = DB.all('DB_Sessions').filter(function (s) { return set[s.ProjectID] && s.Status === C.SES_DRAFT; }).map(function (s) { return s.SessionID; });
+    var aligned = alignSessionMentors_(drafts);
+    return { moved: moved, mentor: to.MentorName, drafts: aligned.length };
   });
 }
+/**
+ * Puts sessions under their project's current mentor, in every table that records the session's mentor
+ * (used after a project changed mentor; nothing else about the sessions changes). Returns what changed.
+ */
+function alignSessionMentors_(sessionIds) {
+  var want = {}; (sessionIds || []).forEach(function (id) { if (id) want[id] = 1; });
+  var projects = index_(DB.all('DB_Projects'), 'ProjectID'), mentors = index_(DB.all('DB_Mentors'), 'MentorID');
+  var target = {}, out = [], logs = [], gen = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
+  DB.all('DB_Sessions').forEach(function (s) {
+    if (!want[s.SessionID]) return;
+    var to = (projects[s.ProjectID] || {}).MentorID;
+    if (!to || !mentors[to] || to === s.MentorID) return;
+    target[s.SessionID] = to;
+    out.push({ sessionId: s.SessionID, from: (mentors[s.MentorID] || {}).MentorName || '', to: mentors[to].MentorName });
+    logs.push(log_(gen, s.ProjectID, s.SessionID, 'تغيير منتور الجلسة', 'Session', s.SessionID,
+      'من ' + ((mentors[s.MentorID] || {}).MentorName || '—') + ' إلى ' + mentors[to].MentorName, s.DataType));
+  });
+  if (!out.length) return out;
+  [['DB_Sessions', 'SessionID', 'SessionID'], ['DB_TaskAssignments', 'AssignmentID', 'SessionID'], ['DB_TaskReviews', 'ReviewID', 'SessionID'],
+   ['DB_RoutineAssignments', 'RAID', 'StartSessionID'], ['DB_RoutineOccurrences', 'OccurrenceID', 'SessionID'], ['DB_KPIValues', 'ValueID', 'SessionID'],
+   ['DB_ProjectProfiles', 'ProfileID', 'SessionID'], ['DB_Diagnoses', 'DiagnosisID', 'SessionID']].forEach(function (t) {
+    if (SCHEMA[t[0]].indexOf('MentorID') < 0) return;
+    DB.all(t[0]).forEach(function (r) {
+      var to = target[r[t[2]]];
+      if (to && r.MentorID !== to) DB.update(t[0], t[1], r[t[1]], { MentorID: to });
+    });
+  });
+  DB.insert('DB_SessionHistory', logs);
+  return out;
+}
+function apiAlignSessionMentors(sessionIds) { return DB.withLock(function () { return alignSessionMentors_(sessionIds); }); }
+
 /** What the «نقل مشروعات» window lists: every project with its current mentor, and the mentors. */
 function moveDialogData_() {
   var mentors = DB.all('DB_Mentors').filter(function (m) { return m.DataType !== C.TEST && m.Active !== C.NO; });

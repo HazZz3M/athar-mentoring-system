@@ -110,7 +110,7 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   const savedRow = sheets.DB_Sessions.data.slice(2).find(r => r[sk.indexOf('Status')] === 'محفوظة');
   ok(!!savedRow, 'a finalized session exists for the autosave check');
   const r = savedRow ? call('saveDraft', savedRow[sk.indexOf('SessionID')], '{}') : { ok: true };
-  ok(!r.ok && /محفوظة/.test(r.error), 'autosave cannot overwrite a finalized session');
+  ok(r.ok && r.data.alreadySaved && sheets.DB_Sessions.data.slice(2).find(x => x[sk.indexOf('SessionID')] === savedRow[sk.indexOf('SessionID')])[sk.indexOf('Status')] === 'محفوظة', 'autosave never reopens or overwrites a finalized session (and raises no error)');
 }
 // ---- all DB_ tables come from one batch call per request (and per lock)
 {

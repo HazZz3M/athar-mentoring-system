@@ -73,7 +73,10 @@ throws(() => run(`apiFinalizeSession('${ctx4.session.SessionID}', ${base("{readi
 const res4 = run(`apiFinalizeSession('${ctx4.session.SessionID}', ${base("{newTasks:[{TaskID:'MK-A11',Deadline:'2026-11-01',OffStrategyReason:'العميلات يشترين عباية وطرحة معًا'}]}")})`);
 ok(res4.ok && res4.newTasks === 1 && res4.reviews === 2, 'valid session 4 saves');
 throws(() => run(`apiFinalizeSession('${ctx4.session.SessionID}', ${base('{}')})`), /محفوظة بالفعل/, 'a saved session can never be overwritten');
-throws(() => run(`apiSaveDraft('${ctx4.session.SessionID}', {})`), /محفوظة بالفعل/, 'drafts cannot touch saved sessions');
+{ const before = JSON.stringify(X.DB.tables.DB_TaskAssignments.filter(a => a.SessionID === ctx4.session.SessionID));
+  const r = run(`apiSaveDraft('${ctx4.session.SessionID}', {})`);
+  ok(r.alreadySaved && X.DB.tables.DB_Sessions.find(x => x.SessionID === ctx4.session.SessionID).Status === 'محفوظة'
+    && JSON.stringify(X.DB.tables.DB_TaskAssignments.filter(a => a.SessionID === ctx4.session.SessionID)) === before, 'an autosave never touches a saved session (no error either)'); }
 ok(T.DB_RoutineAssignments.filter(r => r.ProjectID === pA).length === 3, 'routines are one ongoing assignment each — not duplicated per week');
 ok(T.DB_RoutineOccurrences.filter(o => o.ProjectID === pA && o.RoutineID === 'R-MK01').length === 7 * 3, 'daily routine has one execution record per day across 3 review periods (21)');
 

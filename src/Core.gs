@@ -357,7 +357,13 @@ function apiSaveDraft(sessionId, draft) {
   return DB.withLock(function () {
     var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
     if (!s) throw AppError('الجلسة غير موجودة');
-    if (s.Status !== C.SES_DRAFT) throw AppError('الجلسة محفوظة بالفعل ولا يمكن تعديلها');
+    if (s.Status === C.SES_SAVED) {
+      // a page still open on a session saved meanwhile (another tab/device, a second press): keep its content for
+      // «تعديل الجلسة» instead of interrupting the mentor; pressing save on it saves the edits (apiFinalizeOrEdit)
+      if (json.length < 45000) DB.update('DB_Sessions', 'SessionID', sessionId, { DraftJSON: json });
+      return { ok: true, savedAt: DB.now(), alreadySaved: true };
+    }
+    if (s.Status !== C.SES_DRAFT) throw AppError('الجلسة غير متاحة للتعديل');
     var now = DB.now();
     DB.update('DB_Sessions', 'SessionID', sessionId, { DraftJSON: json, UpdatedAt: now });
     return { ok: true, savedAt: now };
@@ -516,12 +522,22 @@ function validateFinalize_(ctx, P) {
   return errs;
 }
 
+/**
+ * Save from the session page. If the session was already saved (open in another tab or device, a second press,
+ * a page left open) and it is still the project's latest session, the page's content replaces the earlier save —
+ * exactly as «تعديل الجلسة» then save.
+ */
+function apiFinalizeOrEdit(sessionId, P) {
+  var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
+  if (s && s.Status === C.SES_SAVED && !reopenCheck_(s)) apiReopenSession(sessionId);
+  return apiFinalizeSession(sessionId, P);
+}
 function apiFinalizeSession(sessionId, P) {
   return DB.withLock(function () {
     var L = lib_();
     var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
     if (!s) throw AppError('الجلسة غير موجودة');
-    if (s.Status !== C.SES_DRAFT) throw AppError('هذه الجلسة محفوظة بالفعل؛ لا يتم تعديل السجلات التاريخية');
+    if (s.Status !== C.SES_DRAFT) throw AppError('هذه الجلسة محفوظة بالفعل' + (reopenCheck_(s) ? '، ولا يمكن تعديلها: ' + reopenCheck_(s) : ''));
     P = P || {};
     P.sessionDate = isDate_(P.sessionDate) ? P.sessionDate : s.SessionDate;
     if (P.sessionDate !== s.SessionDate) { s.SessionDate = P.sessionDate; s.PlanStart = P.sessionDate; }
@@ -1342,7 +1358,7 @@ function apiSessionSheetsHtml(sessionIds) {
 
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
-  suggest: apiSuggest, finalize: apiFinalizeSession, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
+  suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
   sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 

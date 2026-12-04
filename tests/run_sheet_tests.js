@@ -271,6 +271,22 @@ console.log('== Moving projects to another mentor (coordinator tool)');
   ok(run(`apiAlignSessionMentors(['${sc.session.SessionID}'])`).length === 0, 'running it again changes nothing');
 }
 
+console.log('== Saving again a session already saved (second tab, second press, page left open)');
+{ const pq = run(`apiCreateProject({ProjectName:'مخبز سعاد',OwnerName:'سعاد علي',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const sq = run(`apiStartSession('${pq.ProjectID}','','2026-10-05')`);
+  const P1 = { profile: PF, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'المهمة الأولى' }], reviews: [], routineReviews: [] };
+  run(`API_.finalize('${sq.session.SessionID}', ${J(P1)})`);
+  const d = run(`apiSaveDraft('${sq.session.SessionID}', ${J(JSON.stringify({ note: 'late autosave' }))})`);
+  ok(d.ok && d.alreadySaved && X.DB.tables.DB_Sessions.find(x => x.SessionID === sq.session.SessionID).Status === 'محفوظة', 'autosave from a page left open: no error, the session stays saved');
+  run(`API_.finalize('${sq.session.SessionID}', ${J(Object.assign({}, P1, { newTasks: [{ TaskID: 'CUSTOM', TaskName: 'المهمة بعد التعديل' }], mentorSummary: 'تعديل' }))})`);
+  const t = X.DB.tables.DB_TaskAssignments.filter(a => a.SessionID === sq.session.SessionID);
+  ok(t.length === 1 && t[0].TaskName === 'المهمة بعد التعديل' && X.DB.tables.DB_Sessions.find(x => x.SessionID === sq.session.SessionID).MentorSummary === 'تعديل', 'pressing save again saves the edits (no duplicates)');
+  const s2 = run(`apiStartSession('${pq.ProjectID}','','2026-10-12')`);
+  let e = ''; try { run(`API_.finalize('${sq.session.SessionID}', ${J(P1)})`); } catch (x) { e = x.message; }
+  ok(/بعدها جلسة أحدث/.test(e) && X.DB.tables.DB_TaskAssignments.filter(a => a.SessionID === sq.session.SessionID)[0].TaskName === 'المهمة بعد التعديل', 'once a later session exists, the earlier one is not changed (and the message says why)');
+  run(`apiDiscardDraft('${s2.session.SessionID}')`);
+}
+
 console.log('== Coordinator sheets («متابعة المشروعات» / «سجل الجلسات»)');
 {
   const cd = run(`coordinatorData_('2026-12-02')`);

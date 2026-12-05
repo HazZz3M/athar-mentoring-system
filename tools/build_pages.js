@@ -3,7 +3,22 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const out = path.resolve(process.argv[2] || path.join(root, '_site'));
-const { apiUrl } = JSON.parse(fs.readFileSync(path.join(root, 'pages.config.json'), 'utf8'));
+const { apiUrl, redirectTo } = JSON.parse(fs.readFileSync(path.join(root, 'pages.config.json'), 'utf8'));
+// redirectTo set: the GitHub site is only a forwarder to the app's new home (old links and bookmarks keep working)
+if (redirectTo) {
+  const build = String(process.env.GITHUB_SHA || Date.now()).slice(0, 12);
+  const to = JSON.stringify(redirectTo);
+  const stub = '<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>متابعة المنتورينج</title>' +
+    '<meta name="robots" content="noindex"><script>location.replace(' + to + '+location.search+location.hash);</script></head>' +
+    '<body style="font-family:Tahoma,Arial;text-align:center;padding:40px">انتقل الموقع إلى <a href=' + to + '>' + redirectTo + '</a></body></html>';
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, 'index.html'), stub);
+  fs.writeFileSync(path.join(out, '404.html'), stub);
+  fs.writeFileSync(path.join(out, '.nojekyll'), '');
+  fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify({ build: build }));
+  console.log('built forwarder to', redirectTo);
+  return;
+}
 if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(apiUrl)) throw new Error('pages.config.json: apiUrl must be the Apps Script /exec URL');
 let html = fs.readFileSync(path.join(root, 'src', 'Index.html'), 'utf8');
 const build = String(process.env.GITHUB_SHA || Date.now()).slice(0, 12);

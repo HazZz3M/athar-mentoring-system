@@ -184,7 +184,7 @@ function call(fn){ var args=[].slice.call(arguments,1);
     if(window.google&&google.script&&google.script.run){ google.script.run.withSuccessHandler(done).withFailureHandler(function(e){rej(e)}).api(fn, JSON.stringify(args)); }
     else if(window.LocalAPI){ setTimeout(function(){ try{ done(window.LocalAPI(fn,args)); }catch(e){ rej(e);} },60); }
     else if(window.ATHAR_API){ // GitHub Pages: plain POST (text/plain = no CORS preflight) to the Apps Script web app
-      fetch(window.ATHAR_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,user:mentorLabel()})})
+      fetch(window.ATHAR_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,user:mentorLabel(),host:location.hostname})})
         .then(function(r){return r.text()}).then(function(t){try{done(t)}catch(e){rej(new Error('رد غير متوقع من الخادم'))}},function(){rej(new Error('تعذر الاتصال بالخادم — تأكد من الإنترنت وأعد المحاولة'))}); }
     else rej(new Error('لا يوجد اتصال بالخادم'));
   });

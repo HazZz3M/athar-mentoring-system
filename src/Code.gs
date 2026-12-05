@@ -51,8 +51,29 @@ function doPost(e) {
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) { body = {}; }
   WEB_REQUEST_ = true;
   REQUEST_USER_ = String(body.user || '').slice(0, 120);
+  try { noteHost_(String(body.host || 'صفحة قديمة'), REQUEST_USER_); } catch (x) { /* counting visits never blocks a request */ }
   var out = body.fn ? api(String(body.fn), JSON.stringify(body.args || [])) : JSON.stringify({ ok: false, error: 'طلب غير صالح' });
   return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Which address the mentors work from (athareg.com, the old GitHub page, or a page opened before the move, which sends
+ * no host). Kept per address: last request and each mentor's last request; written at most every 5 minutes per mentor.
+ */
+function noteHost_(host, user) {
+  host = host.slice(0, 60); user = user || '—';
+  var P = PropertiesService.getScriptProperties(), all = {};
+  try { all = JSON.parse(P.getProperty('HOST_SEEN') || '{}'); } catch (x) { all = {}; }
+  var h = all[host] || (all[host] = { last: 0, users: {} }), now = Date.now();
+  if (now - (h.users[user] || 0) < 5 * 60 * 1000) return;
+  h.last = now; h.users[user] = now;
+  P.setProperty('HOST_SEEN', JSON.stringify(all));
+}
+function hostStats_() {
+  var all = {}; try { all = JSON.parse(PropertiesService.getScriptProperties().getProperty('HOST_SEEN') || '{}'); } catch (x) { all = {}; }
+  var tz = Session.getScriptTimeZone(), f = function (t) { return Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd HH:mm'); }, out = {};
+  Object.keys(all).forEach(function (k) { var u = all[k].users; out[k] = { last: f(all[k].last), users: Object.keys(u).sort(function (a, b) { return u[b] - u[a]; }).map(function (n) { return n + ' — ' + f(u[n]); }) }; });
+  return out;
 }
 
 /** Single bridge used by the UI: google.script.run.api(fn, JSON.stringify(args)) */
@@ -62,6 +83,7 @@ function api(fn, argsJson) {
     var args = argsJson ? JSON.parse(argsJson) : [];
     var ext = { savePlanPdf: savePlanPdf_, loadTestData: loadTestData_, deleteTestData: deleteTestData_, webAppUrl: webAppUrl_,
       refreshCoordinator: function () { refreshCoordinatorSheets_(); return true; },
+      hostStats: hostStats_,
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };

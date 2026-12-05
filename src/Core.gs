@@ -803,6 +803,30 @@ function alignSessionMentors_(sessionIds) {
   DB.insert('DB_SessionHistory', logs);
   return out;
 }
+/**
+ * «نقل المشروعات» from the page (advanced mode): move any number of projects to an existing mentor, or to a new one
+ * created on the spot (newMentorName; an existing mentor with the same name is reused). With alignSaved the projects'
+ * saved sessions are put under the new mentor too (drafts always move). Returns what changed.
+ */
+function apiMovePage(o) {
+  o = o || {};
+  var ids = (o.projectIds || []).filter(Boolean), name = str_(o.newMentorName), mentorId = str_(o.mentorId), created = null;
+  if (!ids.length) throw AppError('اختر مشروعًا واحدًا على الأقل');
+  if (name) {
+    var norm = function (x) { return str_(x).replace(/\s+/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه'); };
+    var same = DB.all('DB_Mentors').filter(function (m) { return m.DataType !== C.TEST && norm(m.MentorName) === norm(name); })[0];
+    if (same) mentorId = same.MentorID; else { created = apiCreateMentor({ MentorName: name }); mentorId = created.MentorID; }
+  }
+  if (!mentorId) throw AppError('اختر المنتور الجديد أو اكتب اسم منتور جديد');
+  var r = apiMoveProjects(ids, mentorId), sessions = 0;
+  if (o.alignSaved) {
+    var set = {}; ids.forEach(function (id) { set[id] = 1; });
+    var sids = DB.all('DB_Sessions').filter(function (s) { return set[s.ProjectID] && s.Status === C.SES_SAVED; }).map(function (s) { return s.SessionID; });
+    sessions = apiAlignSessionMentors(sids).length;
+  }
+  r.mentorId = mentorId; r.created = !!created; r.sessions = sessions;
+  return r;
+}
 function apiAlignSessionMentors(sessionIds) { return DB.withLock(function () { return alignSessionMentors_(sessionIds); }); }
 
 /** What the «نقل مشروعات» window lists: every project with its current mentor, and the mentors. */
@@ -1359,7 +1383,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

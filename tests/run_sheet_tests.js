@@ -271,6 +271,22 @@ console.log('== Moving projects to another mentor (coordinator tool)');
   ok(run(`apiAlignSessionMentors(['${sc.session.SessionID}'])`).length === 0, 'running it again changes nothing');
 }
 
+console.log('== «نقل المشروعات» from the page (advanced mode)');
+{ const pd = run(`apiCreateProject({ProjectName:'مخبز هدى',OwnerName:'هدى',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const pe = run(`apiCreateProject({ProjectName:'مخبز دعاء',OwnerName:'دعاء',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const sd = run(`apiStartSession('${pd.ProjectID}','','2026-10-05')`);
+  run(`apiFinalizeSession('${sd.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة' }], reviews: [], routineReviews: [] })})`);
+  const r = run(`API_.movePage({projectIds:['${pd.ProjectID}','${pe.ProjectID}'], newMentorName:'منتور ثالث', alignSaved:true})`);
+  const m3 = X.DB.tables.DB_Mentors.find(m => m.MentorName === 'منتور ثالث');
+  ok(r.created && m3 && r.mentorId === m3.MentorID && r.moved.length === 2, 'new mentor created and the projects moved to them in one go');
+  ok(X.DB.tables.DB_Sessions.find(x => x.SessionID === sd.session.SessionID).MentorID === m3.MentorID && r.sessions === 1, 'saved sessions follow when asked');
+  const r2 = run(`API_.movePage({projectIds:['${pe.ProjectID}'], newMentorName:'  منتور  ثالث '})`);
+  ok(!r2.created && r2.mentorId === m3.MentorID && X.DB.tables.DB_Mentors.filter(m => m.MentorName === 'منتور ثالث').length === 1, 'same name again reuses the mentor (no duplicate)');
+  run(`API_.movePage({projectIds:['${pd.ProjectID}'], mentorId:'${mentor.MentorID}'})`);
+  ok(X.DB.tables.DB_Projects.find(x => x.ProjectID === pd.ProjectID).MentorID === mentor.MentorID && X.DB.tables.DB_Sessions.find(x => x.SessionID === sd.session.SessionID).MentorID === m3.MentorID, 'without alignSaved, saved sessions keep their mentor');
+  let e = ''; try { run(`API_.movePage({projectIds:['${pd.ProjectID}']})`); } catch (x) { e = x.message; } ok(/المنتور الجديد/.test(e), 'no target mentor refused');
+}
+
 console.log('== Saving again a session already saved (second tab, second press, page left open)');
 { const pq = run(`apiCreateProject({ProjectName:'مخبز سعاد',OwnerName:'سعاد علي',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const sq = run(`apiStartSession('${pq.ProjectID}','','2026-10-05')`);

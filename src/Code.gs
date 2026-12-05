@@ -67,7 +67,7 @@ function api(fn, argsJson) {
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
     // keep the coordinator's sheets current: rebuilt after every saved session (a failure here never blocks the save)
-    if (fn === 'finalize' || fn === 'reopenSession') { try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); } }
+    if (fn === 'finalize' || fn === 'reopenSession' || fn === 'movePage') { try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); } }
     return JSON.stringify({ ok: true, data: data });
   } catch (err) {
     console.error(fn, err && err.stack);

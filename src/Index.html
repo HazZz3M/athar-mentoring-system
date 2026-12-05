@@ -164,6 +164,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
     <button class="navb smp" data-act="home" id="nav-home">مشروعاتي</button>
     <button class="navb adv" data-act="nav" data-v="projects" id="nav-projects">المشروعات</button>
     <button class="navb adv" data-act="nav" data-v="dashboard" id="nav-dashboard">لوحة المؤشرات</button>
+    <button class="navb adv" data-act="nav" data-v="move" id="nav-move">نقل المشروعات</button>
     <button class="navb" data-act="records" id="nav-records">السجلات</button>
     <button class="navb" data-act="blankSheet" id="nav-blank">نموذج فارغ للطباعة</button>
     <span class="grow"></span>
@@ -246,8 +247,8 @@ function init(){
     if(S.mode==='simple'){S.projects=b.projects||[];S.view='home';render();return;}
     S.needPick=true;go('projects');});
 }
-function go(v){if(S.view==='session'&&v!=='session'&&S.dirty){saveDraft(true);}S.view=v;['projects','dashboard'].forEach(function(n){document.getElementById('nav-'+n).classList.toggle('on',n===v||(n==='projects'&&(v==='journey'||v==='session'||v==='plan')))});
-  if(v==='projects')loadProjects();else if(v==='dashboard')loadDash();else if(v==='records')loadRecords();else render();window.scrollTo(0,0);}
+function go(v){if(S.view==='session'&&v!=='session'&&S.dirty){saveDraft(true);}S.view=v;['projects','dashboard','move'].forEach(function(n){document.getElementById('nav-'+n).classList.toggle('on',n===v||(n==='projects'&&(v==='journey'||v==='session'||v==='plan')))});
+  if(v==='projects')loadProjects();else if(v==='move')loadMove();else if(v==='dashboard')loadDash();else if(v==='records')loadRecords();else render();window.scrollTo(0,0);}
 function render(){var a=document.getElementById('app'),f=document.getElementById('foot');f.innerHTML='';
   document.body.classList.toggle('simple',S.mode==='simple');var mb=document.getElementById('modeBtn');if(mb)mb.textContent=S.mode==='simple'?'وضع متقدم':'الوضع البسيط';
   var who=document.getElementById('whoami');if(who){var me=S.boot&&S.mentorId?S.boot.mentors.filter(function(m){return m.MentorID===S.mentorId})[0]:null;who.innerHTML=me?esc(me.MentorName)+' · <a href="#" data-act="changeMentor">تغيير</a>':'';}
@@ -256,7 +257,7 @@ function render(){var a=document.getElementById('app'),f=document.getElementById
   if(S.view==='records'){a.innerHTML=vRecords();f.innerHTML=vRecBar();return;}
   if(S.view==='home'){a.innerHTML=vHome();return;}if(S.view==='ss'){if(S.ssErr&&S.ssLocal){S.ssErr=ssChecks();if(!S.ssErr.length)S.ssErr=null;}a.innerHTML=vSS();f.innerHTML=vSSBar();markErrs();return;}
   if(S.view==='projects')a.innerHTML=vProjects();else if(S.view==='journey')a.innerHTML=vJourney();else if(S.view==='session'){a.innerHTML=vSession();f.innerHTML=vFoot();}
-  else if(S.view==='plan')a.innerHTML=vPlan();else if(S.view==='dashboard')a.innerHTML=vDash();
+  else if(S.view==='plan')a.innerHTML=vPlan();else if(S.view==='dashboard')a.innerHTML=vDash();else if(S.view==='move')a.innerHTML=vMove();
   if(S.view==='plan'&&S.plan){var fr=document.getElementById('planFrame');if(fr)fr.srcdoc=(S.mode==='simple'||S.plan.mode==='a4'||S.plan.fromRecords||S.plan.blank)&&S.plan.a4?S.plan.a4:S.plan.html;}}
 
 /* ============================================================ projects */
@@ -806,27 +807,59 @@ function ssFinalize(){var e=ssChecks();S.ssErr=e.length?e:null;S.ssLocal=true;if
   var sid=S.ctx.session.SessionID,P=ssPayload();P.draftJSON=JSON.stringify(S.d);run(call('finalize',sid,P),'حفظ الجلسة…').then(function(){S.dirty=false;S.ssErr=null;S.editingSid=null;toast('تم حفظ الجلسة');S.ctx=null;S.d=null;openSheet(sid);},
     function(err){S.ssLocal=false;S.ssErr=((err&&err.details)||[String(err&&err.message||err)]).map(function(m){return {m:m}});closeModal();render();jumpTo('ssErrBox');});}
 
+
+/* ============================================================ move projects (advanced mode) */
+function loadMove(){S.mv=S.mv||{q:'',from:'',sel:{},to:'',newName:'',align:true,done:null};run(call('listProjects',{includeTest:S.includeTest}),'تحميل المشروعات…').then(function(p){S.projects=p;render();});}
+function mvList(){var m=S.mv,q=m.q.trim();return S.projects.filter(function(p){return (S.includeTest||p.DataType!=='تجريبي')&&(!m.from||p.MentorID===m.from)&&(!q||(p.OwnerName+' '+p.ProjectName+' '+p.ProjectID).indexOf(q)>=0)});}
+function mvCount(n){return n===1?'مشروع واحد':n===2?'مشروعين':n<11?n+' مشروعات':n+' مشروعًا';}
+function vMove(){var m=S.mv,list=mvList(),ms=S.boot.mentors.filter(function(x){return S.includeTest||x.DataType!=='تجريبي'}),n=Object.keys(m.sel).length,cnt={};
+  S.projects.forEach(function(p){cnt[p.MentorID]=(cnt[p.MentorID]||0)+1});
+  var opt=function(cur,all){return (all?'<option value="">كل المنتورين</option>':'<option value="">اختر المنتور…</option>')+ms.map(function(x){return '<option value="'+esc(x.MentorID)+'"'+(cur===x.MentorID?' selected':'')+'>'+esc(x.MentorName)+(all?' ('+(cnt[x.MentorID]||0)+')':'')+'</option>'}).join('')+(all?'':'<option value="__new"'+(cur==='__new'?' selected':'')+'>+ منتور جديد…</option>');};
+  var h='<h2>نقل المشروعات لمنتور آخر</h2><div class="card"><div class="grid g2">'+
+    '<div><label class="f">ابحث باسم صاحب المشروع</label><input type="text" data-act="mvq" id="mvq" value="'+esc(m.q)+'" placeholder="مثال: اسماء…"></div>'+
+    '<div><label class="f">المنتور الحالي</label><select data-act="mvf" data-k="from">'+opt(m.from,true)+'</select></div></div>'+
+    '<div class="row sm" style="margin:10px 0 4px"><span class="grow mut">'+(n?'تم تحديد '+mvCount(n):'لم يتم تحديد مشروعات')+' · الظاهر: '+list.length+'</span><button class="btn sm sec" data-act="mvAll">تحديد الظاهر</button><button class="btn sm sec" data-act="mvNone">إلغاء التحديد</button></div>'+
+    '<div class="tbl" style="max-height:420px;overflow:auto"><table class="t"><tr><th style="width:34px"></th><th>صاحب المشروع</th><th>المنتور الحالي</th><th>الجلسات</th><th>الدورة</th></tr>'+
+    (list.length?list.map(function(p){return '<tr><td><input type="checkbox" data-act="mvSel" data-v="'+esc(p.ProjectID)+'"'+(m.sel[p.ProjectID]?' checked':'')+'></td><td>'+esc(p.OwnerName||p.ProjectName)+'</td><td>'+esc(p.MentorName||'—')+'</td><td>'+(p.SessionsCount||0)+(p.DraftSessionID?' + مسودة':'')+'</td><td class="sm">'+esc(p.Round||'')+'</td></tr>'}).join(''):'<tr><td colspan="5" class="mut" style="text-align:center;padding:16px">لا توجد نتائج</td></tr>')+'</table></div></div>';
+  var ok=n&&(m.to==='__new'?m.newName.trim():m.to);
+  h+='<div class="card"><div class="grid g2"><div><label class="f">المنتور الجديد</label><select data-act="mvf" data-k="to">'+opt(m.to,false)+'</select></div>'+
+    (m.to==='__new'?'<div><label class="f">اسم المنتور الجديد</label><input type="text" data-act="mvn" id="mvn" value="'+esc(m.newName)+'" placeholder="الاسم كما سيظهر للمنتورين"></div>':'<div></div>')+'</div>'+
+    '<label class="sm" style="display:block;margin:10px 0"><input type="checkbox" data-act="mvAlign"'+(m.align?' checked':'')+'> نقل الجلسات المحفوظة أيضًا باسم المنتور الجديد (المسودات تنتقل دائمًا)</label>'+
+    '<button class="btn" data-act="mvGo"'+(ok?'':' disabled')+'>'+(ok?'نقل '+mvCount(n)+' إلى '+esc(m.to==='__new'?m.newName.trim():(ms.filter(function(x){return x.MentorID===m.to})[0]||{}).MentorName||''):'نقل')+'</button>'+
+    (m.done?'<div class="card" style="margin-top:10px;background:#e6f4ea;color:#1e6b34">'+m.done+'</div>':'')+'</div>';
+  return h;}
+function mvGo(){var m=S.mv,ids=Object.keys(m.sel),isNew=m.to==='__new',o={projectIds:ids,alignSaved:!!m.align};if(isNew)o.newMentorName=m.newName.trim();else o.mentorId=m.to;
+  run(call('movePage',o),'نقل المشروعات…').then(function(r){
+    if(r.created){S.boot.mentors.push({MentorID:r.mentorId,MentorName:r.mentor,DataType:'فعلي'});var sel=document.getElementById('mentorSel');if(sel)sel.insertAdjacentHTML('beforeend','<option value="'+esc(r.mentorId)+'">'+esc(r.mentor)+'</option>');}
+    m.done='تم نقل '+mvCount(r.moved.length)+' إلى «'+esc(r.mentor)+'»'+(r.created?' (منتور جديد)':'')+(r.sessions?' · وانتقلت معها '+(r.sessions===1?'جلسة محفوظة':r.sessions===2?'جلستان محفوظتان':r.sessions+(r.sessions<11?' جلسات محفوظة':' جلسة محفوظة')):'')+(r.drafts?' · و'+(r.drafts===1?'مسودة':r.drafts+(r.drafts===2?' مسودتان':r.drafts<11?' مسودات':' مسودة')):'')+(ids.length>r.moved.length?' · '+(ids.length-r.moved.length)+' كانت مع المنتور نفسه بالفعل':'')+'.';
+    m.sel={};m.to=r.mentorId;m.newName='';toast('تم النقل');return call('listProjects',{includeTest:S.includeTest}).then(function(p){S.projects=p;keepScroll(render);});});}
+
 /* ============================================================ events */
 document.addEventListener('input',function(e){var b=e.target.getAttribute('data-bind');if(b&&S.d){var v=e.target.value;setP(S.d,b,v);S.dirty=true;
   if(/BeforeValue|AfterValue|kpiValues/.test(b)){clearTimeout(window._rr);window._rr=setTimeout(function(){keepScroll(render)},700);}}
   var a=e.target.getAttribute('data-act');if(a==='searchProjects'){S.q=e.target.value;clearTimeout(window._sq);window._sq=setTimeout(function(){keepScroll(render);var x=document.getElementById('pq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250);}
   if(a==='rq'){S.rec.q=e.target.value;clearTimeout(window._rq);window._rq=setTimeout(function(){keepScroll(render);var x=document.getElementById('rq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250);}
   if(a==='rmq'){S.rmf.q=e.target.value;clearTimeout(window._rmq);window._rmq=setTimeout(function(){keepScroll(render);var x=document.getElementById('rmq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},300);}
+  if(a==='mvq'){S.mv.q=e.target.value;clearTimeout(window._mvq);window._mvq=setTimeout(function(){keepScroll(render);var x=document.getElementById('mvq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250);}
+  if(a==='mvn'){S.mv.newName=e.target.value;clearTimeout(window._mvn);window._mvn=setTimeout(function(){keepScroll(render);var x=document.getElementById('mvn');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},300);}
   if(a==='jsearch'){S.jf.q=e.target.value;clearTimeout(window._jq);window._jq=setTimeout(function(){keepScroll(render);var x=document.getElementById('jq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},300);}});
 document.addEventListener('change',function(e){var t=e.target,a=t.getAttribute('data-act'),b=t.getAttribute('data-bind');
   if(b&&S.d){setP(S.d,b,t.value);S.dirty=true;if(t.tagName==='SELECT'||/Deadline|Date|planEnd/.test(b))keepScroll(render);}
   if(a==='mentor'){S.mentorId=t.value;if(window.ATHAR_API&&t.value)lsSet('athar_mentor',t.value);if(S.view==='dashboard')loadDash();else if(S.view==='projects')render();}
-  if(a==='toggleTest'){S.includeTest=t.checked;if(S.view==='dashboard')loadDash();else loadProjects();}
+  if(a==='toggleTest'){S.includeTest=t.checked;if(S.view==='dashboard')loadDash();else if(S.view==='move')loadMove();else loadProjects();}
   if(a==='jf'){S.jf[t.getAttribute('data-k')]=t.value;var all=t.value?1:0;if(all)S.journey.sessions.forEach(function(s){S.openCards['ses_'+s.SessionID]=1});render();}
   if(a==='df'||a==='dfi'){S.df[t.getAttribute('data-k')]=t.value;if(a==='df')loadDash();}
   if(a==='rmf'){S.rmf[t.getAttribute('data-k')]=t.value;keepScroll(render);}
   if(a==='recf'){S.rec[t.getAttribute('data-k')]=t.value;keepScroll(render);}
+  if(a==='mvf'){S.mv[t.getAttribute('data-k')]=t.value;S.mv.done=null;keepScroll(render);if(t.getAttribute('data-k')==='to'&&t.value==='__new'){var x=document.getElementById('mvn');if(x)x.focus();}}
+  if(a==='mvSel'){if(t.checked)S.mv.sel[t.getAttribute('data-v')]=1;else delete S.mv.sel[t.getAttribute('data-v')];S.mv.done=null;keepScroll(render);}
+  if(a==='mvAlign'){S.mv.align=t.checked;}
   if(a==='recSel'){S.rec.sel[t.getAttribute('data-v')]=t.checked?1:0;keepScroll(render);}});
 function keepScroll(fn){var y=window.scrollY;fn();window.scrollTo(0,y);}
 document.addEventListener('click',function(e){var el=e.target.closest('[data-act]');if(!el)return;var a=el.getAttribute('data-act'),v=el.getAttribute('data-v');
   if(el.tagName==='SELECT'||(el.tagName==='INPUT'&&el.type!=='checkbox'&&el.type!=='button'))return;if(el.type==='checkbox')return;
   var H=window.__H={
-  nav:function(){go(v)},closeModal:closeModal,modalBg:function(){if(e.target===el)closeModal()},newProject:newProjectForm,saveProject:saveProject,openProject:function(){openProject(v)},
+  nav:function(){go(v)},mvAll:function(){mvList().forEach(function(p){S.mv.sel[p.ProjectID]=1});S.mv.done=null;keepScroll(render)},mvNone:function(){S.mv.sel={};S.mv.done=null;keepScroll(render)},mvGo:mvGo,closeModal:closeModal,modalBg:function(){if(e.target===el)closeModal()},newProject:newProjectForm,saveProject:saveProject,openProject:function(){openProject(v)},
   jtab:function(){S.jtab=v;render()},toggle:function(){S.openCards[v]=!S.openCards[v];keepScroll(render)},
   expandAll:function(){S.journey.sessions.forEach(function(s){S.openCards['ses_'+s.SessionID]=1});render()},collapseAll:function(){S.openCards={};render()},
   startSession:startSession,openPlan:function(){openPlan(v)},backToJourney:function(){if(S.view==='session'&&S.dirty)saveDraft(true);openProject((S.ctx||S.journey).project.ProjectID)},
@@ -861,7 +894,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   readiness:function(){S.d.readiness=v;S.dirty=true;keepScroll(render)},
   finalize:finalize,discard:function(){if(!confirm('حذف المسودة؟ لن تتأثر أي جلسة محفوظة.'))return;run(call('discardDraft',S.ctx.session.SessionID)).then(function(){S.dirty=false;if(S.mode==='simple'){S.view='home';S.ctx=null;S.d=null;refreshHome();}else openProject(S.ctx.project.ProjectID)})},
   printPlan:function(){var f=document.getElementById('planFrame'),p=S.plan;printHtml((S.mode==='simple'||p.mode==='a4'||p.fromRecords||p.blank)&&p.a4?p.a4:p.html,f)},
-  records:function(){if(S.view==='ss'&&S.dirty)saveDraft(true);if(S.view==='session'&&S.dirty)saveDraft(true);S.ctx=null;S.d=null;S.plan=null;S.view='records';['projects','dashboard'].forEach(function(n){var b=document.getElementById('nav-'+n);if(b)b.classList.remove('on')});loadRecords()},
+  records:function(){if(S.view==='ss'&&S.dirty)saveDraft(true);if(S.view==='session'&&S.dirty)saveDraft(true);S.ctx=null;S.d=null;S.plan=null;S.view='records';['projects','dashboard','move'].forEach(function(n){var b=document.getElementById('nav-'+n);if(b)b.classList.remove('on')});loadRecords()},
   blankSheet:function(){var back=S.view==='plan'?'home':S.view;var prev=S.view!=='plan'?S.plan:S.planPrev;
     var show=function(h){S.planPrev=prev;S.plan={a4:h,mode:'a4',blank:true,back:back};S.view='plan';render();window.scrollTo(0,0)};
     if(S.blankHtml){show(S.blankHtml);return;}run(call('blankSheetHtml'),'تجهيز النموذج…').then(function(h){S.blankHtml=h;show(h)})},

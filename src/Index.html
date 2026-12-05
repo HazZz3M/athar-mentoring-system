@@ -928,7 +928,14 @@ function payload(){var d=S.d,c=S.ctx;return {profile:d.profile||{},sessionDate:d
   diagnosis:{ProblemID:d.diagnosis.ProblemID,ContinuedFocus:d.diagnosis.ContinuedFocus,causes:Object.keys(d.diagnosis.causes).map(function(k){return {CauseID:k,Classification:d.diagnosis.causes[k].Classification,EvidenceNote:d.diagnosis.causes[k].EvidenceNote}})},
   strategy:d.strategy,newTasks:d.newTasks,newRoutines:d.newRoutines};}
 function finalize(){var sid=S.ctx.session.SessionID,pid=S.ctx.project.ProjectID,P=payload();P.draftJSON=JSON.stringify(S.d);run(call('finalize',sid,P),'حفظ الجلسة…').then(function(){S.dirty=false;toast('تم حفظ الجلسة');return call('journey',pid)}).then(function(j){S.journey=j;S.ctx=null;S.d=null;openPlan(sid);});}
-init();
+/* The app moved to athareg.com: the GitHub copy sends visitors there once that page is live. Checked only when the page
+   opens (never mid-session): live.js on the new site sets ATHAR_NEW_LIVE; if it is missing or slow, the page opens here as usual. */
+var NEW_HOME='https://athareg.com/R4G-Mentoring/';
+(function(){var started=false,start=function(){if(!started){started=true;init();}};
+  if(!/github\.io$/.test(location.hostname)){start();return;}
+  var sc=document.createElement('script');sc.src=NEW_HOME+'live.js?t='+Date.now();
+  sc.onload=function(){if(window.ATHAR_NEW_LIVE&&!started){started=true;location.replace(NEW_HOME+location.search+location.hash);}else start();};
+  sc.onerror=start;setTimeout(start,4000);document.head.appendChild(sc);})();
 </script>
 </body>
 </html>

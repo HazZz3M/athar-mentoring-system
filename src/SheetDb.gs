@@ -54,30 +54,82 @@ function SheetDb_() {
     if (s.length > 49000) s = s.slice(0, 49000);   // Google Sheets cell limit is 50,000 characters
     return s;
   }
-  /** All DB_ tables in ONE Sheets API call (advanced service) instead of one read per sheet. Falls back to per-sheet reads. */
+  /**
+   * All DB_ tables in ONE Sheets API call (advanced service) instead of one read per sheet. Falls back to per-sheet reads.
+   * Big internal JSON columns (SHEETDB_HEAVY: a saved page / undo data per session) are left out of that read — they grow
+   * with every session and almost no call needs them. Their positions come from the header kept in the script cache;
+   * the header row is read in the same batch, so a moved column is noticed and the table is simply re-read whole.
+   * A heavy value is loaded (the whole column, in one read) the first time any row's value is used.
+   */
   var batchTried = false;
+  function heavyCols(t, keys) { var h = SHEETDB_HEAVY[t] || [], out = []; keys.forEach(function (k, j) { if (h.indexOf(k) >= 0) out.push(j); }); return out; }
+  function colA1(n) { var s = ''; n++; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
   function preloadDb() {
     if (batchTried) return; batchTried = true;
     if (typeof Sheets === 'undefined' || !Sheets.Spreadsheets) return;
     var names = DB_TABLES.filter(function (t) { return !cache[t]; });
     if (!names.length) return;
+    var hdr = hdrCacheGet_(), ranges = [], plan = [];
+    names.forEach(function (t) {
+      var keys = hdr && hdr[t], skip = keys ? heavyCols(t, keys) : [];
+      if (!skip.length) { plan.push({ t: t, full: ranges.length }); ranges.push("'" + t + "'!A1:ZZ"); return; }
+      var segs = [], from = 0;   // contiguous column runs between the heavy columns, data rows only
+      skip.concat([keys.length]).forEach(function (c) { if (c > from) segs.push([from, c - 1]); from = c + 1; });
+      var p = { t: t, keys: keys, skip: skip, head: ranges.length, segs: [] };
+      ranges.push("'" + t + "'!A1:ZZ" + SHEETDB_HEADER_ROWS);
+      segs.forEach(function (sg) { p.segs.push({ from: sg[0], at: ranges.length }); ranges.push("'" + t + "'!" + colA1(sg[0]) + (SHEETDB_HEADER_ROWS + 1) + ':' + colA1(sg[1])); });
+      plan.push(p);
+    });
     try {
-      var resp = Sheets.Spreadsheets.Values.batchGet(ss.getId(), { ranges: names.map(function (t) { return "'" + t + "'!A1:ZZ"; }),
-        valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER' });
-      (resp.valueRanges || []).forEach(function (vr, i) { cache[names[i]] = build(vr.values || [], true); });
+      var resp = Sheets.Spreadsheets.Values.batchGet(ss.getId(), { ranges: ranges, valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER' });
+      var vr = resp.valueRanges || [], seen = {};
+      plan.forEach(function (p) {
+        if (p.full !== undefined) { cache[p.t] = build((vr[p.full] || {}).values || [], true); seen[p.t] = cache[p.t].keys; return; }
+        var head = (vr[p.head] || {}).values || [], keys = (head[SHEETDB_HEADER_ROWS - 1] || []).map(function (k) { return String(k).trim(); });
+        while (keys.length && !keys[keys.length - 1]) keys.pop();
+        seen[p.t] = keys;
+        if (keys.join('|') !== p.keys.join('|')) return;   // columns changed since cached → load() reads this table whole
+        var n = 0, parts = p.segs.map(function (sg) { var v = (vr[sg.at] || {}).values || []; n = Math.max(n, v.length); return { from: sg.from, v: v }; });
+        var all = head.slice(0, SHEETDB_HEADER_ROWS);
+        for (var i = 0; i < n; i++) { var r = []; parts.forEach(function (pt) { var src = pt.v[i] || []; for (var j = 0; j < src.length; j++) r[pt.from + j] = src[j]; }); all.push(r); }
+        cache[p.t] = build(all, true, p.skip, p.t);
+      });
+      var upd = false; names.forEach(function (t) { if (SHEETDB_HEAVY[t] && seen[t] && (!hdr || !hdr[t] || hdr[t].join('|') !== seen[t].join('|'))) { hdr = hdr || {}; hdr[t] = seen[t]; upd = true; } });
+      if (upd) hdrCachePut_(hdr);
     } catch (e) { console.warn('batchGet failed, per-sheet reads', e && e.message); }
   }
-  function build(all, serial) {
+  /** Loads the left-out heavy columns of table t for every row (one read), then the getters return plain values. */
+  function loadHeavy(t) {
+    var c = cache[t]; if (!c || !c.lazy) return;
+    var cols = c.lazy, sh = sheet(t), last = sh.getLastRow(), byRow = {}, lo = Math.min.apply(null, cols), hi = Math.max.apply(null, cols);
+    c.lazy = null;
+    if (last > SHEETDB_HEADER_ROWS) {
+      var vals = sh.getRange(SHEETDB_HEADER_ROWS + 1, lo + 1, last - SHEETDB_HEADER_ROWS, hi - lo + 1).getValues();
+      vals.forEach(function (r, i) { byRow[i + SHEETDB_HEADER_ROWS + 1] = r; });
+    }
+    c.rows.forEach(function (o) {
+      var r = byRow[o._row] || [];
+      cols.forEach(function (j) { var k = c.keys[j]; if (o.__lazy && o.__lazy[k]) { delete o[k]; o[k] = fromCell(k, r[j - lo]); } });
+      delete o.__lazy;
+    });
+  }
+  function lazyProp(o, t, k) {
+    o.__lazy = o.__lazy || {}; o.__lazy[k] = true;
+    Object.defineProperty(o, k, { enumerable: true, configurable: true,
+      get: function () { loadHeavy(t); return o.__lazy && o.__lazy[k] ? '' : o[k]; },
+      set: function (v) { delete o[k]; o[k] = v; if (o.__lazy) delete o.__lazy[k]; } });
+  }
+  function build(all, serial, lazyCols, t) {
     var keys = (all[SHEETDB_HEADER_ROWS - 1] || []).map(function (k) { return String(k).trim(); });
     while (keys.length && !keys[keys.length - 1]) keys.pop();
-    var rows = [];
+    var rows = [], tn = t;
     all.slice(SHEETDB_HEADER_ROWS).forEach(function (r, i) {
       if (r[0] === '' || r[0] === null || r[0] === undefined) return;
       var o = { _row: i + SHEETDB_HEADER_ROWS + 1 };
-      keys.forEach(function (k, j) { if (k) o[k] = fromCell(k, r[j], serial); });
+      keys.forEach(function (k, j) { if (!k) return; if (lazyCols && lazyCols.indexOf(j) >= 0) lazyProp(o, tn, k); else o[k] = fromCell(k, r[j], serial); });
       rows.push(o);
     });
-    return { keys: keys, rows: rows };
+    return { keys: keys, rows: rows, lazy: lazyCols && lazyCols.length ? lazyCols : null };
   }
   function load(t) {   // ONE read per table (or one batch for all DB_ tables): row 2 = keys, data from row 3
     if (cache[t]) return cache[t];
@@ -99,12 +151,29 @@ function SheetDb_() {
     cache[t] = { keys: keys, rows: rows };
     return cache[t];
   }
-  function strip(r) { var o = {}; Object.keys(r).forEach(function (k) { if (k !== '_row') o[k] = r[k]; }); return o; }
+  function strip(r) {   // a copy without _row; a heavy value not loaded yet stays lazy in the copy too
+    var o = {};
+    Object.keys(r).forEach(function (k) {
+      if (k === '_row' || k === '__lazy') return;
+      if (r.__lazy && r.__lazy[k]) Object.defineProperty(o, k, { enumerable: true, configurable: true, get: function () { return r[k]; }, set: function (v) { delete o[k]; o[k] = v; } });
+      else o[k] = r[k];
+    });
+    return o;
+  }
   /** Library tables change rarely: kept in the script cache (refreshed on any edit of a LIB_ sheet, on setup, or after 6 h). */
   function libTables(list) {
     var ver = libVersion_(), key = 'athar_lib_' + ver, hit = libCacheGet_(key);
     if (hit) { list.forEach(function (t) { if (hit[t]) cache[t] = { keys: hit[t].keys, rows: hit[t].rows.map(function (r) { var o = {}; hit[t].keys.forEach(function (k, j) { if (k) o[k] = r[j]; }); return o; }) }; }); return hit; }
     var out = {};
+    try {   // cache miss: all library sheets in one Sheets API call instead of one read per sheet
+      if (typeof Sheets !== 'undefined' && Sheets.Spreadsheets) {
+        var need = list.filter(function (t) { return !cache[t] && ss.getSheetByName(t); });
+        if (need.length) {
+          var resp = Sheets.Spreadsheets.Values.batchGet(ss.getId(), { ranges: need.map(function (t) { return "'" + t + "'!A1:ZZ"; }), valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER' });
+          (resp.valueRanges || []).forEach(function (vr, i) { cache[need[i]] = build(vr.values || [], true); });
+        }
+      }
+    } catch (e) { console.warn('library batchGet failed', e && e.message); }
     list.forEach(function (t) { try { var c = load(t); out[t] = { keys: c.keys, rows: c.rows.map(function (o) { return c.keys.map(function (k) { return k ? o[k] : ''; }); }) }; } catch (e) { out[t] = { keys: [], rows: [] }; } });
     libCachePut_(key, out);
     return out;
@@ -169,6 +238,11 @@ function SheetDb_() {
     invalidate: function (t) { if (t) delete cache[t]; else { cache = {}; batchTried = false; } }
   };
 }
+
+/* ---------------- heavy columns: read only when used ---------------- */
+var SHEETDB_HEAVY = { DB_Sessions: ['DraftJSON', 'UndoJSON'] };
+function hdrCacheGet_() { try { var v = CacheService.getScriptCache().get('athar_hdr_v1'); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+function hdrCachePut_(h) { try { CacheService.getScriptCache().put('athar_hdr_v1', JSON.stringify(h), 21600); } catch (e) { /* optimisation only */ } }
 
 /* ---------------- library cache (CacheService: ≤100 KB per value → chunked) ---------------- */
 function libVersion_() {

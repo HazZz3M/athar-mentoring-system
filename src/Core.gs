@@ -105,10 +105,10 @@ function stepsText_(taskId) {
 
 /* ------------------------------------------------------------------ bootstrap & projects */
 function apiBootstrap(opts) {
-  var L = lib_();
   var ver = DB.libVersion ? DB.libVersion() : '';
   var library = null;
-  if (!(opts && ver && opts.libVersion === ver)) {   // the browser already has this library version → skip ~350 KB
+  if (!(opts && ver && opts.libVersion === ver)) {   // the browser already has this library version → skip ~350 KB (and reading it)
+    var L = lib_();
     library = {};
   ['LIB_Areas', 'LIB_Problems', 'LIB_Causes', 'LIB_Strategies', 'LIB_Actions', 'LIB_ActionSteps', 'LIB_Routines',
     'LIB_RoutineSteps', 'LIB_KPIs', 'LIB_Sources', 'LIB_Lists'].forEach(function (t) { library[t] = L[t] || []; });
@@ -314,7 +314,9 @@ function sessionContext_(session) {
   var saved = j.sessions.filter(function (s) { return s.Status === C.SES_SAVED; });
   var prev = saved[saved.length - 1] || null;
   var prof = latestProfile_(session.ProjectID);
-  return { session: session, project: j.project, openAssignments: open, routines: routines, previousSession: prev,
+  var lite = {};   // the session without its internal JSON columns (the page never needs them; they are big)
+  Object.keys(session).forEach(function (k) { if (k !== 'DraftJSON' && k !== 'UndoJSON') lite[k] = session[k]; });
+  return { session: lite, project: j.project, openAssignments: open, routines: routines, previousSession: prev,
     journey: j, isFirstSession: saved.length === 0, profile: prof, profileAspects: C.PROFILE };
 }
 /** The project's current description = its most recent saved snapshot (or null before the first one). */

@@ -49,8 +49,13 @@ const ctx = {
   ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/mock' }) },
   Sheets: { Spreadsheets: { Values: { batchGet: (id, req) => { global.__batch = (global.__batch || 0) + 1;
     const ser = d => (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) / 86400000) + 25569;
-    return { valueRanges: req.ranges.map(r => { const name = r.match(/^'(.+)'!/)[1]; const sh = sheets[name];
-      return { values: sh ? sh.data.map(row => (row || []).map(v => v instanceof Date ? ser(v) : v)) : [] }; }) }; } } } },
+    const col = s => s.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    return { valueRanges: req.ranges.map(r => { const m = r.match(/^'(.+)'!([A-Z]+)(\d+):([A-Z]+)(\d*)$/); const sh = sheets[m[1]];
+      const c0 = col(m[2]), c1 = col(m[4]), r0 = +m[3] - 1, r1 = m[5] ? +m[5] : Infinity;
+      let rows = sh ? sh.data.slice(r0, r1).map(row => (row || []).slice(c0, c1 + 1).map(v => v instanceof Date ? ser(v) : v)) : [];
+      rows = rows.map(row => { const x = row.slice(); while (x.length && (x[x.length - 1] === '' || x[x.length - 1] === undefined || x[x.length - 1] === null)) x.pop(); return x; });
+      while (rows.length && !rows[rows.length - 1].length) rows.pop();   // the API drops empty trailing cells and rows
+      return { values: rows }; }) }; } } } },
   CacheService: { getScriptCache: () => ({ store: (global.__cache = global.__cache || {}), get(k) { return this.store[k] === undefined ? null : this.store[k]; }, getAll(ks) { const o = {}; ks.forEach(k => { if (this.store[k] !== undefined) o[k] = this.store[k]; }); return o; },
     put(k, v) { this.store[k] = v; }, putAll(m) { Object.assign(this.store, m); } }) },
   ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ t, setMimeType() { return this; }, getContent() { return this.t; } }) }
@@ -169,6 +174,31 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   ok(rows('DB_Sessions').find(x => x[sIdx] === sid)[stIdx] === 'مسودة', 'session row back to draft');
   const again = call('reopenSession', sid);
   ok(!again.ok, 'a draft cannot be reopened twice');
+}
+{ // the big internal JSON columns of DB_Sessions are left out of the batch read and loaded only when used
+  const sk = ctx.SCHEMA.DB_Sessions, rows = () => sheets.DB_Sessions.data.slice(2);
+  const draftRow = rows().find(r => r[sk.indexOf('DraftJSON')]);
+  ok(!!draftRow, 'there is a draft with its page saved');
+  let ranges = [];
+  const orig = ctx.Sheets.Spreadsheets.Values.batchGet;
+  ctx.Sheets.Spreadsheets.Values.batchGet = (id, req) => { ranges = ranges.concat(req.ranges); return orig(id, req); };
+  vm.runInContext('useSheets_()', ctx); vm.runInContext("DB.all('DB_Projects')", ctx);   // header cache warm from the earlier calls
+  const sesR = ranges.filter(r => /^'DB_Sessions'/.test(r));
+  ok(sesR.length >= 2 && !sesR.some(r => r === "'DB_Sessions'!A1:ZZ"), 'DB_Sessions read in parts, heavy columns skipped: ' + sesR.join(' '));
+  let reads = 0; const sh = sheets.DB_Sessions; const og = sh.getRange;
+  const all = JSON.parse(vm.runInContext("JSON.stringify(DB.all('DB_Sessions').map(function(s){return {id:s.SessionID,st:s.Status,n:s.SessionNo}}))", ctx));
+  ok(all.length === rows().length, 'all session rows present without the heavy columns');
+  const dj = vm.runInContext("DB.all('DB_Sessions').filter(function(s){return s.SessionID==='" + draftRow[0] + "'})[0].DraftJSON", ctx);
+  ok(dj === draftRow[sk.indexOf('DraftJSON')], 'DraftJSON loaded on first use, exact value');
+  vm.runInContext('useSheets_()', ctx);
+  const before = draftRow[sk.indexOf('DraftJSON')];
+  vm.runInContext("DB.withLock(function(){ DB.update('DB_Sessions','SessionID','" + draftRow[0] + "',{ WorkloadNote: 'x' }); })", ctx);
+  const after = rows().find(r => r[0] === draftRow[0]);
+  ok(after[sk.indexOf('DraftJSON')] === before && after[sk.indexOf('WorkloadNote')] === 'x', 'an update of another field keeps the heavy columns as they were');
+  vm.runInContext('useSheets_()', ctx);
+  const g = call('getDraft', draftRow[0]);
+  ok(g.ok && g.data.draft && JSON.stringify(g.data.draft) === JSON.stringify(JSON.parse(before)) && g.data.session.DraftJSON === undefined, 'getDraft returns the saved page; session sent without the internal JSON');
+  ctx.Sheets.Spreadsheets.Values.batchGet = orig;
 }
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

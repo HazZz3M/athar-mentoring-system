@@ -271,6 +271,19 @@ console.log('== Moving projects to another mentor (coordinator tool)');
   ok(run(`apiAlignSessionMentors(['${sc.session.SessionID}'])`).length === 0, 'running it again changes nothing');
 }
 
+console.log('== Uploaded files are recorded with the session (and leave with it when it is reopened)');
+{ const pf = run(`apiCreateProject({ProjectName:'ورشة',OwnerName:'منى',BusinessType:'خياطة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const sf = run(`apiStartSession('${pf.ProjectID}','','2026-10-05')`);
+  const files = [{ url: 'https://drive.google.com/file/d/abc/view', name: 'فاتورة.jpg', linkedType: 'session', linkedId: '' },
+    { url: 'https://drive.google.com/file/d/def/view', name: 'دفتر.pdf', linkedType: 'task', linkedId: 'ASG-1' },
+    { url: 'https://evil.example.com/x', name: 'x' }];
+  run(`apiFinalizeSession('${sf.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة' }], reviews: [], routineReviews: [], files: files })})`);
+  const ev = () => X.DB.tables.DB_Evidence.filter(e => e.SessionID === sf.session.SessionID && e.EvidenceType === 'ملف مرفوع');
+  ok(ev().length === 2 && ev().some(e => e.LinkedType === 'مراجعة مهمة' && e.LinkedID === 'ASG-1') && ev().some(e => e.Description === 'فاتورة.jpg'), 'two Drive files recorded, the non-Drive link ignored');
+  run(`apiReopenSession('${sf.session.SessionID}')`);
+  ok(ev().length === 0, 'reopening for edit removes them (saved again with the session)');
+}
+
 console.log('== «نقل المشروعات» from the page (advanced mode)');
 { const pd = run(`apiCreateProject({ProjectName:'مخبز هدى',OwnerName:'هدى',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const pe = run(`apiCreateProject({ProjectName:'مخبز دعاء',OwnerName:'دعاء',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);

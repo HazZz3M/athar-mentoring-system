@@ -699,6 +699,14 @@ function apiFinalizeSession(sessionId, P) {
       MentorSummary: str_(P.mentorSummary), DraftJSON: '', SavedAt: now, AfterTrainingDay: str_(P.afterTrainingDay), SessionMode: P.mode === 'simple' ? 'بسيطة' : 'متقدمة' };
     logs.push(log_(gLog, p.ProjectID, s.SessionID, 'حفظ جلسة', 'Session', s.SessionID, 'مراجعة ' + reviews.length + ' مهمة، ' + newAsg.length + ' مهمة جديدة، ' + raRows.length + ' روتين جديد', dt));
 
+    // files the mentor uploaded during the session (already in Drive): one evidence row each
+    (P.files || []).forEach(function (f) {
+      if (!f || !/^https:\/\/drive\.google\.com\//.test(str_(f.url))) return;
+      var lt = f.linkedType === 'task' ? 'مراجعة مهمة' : f.linkedType === 'routine' ? 'روتين' : 'ملف إضافي';
+      evidence.push({ EvidenceID: gEv(), ProjectID: p.ProjectID, SessionID: s.SessionID, LinkedType: lt, LinkedID: str_(f.linkedId),
+        EvidenceType: 'ملف مرفوع', Link: str_(f.url), Description: str_(f.name).slice(0, 200), EvidenceDate: date, DataType: dt, CreatedAt: now });
+    });
+
     // what this save changes, so the session can be reopened for editing later (see apiReopenSession)
     var before = function (t, key, id, patch) { var row = DB.all(t).filter(function (x) { return x[key] === id; })[0] || {}, o = {};
       Object.keys(patch).forEach(function (k) { o[k] = row[k] === undefined || row[k] === null ? '' : row[k]; }); return o; };

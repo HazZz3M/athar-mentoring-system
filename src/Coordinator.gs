@@ -20,6 +20,7 @@ function coordinatorData_(today) {
   var saved = sessions.filter(function (s) { return s.Status === C.SES_SAVED; });
   var byProject = group_(saved, 'ProjectID');
   var drafts = {}; sessions.forEach(function (s) { if (s.Status === C.SES_DRAFT) drafts[s.ProjectID] = s; });
+  var files = {}; DB.all('DB_Evidence').forEach(function (e) { if (e.EvidenceType === 'ملف مرفوع') files[e.SessionID] = (files[e.SessionID] || 0) + 1; });
   var reviews = group_(DB.all('DB_TaskReviews').filter(real), 'SessionID');
   var occs = group_(DB.all('DB_RoutineOccurrences').filter(real), 'SessionID');
   var asg = group_(DB.all('DB_TaskAssignments').filter(real), 'SessionID');
@@ -53,7 +54,7 @@ function coordinatorData_(today) {
   for (var i = 1; i <= maxS; i++) head.push('جلسة ' + i + ' — التاريخ', 'جلسة ' + i + ' — المنتور', 'جلسة ' + i + ' — التطور');
   var overview = [head];
   var log = [['تاريخ الجلسة', 'صاحب المشروع', 'اسم المشروع', 'الدورة', 'رقم الجلسة', 'المنتور', 'المهام السابقة المنجزة', 'الالتزام بالروتين',
-    'المشكلة محل التركيز', 'المهام الجديدة', 'رأي المنتور في المشروع']];
+    'المشكلة محل التركيز', 'المهام الجديدة', 'رأي المنتور في المشروع', 'ملفات مرفوعة']];
 
   projects.slice().sort(function (a, b) {
     return String(mName(a.MentorID)).localeCompare(String(mName(b.MentorID)), 'ar') || String(a.OwnerName).localeCompare(String(b.OwnerName), 'ar');
@@ -66,7 +67,7 @@ function coordinatorData_(today) {
       cells.push(s.SessionDate, mName(s.MentorID), progressText(s, st));
       log.push([s.SessionDate, p.OwnerName, p.ProjectName, p.Round, +s.SessionNo, mName(s.MentorID),
         st.prevDue ? st.prevDone + ' من ' + st.prevDue : '—', st.rDue ? st.rDone + ' من ' + st.rDue : '—',
-        st.focus, st.newNames.join('، '), str_(s.MentorSummary)]);
+        st.focus, st.newNames.join('، '), str_(s.MentorSummary), files[s.SessionID] || '']);
     });
     while (cells.length < maxS * 3) cells.push('');
     var days = last ? dDiff_(last.SessionDate, today) : '';

@@ -91,7 +91,7 @@ select{max-width:100%;text-overflow:ellipsis}.row>select.grow{min-width:0;flex:1
 .top{display:block;background:#fff;color:var(--ink);border-bottom:2px solid var(--pri);padding:6px 16px 0;box-shadow:0 2px 10px #b72b3512}
 .tb1{display:flex;align-items:center;gap:12px;max-width:1180px;margin:0 auto}.tb1 .lg-a{height:30px}.tb1 .lg-s{height:38px}
 .tb1 .ttl{line-height:1.25}.tb1 .ttl b{display:block;color:var(--pri);font-size:18px;font-weight:800;white-space:nowrap}.tb1 .ttl span{font-size:12px;color:var(--mut)}
-.sync{font-size:12px;color:var(--mut,#777);white-space:nowrap}.sync:not(:empty)::before{content:'';display:inline-block;width:9px;height:9px;margin-inline-end:5px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}@keyframes spin{to{transform:rotate(360deg)}}.tb1 .sp{flex:1}.who{font-size:13.5px;color:var(--ink);white-space:nowrap}.who a{color:var(--pri);font-weight:700;text-decoration:none}
+.sync{font-size:12px;color:var(--mut,#777);white-space:nowrap}.sync:not(:empty)::before{content:'';display:inline-block;width:9px;height:9px;margin-inline-end:5px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}@keyframes spin{to{transform:rotate(360deg)}}.files{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.fchip{display:inline-flex;gap:6px;align-items:center;background:#f3f4f6;border-radius:14px;padding:3px 10px;font-size:13px;max-width:100%}.fchip a{color:inherit;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}.fchip b{cursor:pointer;color:#b72b35}.fchip.busy{background:#fff7e0}.fbtn{cursor:pointer}.tb1 .sp{flex:1}.who{font-size:13.5px;color:var(--ink);white-space:nowrap}.who a{color:var(--pri);font-weight:700;text-decoration:none}
 .tb2{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:8px 0 9px;max-width:1180px;margin:0 auto;scrollbar-width:none}.tb2::-webkit-scrollbar{display:none}
 .tb2 label{color:var(--mut);white-space:nowrap}.tb2 select{width:auto;max-width:200px;padding:4px 8px;color:var(--ink);background:#fff;border:1px solid var(--line)}
 .navb{background:#fff;border:1.4px solid var(--pri);color:var(--pri);border-radius:999px;padding:5px 15px;cursor:pointer;font-weight:700;white-space:nowrap;flex:none}
@@ -393,7 +393,7 @@ function newDraft(ctx){var prev=ctx.previousSession;var d={step:1,sessionDate:ct
   ctx.routines.forEach(function(r){var occ={};r.slots.forEach(function(s){occ[s.DueDate+'#'+s.PeriodLabel]=s.defaultStatus||''});d.routineReviews[r.RAID]={occ:occ,Note:'',EvidenceLink:'',Decision:r.Status==='نشط'?'':'استمرار',NewNote:'',Responsible:''}});
   if(prev&&prev.FocusProblemID){d.diagnosis.AreaID=prev.FocusAreaID;}
   return d;}
-function upgradeDraft(d,ctx){var nd=newDraft(ctx);Object.keys(nd).forEach(function(k){if(d[k]===undefined)d[k]=nd[k]});['reviews','routineReviews'].forEach(function(k){Object.keys(nd[k]).forEach(function(id){if(!d[k][id])d[k][id]=nd[k][id]})});
+function upgradeDraft(d,ctx){var nd=newDraft(ctx);if(!d.files)d.files=[];Object.keys(nd).forEach(function(k){if(d[k]===undefined)d[k]=nd[k]});['reviews','routineReviews'].forEach(function(k){Object.keys(nd[k]).forEach(function(id){if(!d[k][id])d[k][id]=nd[k][id]})});
   delete d.checklist;delete d.projectMode;d.newRoutines=(d.newRoutines||[]).filter(function(r){return r.RoutineID==='CUSTOM'||S.L.routine[r.RoutineID]});
   (d.newRoutines||[]).forEach(function(r){if(r.WhenWhere===undefined)r.WhenWhere=''});
   ctx.routines.forEach(function(r){var rr=d.routineReviews[r.RAID];if(rr&&rr.EvidenceSeen===undefined)rr.EvidenceSeen=''});
@@ -739,6 +739,7 @@ function ssSections(){var c=S.ctx,d=S.d,errs=ssChecks(),bad={};errs.forEach(func
   L.push(['sec_kpi','الأرقام',kpiFilled?'done':'opt']);
   L.push(['sec_problem','المشكلة والمهام',bad.sec_problem?'todo':(d.newTasks.length||c.openAssignments.length?'done':'opt')]);
   L.push(['sec_newrt','روتين جديد',bad.sec_newrt?'todo':(d.newRoutines.length?'done':'opt')]);
+  L.push(['sec_files','الملفات',(d.files||[]).length?'done':'opt']);
   L.push(['sec_note','رأي المنتور في المشروع',String(d.mentorSummary||'').trim()?'done':'opt']);
   S.secState={};L.forEach(function(x){S.secState[x[0]]=x[2]});return {list:L,errs:errs};}
 var CHIP_CLS={'مكتملة':'ok','مكتملة جزئيًا':'warn','قيد التنفيذ':'warn','لم تبدأ':'bad','متعثرة':'bad','إلغاء لعدم الملاءمة':'bad','إنهاء':'bad','نعم':'ok','لا':'bad'};
@@ -760,7 +761,7 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
     return '<div class="card flat" id="rv_'+esc(a.AssignmentID)+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(a.TaskName)+'</b><span class="sm mut">من جلسة '+a.SessionNo+' · موعدها '+esc(a.CurrentDeadline||a.OriginalDeadline||'')+'</span><button class="btn sm ghost" data-act="toggle" data-v="'+k+'">'+(S.openCards[k]?'إخفاء الخطوات':'الخطوات')+'</button></div>'+
       (S.openCards[k]?stepsOf(a):'')+'<div style="margin:4px 0"><span class="sm">هل تمت؟ </span>'+chipsL(P+'Status',SS_STATUS)+'</div>'+
       (r.Status&&r.Status!=='مكتملة'?'<div style="margin:4px 0"><span class="sm">القرار: </span>'+chipsL(P+'Decision',[['ترحيل بموعد جديد','ترحيل للجلسة القادمة'],['إلغاء لعدم الملاءمة','إلغاء']],'ترحيل بموعد جديد')+'</div>':'')+
-      '<div class="grid g2">'+inp(P+'ImplementationNote','text','ما الذي تم؟ (اختياري)')+inp(P+'EvidenceNote','text','الدليل الذي تم الاطلاع عليه (اختياري)')+'</div></div>'}).join(''),'حدد حالة كل مهمة. المهام غير المكتملة تُرحَّل إلى الجلسة القادمة ما لم يتم اختيار إلغائها.','sec_prev');
+      '<div class="grid g2">'+inp(P+'ImplementationNote','text','ما الذي تم؟ (اختياري)')+inp(P+'EvidenceNote','text','الدليل الذي تم الاطلاع عليه (اختياري)')+'</div>'+fileBox('task',a.AssignmentID,a.TaskName,'إرفاق دليل')+'</div>'}).join(''),'حدد حالة كل مهمة. المهام غير المكتملة تُرحَّل إلى الجلسة القادمة ما لم يتم اختيار إلغائها.','sec_prev');
   // 3 routines review
   if(c.routines.length)h+=sec(++n,'مراجعة الروتينات السابقة ('+c.routines.length+')',c.routines.map(function(r){var rr=d.routineReviews[r.RAID],P='routineReviews|'+r.RAID+'|';
     return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(r.RoutineName)+'</b><span class="sm mut">'+esc(r.FrequencyText)+'</span>'+(r.stable?'<span class="tag ok">ثابت ✓</span>':'')+'</div>'+
@@ -800,6 +801,8 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
   rb+='<div class="acc '+(S.openCards[ka]?'open':'')+'" style="margin-top:10px"><div class="hd" data-act="toggle" data-v="'+ka+'"><span class="caret">◀</span><b>كل مكتبة الروتينات ('+lst.length+')</b></div>'+
     (S.openCards[ka]?'<div class="bd">'+L.LIB_Areas.map(function(a){var it=lst.filter(function(r){return r.AreaID===a.AreaID});return it.length?'<h4>'+esc(a.AreaName)+'</h4><div class="grid g2">'+it.map(function(r){return routineLibCard(r.RoutineID)}).join('')+'</div>':''}).join('')+'</div>':'')+'</div>';
   h+=sec(++n,'روتين جديد',rb,'يُسند الروتين مرة واحدة ويستمر، ويُراجَع في كل جلسة.','sec_newrt');
+  // extra files
+  h+=sec(++n,'ملفات إضافية',fileBox('session','','ملف إضافي','إرفاق ملف'),'اختياري — صور، فواتير، دفاتر، أو أي ملف يخص المشروع. تُحفظ في فولدر صاحب المشروع على Google Drive.','sec_files');
   // 8 mentor note
   h+=sec(++n,'رأي المنتور في المشروع',ta('mentorSummary','اكتب رأيك في المشروع: مستوى التقدم، ونقاط القوة، والتحديات، وتوصيتك للفترة القادمة')+'<div style="margin-top:6px"><span class="sm">تقدير صاحب المشروع لقدرته على التنفيذ (اختياري): </span>'+[1,2,3,4,5].map(function(x){return '<span class="chip'+(String(d.readiness)===String(x)?' on':'')+'" data-act="readiness" data-v="'+x+'">'+x+'</span>'}).join('')+'</div>','','sec_note');
   if(S.ssErr)h+='<div class="card box bad" id="ssErrBox"><b>يلزم استكمال ما يلي قبل الحفظ (اضغط على أي بند للانتقال إليه):</b><ul class="errlist">'+S.ssErr.map(function(x){return '<li data-act="jumpErr" data-v="'+esc(x.a||'ssErrBox')+'">'+esc(x.m)+'</li>'}).join('')+'</ul></div>';
@@ -808,6 +811,28 @@ function vSSBar(){var e=ssChecks();
   return '<div class="savebar">'+(e.length?'<span class="sbinfo todo" data-act="jumpErr" data-v="'+esc(e[0].a||'')+'">متبقٍ '+e.length+(e.length===1?' بند':e.length===2?' بندان':e.length<11?' بنود':' بندًا')+' قبل الحفظ — اضغط هنا</span>':'<span class="sbinfo done">✓ الجلسة جاهزة للحفظ</span>')+
     '<button class="btn big" data-act="ssFinalize">احفظ واطبع ورقة الجلسة</button><button class="btn sec" data-act="saveDraft">حفظ مسودة</button>'+
     '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'تم حفظ المسودة '+esc(S.lastSaved.slice(11)):'تُحفظ المسودة تلقائيًا')+'</span><button class="btn sm danger" data-act="discard">حذف المسودة</button></div>';}
+/* ---------------- files → the project owner's Drive folder (all optional) ---------------- */
+var UP_MAX_MB=25;
+function fileBox(lt,lid,label,btn){var d=S.d,fs=(d.files||[]).filter(function(f){return f.linkedType===lt&&(f.linkedId||'')===(lid||'')}),up=(S.uploads||[]).filter(function(u){return u.lt===lt&&u.lid===(lid||'')});
+  return '<div class="files">'+fs.map(function(f){var i=d.files.indexOf(f);return '<span class="fchip"><a href="'+esc(f.url)+'" target="_blank" rel="noopener">📄 '+esc(f.name)+'</a><b data-act="fileDel" data-i="'+i+'" title="إزالة من الجلسة">×</b></span>'}).join('')+
+    up.map(function(u){return '<span class="fchip busy">'+(u.err?'⚠ '+esc(u.name)+' — '+esc(u.err):'⏳ جارٍ رفع '+esc(u.name)+'…')+'</span>'}).join('')+
+    '<label class="btn sm sec fbtn">📎 '+esc(btn)+'<input type="file" multiple hidden data-act="upFile" data-lt="'+lt+'" data-lid="'+esc(lid||'')+'" data-label="'+esc(label||'')+'"></label></div>';}
+/** Photos are shrunk on the phone first (faster upload); other files go as they are. */
+function prepFile(f){return new Promise(function(res,rej){
+  var toB64=function(blob,name,mime){var r=new FileReader();r.onload=function(){res({name:name,mime:mime,data:String(r.result).split(',')[1]||''})};r.onerror=function(){rej(new Error('تعذر قراءة الملف'))};r.readAsDataURL(blob);};
+  if(!/^image\/(jpeg|png|webp|heic|heif)/.test(f.type)||f.size<700*1024){toB64(f,f.name,f.type||'application/octet-stream');return;}
+  var img=new Image(),url=URL.createObjectURL(f);img.onload=function(){var m=1600,w=img.width,h=img.height,k=Math.min(1,m/Math.max(w,h));var cv=document.createElement('canvas');cv.width=Math.round(w*k);cv.height=Math.round(h*k);
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);cv.toBlob(function(b){if(!b){toB64(f,f.name,f.type);return;}toB64(b,f.name.replace(/\.[^.]+$/,'')+'.jpg','image/jpeg')},'image/jpeg',0.82);};
+  img.onerror=function(){URL.revokeObjectURL(url);toB64(f,f.name,f.type||'application/octet-stream')};img.src=url;});}
+function upFiles(input){var lt=input.getAttribute('data-lt'),lid=input.getAttribute('data-lid')||'',label=input.getAttribute('data-label')||'',list=[].slice.call(input.files||[]);input.value='';
+  if(!list.length||!S.ctx)return;var sid=S.ctx.session.SessionID,pid=S.ctx.project.ProjectID;S.uploads=S.uploads||[];
+  list.forEach(function(f){var u={lt:lt,lid:lid,name:f.name,sid:sid};S.uploads.push(u);
+    if(f.size>UP_MAX_MB*1024*1024){u.err='أكبر من '+UP_MAX_MB+' ميجابايت';keepScroll(render);setTimeout(function(){S.uploads.splice(S.uploads.indexOf(u),1);if(S.d)keepScroll(render)},6000);return;}
+    prepFile(f).then(function(x){return call('uploadFile',{projectId:pid,sessionId:sid,label:label,name:x.name,mime:x.mime,data:x.data});}).then(function(r){
+      S.uploads.splice(S.uploads.indexOf(u),1);
+      if(S.d&&S.ctx&&S.ctx.session.SessionID===sid){S.d.files=S.d.files||[];S.d.files.push({url:r.url,name:r.name,linkedType:lt,linkedId:lid});S.dirty=true;saveDraft(true);keepScroll(render);}
+      toast('تم رفع «'+r.name+'»');},function(e){u.err=String(e&&e.message||e);if(S.d)keepScroll(render);setTimeout(function(){var i=S.uploads.indexOf(u);if(i>=0)S.uploads.splice(i,1);if(S.d)keepScroll(render)},8000);});});
+  keepScroll(render);}
 function ssChecks(){var d=S.d,c=S.ctx,e=[],E=function(m,a){e.push({m:m,a:a})};
   c.openAssignments.forEach(function(a){if(!d.reviews[a.AssignmentID].Status)E('حدد حالة المهمة «'+a.TaskName+'»','rv_'+a.AssignmentID)});
   
@@ -832,7 +857,7 @@ function ssPayload(){var P=payload(),c=S.ctx;P.mode='simple';
   P.routineReviews.forEach(function(r){if(!r.Decision)r.Decision='استمرار';r.occurrences.forEach(function(o){if(!o.Status)o.Status='لم يتم'});});
   if(!P.diagnosis.ProblemID)P.diagnosis={ProblemID:'',causes:[]};else P.diagnosis.causes=P.diagnosis.causes||[];
   P.strategy={PrimaryStrategyID:'',SupportingStrategyID:'',SupportJustification:''};return P;}
-function ssFinalize(){var e=ssChecks();S.ssErr=e.length?e:null;S.ssLocal=true;if(e.length){render();toast('ناقص: '+e[0].m+(e.length>1?' (+'+(e.length-1)+')':''),3500);jumpTo(e[0].a);return;}
+function ssFinalize(){if((S.uploads||[]).some(function(u){return !u.err})){toast('انتظر حتى ينتهي رفع الملفات',3000);return;}var e=ssChecks();S.ssErr=e.length?e:null;S.ssLocal=true;if(e.length){render();toast('ناقص: '+e[0].m+(e.length>1?' (+'+(e.length-1)+')':''),3500);jumpTo(e[0].a);return;}
   var sid=S.ctx.session.SessionID,P=ssPayload();P.draftJSON=JSON.stringify(S.d);run(call('finalize',sid,P),'حفظ الجلسة…').then(function(){S.dirty=false;S.ssErr=null;S.editingSid=null;toast('تم حفظ الجلسة');S.ctx=null;S.d=null;openSheet(sid);},
     function(err){S.ssLocal=false;S.ssErr=((err&&err.details)||[String(err&&err.message||err)]).map(function(m){return {m:m}});closeModal();render();jumpTo('ssErrBox');});}
 
@@ -883,12 +908,13 @@ document.addEventListener('change',function(e){var t=e.target,a=t.getAttribute('
   if(a==='mvf'){S.mv[t.getAttribute('data-k')]=t.value;S.mv.done=null;keepScroll(render);if(t.getAttribute('data-k')==='to'&&t.value==='__new'){var x=document.getElementById('mvn');if(x)x.focus();}}
   if(a==='mvSel'){if(t.checked)S.mv.sel[t.getAttribute('data-v')]=1;else delete S.mv.sel[t.getAttribute('data-v')];S.mv.done=null;keepScroll(render);}
   if(a==='mvAlign'){S.mv.align=t.checked;}
+  if(a==='upFile'){upFiles(t);}
   if(a==='recSel'){S.rec.sel[t.getAttribute('data-v')]=t.checked?1:0;keepScroll(render);}});
 function keepScroll(fn){var y=window.scrollY;fn();window.scrollTo(0,y);}
 document.addEventListener('click',function(e){var el=e.target.closest('[data-act]');if(!el)return;var a=el.getAttribute('data-act'),v=el.getAttribute('data-v');
   if(el.tagName==='SELECT'||(el.tagName==='INPUT'&&el.type!=='checkbox'&&el.type!=='button'))return;if(el.type==='checkbox')return;
   var H=window.__H={
-  nav:function(){go(v)},mvAll:function(){mvList().forEach(function(p){S.mv.sel[p.ProjectID]=1});S.mv.done=null;keepScroll(render)},mvNone:function(){S.mv.sel={};S.mv.done=null;keepScroll(render)},mvGo:mvGo,closeModal:closeModal,modalBg:function(){if(e.target===el)closeModal()},newProject:newProjectForm,saveProject:saveProject,openProject:function(){openProject(v)},
+  nav:function(){go(v)},fileDel:function(){var i=+el.getAttribute('data-i');if(S.d&&S.d.files&&S.d.files[i]){S.d.files.splice(i,1);S.dirty=true;saveDraft(true);keepScroll(render);}},mvAll:function(){mvList().forEach(function(p){S.mv.sel[p.ProjectID]=1});S.mv.done=null;keepScroll(render)},mvNone:function(){S.mv.sel={};S.mv.done=null;keepScroll(render)},mvGo:mvGo,closeModal:closeModal,modalBg:function(){if(e.target===el)closeModal()},newProject:newProjectForm,saveProject:saveProject,openProject:function(){openProject(v)},
   jtab:function(){S.jtab=v;render()},toggle:function(){S.openCards[v]=!S.openCards[v];keepScroll(render)},
   expandAll:function(){S.journey.sessions.forEach(function(s){S.openCards['ses_'+s.SessionID]=1});render()},collapseAll:function(){S.openCards={};render()},
   startSession:startSession,openPlan:function(){openPlan(v)},backToJourney:function(){if(S.view==='session'&&S.dirty)saveDraft(true);openProject((S.ctx||S.journey).project.ProjectID)},
@@ -948,7 +974,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   copyPlan:function(){if(!S.plan.text){run(call('planText',S.plan.sid),'تجهيز النص…').then(function(t){S.plan.text=t;H.copyPlan()});return;}var t=S.plan.text;if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){toast('تم النسخ')},function(){prompt('انسخ النص:',t)});else prompt('انسخ النص:',t)},
   applyDash:loadDash,resetDash:function(){S.df={};loadDash()}};
   if(H[a]){e.preventDefault();H[a]();}});
-function payload(){var d=S.d,c=S.ctx;return {profile:d.profile||{},sessionDate:d.sessionDate,planEnd:d.planEnd,businessResultNote:d.businessResultNote,readiness:d.readiness,workloadNote:d.workloadNote,mentorSummary:d.mentorSummary,
+function payload(){var d=S.d,c=S.ctx;return {files:(d.files||[]).map(function(f){return {url:f.url,name:f.name,linkedType:f.linkedType,linkedId:f.linkedId}}),profile:d.profile||{},sessionDate:d.sessionDate,planEnd:d.planEnd,businessResultNote:d.businessResultNote,readiness:d.readiness,workloadNote:d.workloadNote,mentorSummary:d.mentorSummary,
   reviews:c.openAssignments.map(function(a){var r=JSON.parse(JSON.stringify(d.reviews[a.AssignmentID]));r.AssignmentID=a.AssignmentID;return r}),
   routineReviews:c.routines.map(function(r){var rr=d.routineReviews[r.RAID];return {RAID:r.RAID,Decision:rr.Decision,Note:rr.Note,EvidenceLink:rr.EvidenceLink,NewNote:rr.NewNote,Responsible:rr.Responsible,EvidenceSeen:rr.EvidenceSeen||'',
     occurrences:r.slots.map(function(s){return {DueDate:s.DueDate,PeriodLabel:s.PeriodLabel,Status:rr.occ[s.DueDate+'#'+s.PeriodLabel]}})}}),

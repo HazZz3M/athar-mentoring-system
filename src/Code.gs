@@ -83,7 +83,7 @@ function api(fn, argsJson) {
     var args = argsJson ? JSON.parse(argsJson) : [];
     var ext = { savePlanPdf: savePlanPdf_, loadTestData: loadTestData_, deleteTestData: deleteTestData_, webAppUrl: webAppUrl_,
       refreshCoordinator: function () { refreshCoordinatorSheets_(); return true; },
-      hostStats: hostStats_,
+      hostStats: hostStats_, uploadFile: apiUploadFile, projectFolderUrl: apiProjectFolderUrl,
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
@@ -111,6 +111,52 @@ function savePlanPdf_(sessionId, kind) {
   var file = folder.createFile(pdf);
   if (!a4) DB.withLock(function () { DB.update('DB_Sessions', 'SessionID', sessionId, { PlanUrl: file.getUrl() }); });   // PDF built outside the lock; only the write is locked
   return { url: file.getUrl(), name: file.getName() };
+}
+/* ---------------- evidence / extra files (Drive) ----------------
+ * <parent folder>/دلائل وملفات المشروعات/<owner name — project id>/<files>
+ * Folder ids are kept in script properties so a renamed folder keeps working and nothing is searched twice.
+ */
+var FILES_PARENT_ID = '1S15aPsfgSZdPpHQMdQomg4xYoOyxFEPA';   // «10_Mentoring»
+var FILES_ROOT_NAME = 'دلائل وملفات المشروعات';
+var FILES_MAX_MB = 25;
+function filesRoot_() {
+  var P = PropertiesService.getScriptProperties(), id = P.getProperty('FILES_ROOT_ID');
+  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* gone → recreate */ } }
+  var root = getOrCreateFolder_(DriveApp.getFolderById(P.getProperty('FILES_PARENT_ID') || FILES_PARENT_ID), FILES_ROOT_NAME);
+  P.setProperty('FILES_ROOT_ID', root.getId());
+  return root;
+}
+function projectFolder_(p) {
+  var P = PropertiesService.getScriptProperties(), key = 'FF_' + p.ProjectID, id = P.getProperty(key);
+  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* gone → recreate */ } }
+  var name = str_(p.OwnerName || p.ProjectName || p.ProjectID).replace(/[\\/]/g, '-') + ' — ' + p.ProjectID;
+  var folder = getOrCreateFolder_(filesRoot_(), name);
+  P.setProperty(key, folder.getId());
+  return folder;
+}
+/**
+ * One file from the session page → the project owner's folder. o: {projectId, sessionId, label, name, mime, data (base64)}.
+ * Nothing is written to the sheet here: the file is listed in the session and recorded when the session is saved.
+ */
+function apiUploadFile(o) {
+  o = o || {};
+  var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === o.projectId; })[0];
+  if (!p) throw AppError('المشروع غير موجود');
+  var bytes = Utilities.base64Decode(String(o.data || ''));
+  if (!bytes.length) throw AppError('الملف فارغ');
+  if (bytes.length > FILES_MAX_MB * 1024 * 1024) throw AppError('حجم الملف أكبر من ' + FILES_MAX_MB + ' ميجابايت');
+  var s = o.sessionId ? DB.all('DB_Sessions').filter(function (x) { return x.SessionID === o.sessionId; })[0] : null;
+  var orig = str_(o.name).replace(/[\\/]/g, '-').slice(0, 120) || 'ملف';
+  var name = [s ? 'جلسة ' + s.SessionNo : '', Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'), str_(o.label).slice(0, 60), orig]
+    .filter(function (x) { return x; }).join(' — ');
+  var file = projectFolder_(p).createFile(Utilities.newBlob(bytes, str_(o.mime) || 'application/octet-stream', name));
+  return { id: file.getId(), url: file.getUrl(), name: orig, size: bytes.length };
+}
+/** The project owner's Drive folder (created if needed), for the coordinator's links. */
+function apiProjectFolderUrl(projectId) {
+  var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === projectId; })[0];
+  if (!p) throw AppError('المشروع غير موجود');
+  return projectFolder_(p).getUrl();
 }
 function getOrCreateFolder_(parent, name) {
   var it = parent.getFoldersByName(name);

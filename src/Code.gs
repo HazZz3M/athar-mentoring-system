@@ -83,7 +83,7 @@ function api(fn, argsJson) {
     var args = argsJson ? JSON.parse(argsJson) : [];
     var ext = { savePlanPdf: savePlanPdf_, loadTestData: loadTestData_, deleteTestData: deleteTestData_, webAppUrl: webAppUrl_,
       refreshCoordinator: function () { refreshCoordinatorSheets_(); return true; },
-      hostStats: hostStats_, uploadFile: apiUploadFile, projectFolderUrl: apiProjectFolderUrl, shareProjectFiles: shareProjectFiles_,
+      hostStats: hostStats_, uploadFile: apiUploadFile, projectFolderUrl: apiProjectFolderUrl, shareProjectFiles: shareProjectFiles_, fileData: apiFileData,
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
@@ -166,6 +166,19 @@ function apiUploadFile(o) {
   var file = projectFolder_(p).createFile(Utilities.newBlob(bytes, str_(o.mime) || 'application/octet-stream', name));
   try { openToLink_(file); } catch (e) { console.warn('link sharing refused', e && e.message); }
   return { id: file.getId(), url: file.getUrl(), name: orig, size: bytes.length };
+}
+/**
+ * The content of one uploaded file, for the page to show or download — so a mentor opens it with any account (or none),
+ * whatever the domain's sharing rules. Only files inside the project files folders are served.
+ */
+function apiFileData(fileId) {
+  var f; try { f = DriveApp.getFileById(String(fileId || '')); } catch (e) { throw AppError('الملف غير موجود'); }
+  var rootId = filesRoot_().getId(), ok = false, ps = f.getParents();
+  while (ps.hasNext() && !ok) { var pf = ps.next(), gp = pf.getParents(); while (gp.hasNext()) if (gp.next().getId() === rootId) ok = true; }
+  if (!ok || f.isTrashed()) throw AppError('الملف غير متاح');
+  var b = f.getBlob();
+  if (b.getBytes().length > FILES_MAX_MB * 1024 * 1024) throw AppError('الملف كبير؛ افتحه من Google Drive');
+  return { name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
 }
 /** The project owner's Drive folder (created if needed), for the coordinator's links. */
 function apiProjectFolderUrl(projectId) {

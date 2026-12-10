@@ -814,9 +814,17 @@ function vSSBar(){var e=ssChecks();
 /* ---------------- files → the project owner's Drive folder (all optional) ---------------- */
 var UP_MAX_MB=25;
 function fileBox(lt,lid,label,btn){var d=S.d,fs=(d.files||[]).filter(function(f){return f.linkedType===lt&&(f.linkedId||'')===(lid||'')}),up=(S.uploads||[]).filter(function(u){return u.lt===lt&&u.lid===(lid||'')});
-  return '<div class="files">'+fs.map(function(f){var i=d.files.indexOf(f);return '<span class="fchip"><a href="'+esc(f.url)+'" target="_blank" rel="noopener">📄 '+esc(f.name)+'</a><b data-act="fileDel" data-i="'+i+'" title="إزالة من الجلسة">×</b></span>'}).join('')+
+  return '<div class="files">'+fs.map(function(f){var i=d.files.indexOf(f);return '<span class="fchip"><a href="'+esc(f.url)+'" data-act="openFile" data-v="'+esc(fileIdOf(f.url))+'" data-n="'+esc(f.name)+'">📄 '+esc(f.name)+'</a><b data-act="fileDel" data-i="'+i+'" title="إزالة من الجلسة">×</b></span>'}).join('')+
     up.map(function(u){return '<span class="fchip busy">'+(u.err?'⚠ '+esc(u.name)+' — '+esc(u.err):'⏳ جارٍ رفع '+esc(u.name)+'…')+'</span>'}).join('')+
     '<label class="btn sm sec fbtn">📎 '+esc(btn)+'<input type="file" multiple hidden data-act="upFile" data-lt="'+lt+'" data-lid="'+esc(lid||'')+'" data-label="'+esc(label||'')+'"></label></div>';}
+function fileIdOf(u){var m=String(u||'').match(/\/d\/([\w-]+)/)||String(u||'').match(/[?&]id=([\w-]+)/);return m?m[1]:'';}
+/** Opens an uploaded file through the system (works with any account): pictures and PDFs in a new tab, other files download. */
+function openFile(id,name){if(!id)return;var w=window.open('','_blank');if(w)w.document.write('<p dir="rtl" style="font-family:sans-serif;padding:20px">جارٍ فتح الملف…</p>');
+  call('fileData',id).then(function(r){var bin=atob(r.data),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+    var url=URL.createObjectURL(new Blob([a],{type:r.mime||'application/octet-stream'}));
+    if(/^(image\/|application\/pdf|text\/)/.test(r.mime||'')&&w){w.location.href=url;}
+    else{if(w)w.close();var l=document.createElement('a');l.href=url;l.download=name||r.name;document.body.appendChild(l);l.click();l.remove();}
+    setTimeout(function(){URL.revokeObjectURL(url)},60000);},function(e){if(w)w.close();toast('تعذر فتح الملف: '+(e&&e.message||e),4000);});}
 /** Photos are shrunk on the phone first (faster upload); other files go as they are. */
 function prepFile(f){return new Promise(function(res,rej){
   var toB64=function(blob,name,mime){var r=new FileReader();r.onload=function(){res({name:name,mime:mime,data:String(r.result).split(',')[1]||''})};r.onerror=function(){rej(new Error('تعذر قراءة الملف'))};r.readAsDataURL(blob);};
@@ -914,7 +922,7 @@ function keepScroll(fn){var y=window.scrollY;fn();window.scrollTo(0,y);}
 document.addEventListener('click',function(e){var el=e.target.closest('[data-act]');if(!el)return;var a=el.getAttribute('data-act'),v=el.getAttribute('data-v');
   if(el.tagName==='SELECT'||(el.tagName==='INPUT'&&el.type!=='checkbox'&&el.type!=='button'))return;if(el.type==='checkbox')return;
   var H=window.__H={
-  nav:function(){go(v)},fileDel:function(){var i=+el.getAttribute('data-i');if(S.d&&S.d.files&&S.d.files[i]){S.d.files.splice(i,1);S.dirty=true;saveDraft(true);keepScroll(render);}},mvAll:function(){mvList().forEach(function(p){S.mv.sel[p.ProjectID]=1});S.mv.done=null;keepScroll(render)},mvNone:function(){S.mv.sel={};S.mv.done=null;keepScroll(render)},mvGo:mvGo,closeModal:closeModal,modalBg:function(){if(e.target===el)closeModal()},newProject:newProjectForm,saveProject:saveProject,openProject:function(){openProject(v)},
+  nav:function(){go(v)},openFile:function(){e.preventDefault();openFile(v,el.getAttribute('data-n'))},fileDel:function(){var i=+el.getAttribute('data-i');if(S.d&&S.d.files&&S.d.files[i]){S.d.files.splice(i,1);S.dirty=true;saveDraft(true);keepScroll(render);}},mvAll:function(){mvList().forEach(function(p){S.mv.sel[p.ProjectID]=1});S.mv.done=null;keepScroll(render)},mvNone:function(){S.mv.sel={};S.mv.done=null;keepScroll(render)},mvGo:mvGo,closeModal:closeModal,modalBg:function(){if(e.target===el)closeModal()},newProject:newProjectForm,saveProject:saveProject,openProject:function(){openProject(v)},
   jtab:function(){S.jtab=v;render()},toggle:function(){S.openCards[v]=!S.openCards[v];keepScroll(render)},
   expandAll:function(){S.journey.sessions.forEach(function(s){S.openCards['ses_'+s.SessionID]=1});render()},collapseAll:function(){S.openCards={};render()},
   startSession:startSession,openPlan:function(){openPlan(v)},backToJourney:function(){if(S.view==='session'&&S.dirty)saveDraft(true);openProject((S.ctx||S.journey).project.ProjectID)},

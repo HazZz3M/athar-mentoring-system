@@ -83,7 +83,7 @@ function api(fn, argsJson) {
     var args = argsJson ? JSON.parse(argsJson) : [];
     var ext = { savePlanPdf: savePlanPdf_, loadTestData: loadTestData_, deleteTestData: deleteTestData_, webAppUrl: webAppUrl_,
       refreshCoordinator: function () { refreshCoordinatorSheets_(); return true; },
-      hostStats: hostStats_, uploadFile: apiUploadFile, projectFolderUrl: apiProjectFolderUrl, shareProjectFiles: shareProjectFiles_, fileData: apiFileData,
+      hostStats: hostStats_, uploadFile: apiUploadFile, projectFolderUrl: apiProjectFolderUrl, shareProjectFiles: shareProjectFiles_, fileData: apiFileData, tidyProjectFolders: tidyProjectFolders_,
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
@@ -140,13 +140,54 @@ function shareProjectFiles_() {
   return n;
 }
 function projectFolder_(p) {
-  var P = PropertiesService.getScriptProperties(), key = 'FF_' + p.ProjectID, id = P.getProperty(key);
-  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* gone → recreate */ } }
-  var name = str_(p.OwnerName || p.ProjectName || p.ProjectID).replace(/[\\/]/g, '-') + ' — ' + p.ProjectID;
-  var folder = getOrCreateFolder_(filesRoot_(), name);
-  try { openToLink_(folder); } catch (e) { console.warn('link sharing refused', e && e.message); }
-  P.setProperty(key, folder.getId());
-  return folder;
+  var P = PropertiesService.getScriptProperties(), key = 'FF_' + p.ProjectID;
+  var known = function () { var id = P.getProperty(key); if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* gone */ } } return null; };
+  var f0 = known(); if (f0) return f0;
+  // several files uploaded at once arrive together: one at a time here, so the owner gets exactly one folder
+  return folderLock_(function () {
+    var f1 = known(); if (f1) return f1;
+    var root = filesRoot_(), it = root.getFolders(), folder = null;
+    while (it.hasNext() && !folder) { var x = it.next(); if (x.getName().slice(-(p.ProjectID.length + 3)) === ' — ' + p.ProjectID) folder = x; }
+    if (!folder) folder = root.createFolder(str_(p.OwnerName || p.ProjectName || p.ProjectID).replace(/[\\/]/g, '-') + ' — ' + p.ProjectID);
+    P.setProperty(key, folder.getId());
+    return folder;
+  });
+}
+/** «جلسة N» inside the owner's folder (files of one session together). */
+function sessionFolder_(p, s) {
+  var pf = projectFolder_(p), name = s ? 'جلسة ' + s.SessionNo : 'ملفات عامة';
+  var it = pf.getFoldersByName(name); if (it.hasNext()) return it.next();
+  return folderLock_(function () { var again = pf.getFoldersByName(name); return again.hasNext() ? again.next() : pf.createFolder(name); });
+}
+function folderLock_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw AppError('الخادم مشغول، حاول رفع الملف مرة أخرى');
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+/**
+ * One-off tidy-up: duplicate owner folders (made when several files were uploaded at the same moment) merged into one,
+ * and every file put in its «جلسة N» folder (from the «جلسة N — …» at the start of its name).
+ */
+function tidyProjectFolders_() {
+  var root = filesRoot_(), P = PropertiesService.getScriptProperties(), groups = {}, out = { merged: 0, moved: 0, trashed: 0 };
+  var it = root.getFolders();
+  while (it.hasNext()) { var f = it.next(), m = f.getName().match(/— (\S+)$/); if (m) (groups[m[1]] = groups[m[1]] || []).push(f); }
+  Object.keys(groups).forEach(function (pid) {
+    var fs = groups[pid], keepId = P.getProperty('FF_' + pid);
+    fs.sort(function (a, b) { return (a.getId() === keepId ? -1 : b.getId() === keepId ? 1 : a.getDateCreated() - b.getDateCreated()); });
+    var keep = fs[0];
+    P.setProperty('FF_' + pid, keep.getId());
+    fs.slice(1).forEach(function (d) {
+      var fi = d.getFiles(); while (fi.hasNext()) { fi.next().moveTo(keep); out.moved++; }
+      var sf = d.getFolders(); while (sf.hasNext()) { var x = sf.next(), ex = keep.getFoldersByName(x.getName());
+        if (ex.hasNext()) { var into = ex.next(), xf = x.getFiles(); while (xf.hasNext()) { xf.next().moveTo(into); out.moved++; } x.setTrashed(true); } else x.moveTo(keep); }
+      d.setTrashed(true); out.trashed++; out.merged++;
+    });
+    var loose = keep.getFiles();
+    while (loose.hasNext()) { var file = loose.next(), sm = file.getName().match(/^جلسة (\d+)/), name = sm ? 'جلسة ' + sm[1] : 'ملفات عامة';
+      var e = keep.getFoldersByName(name); file.moveTo(e.hasNext() ? e.next() : keep.createFolder(name)); out.moved++; }
+  });
+  return out;
 }
 /**
  * One file from the session page → the project owner's folder. o: {projectId, sessionId, label, name, mime, data (base64)}.
@@ -163,7 +204,7 @@ function apiUploadFile(o) {
   var orig = str_(o.name).replace(/[\\/]/g, '-').slice(0, 120) || 'ملف';
   var name = [s ? 'جلسة ' + s.SessionNo : '', Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'), str_(o.label).slice(0, 60), orig]
     .filter(function (x) { return x; }).join(' — ');
-  var file = projectFolder_(p).createFile(Utilities.newBlob(bytes, str_(o.mime) || 'application/octet-stream', name));
+  var file = sessionFolder_(p, s).createFile(Utilities.newBlob(bytes, str_(o.mime) || 'application/octet-stream', name));
   try { openToLink_(file); } catch (e) { console.warn('link sharing refused', e && e.message); }
   return { id: file.getId(), url: file.getUrl(), name: orig, size: bytes.length };
 }
@@ -173,8 +214,8 @@ function apiUploadFile(o) {
  */
 function apiFileData(fileId) {
   var f; try { f = DriveApp.getFileById(String(fileId || '')); } catch (e) { throw AppError('الملف غير موجود'); }
-  var rootId = filesRoot_().getId(), ok = false, ps = f.getParents();
-  while (ps.hasNext() && !ok) { var pf = ps.next(), gp = pf.getParents(); while (gp.hasNext()) if (gp.next().getId() === rootId) ok = true; }
+  var rootId = filesRoot_().getId(), ok = false;
+  (function up(item, depth) { if (ok || depth > 3) return; var ps = item.getParents(); while (ps.hasNext() && !ok) { var x = ps.next(); if (depth > 0 && x.getId() === rootId) ok = true; else up(x, depth + 1); } })(f, 0);
   if (!ok || f.isTrashed()) throw AppError('الملف غير متاح');
   var b = f.getBlob();
   if (b.getBytes().length > FILES_MAX_MB * 1024 * 1024) throw AppError('الملف كبير؛ افتحه من Google Drive');

@@ -816,6 +816,7 @@ var UP_MAX_MB=25;
 function fileBox(lt,lid,label,btn){var d=S.d,fs=(d.files||[]).filter(function(f){return f.linkedType===lt&&(f.linkedId||'')===(lid||'')}),up=(S.uploads||[]).filter(function(u){return u.lt===lt&&u.lid===(lid||'')});
   return '<div class="files">'+fs.map(function(f){var i=d.files.indexOf(f);return '<span class="fchip"><a href="'+esc(f.url)+'" data-act="openFile" data-v="'+esc(fileIdOf(f.url))+'" data-n="'+esc(f.name)+'">📄 '+esc(f.name)+'</a><b data-act="fileDel" data-i="'+i+'" title="إزالة من الجلسة">×</b></span>'}).join('')+
     up.map(function(u){return '<span class="fchip busy">'+(u.err?'⚠ '+esc(u.name)+' — '+esc(u.err):'⏳ جارٍ رفع '+esc(u.name)+'…')+'</span>'}).join('')+
+    '<label class="btn sm sec fbtn">📷 تصوير<input type="file" accept="image/*" capture="environment" hidden data-act="upFile" data-lt="'+lt+'" data-lid="'+esc(lid||'')+'" data-label="'+esc(label||'')+'"></label>'+
     '<label class="btn sm sec fbtn">📎 '+esc(btn)+'<input type="file" multiple hidden data-act="upFile" data-lt="'+lt+'" data-lid="'+esc(lid||'')+'" data-label="'+esc(label||'')+'"></label></div>';}
 function fileIdOf(u){var m=String(u||'').match(/\/d\/([\w-]+)/)||String(u||'').match(/[?&]id=([\w-]+)/);return m?m[1]:'';}
 /** Opens an uploaded file through the system (works with any account): pictures and PDFs in a new tab, other files download. */

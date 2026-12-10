@@ -83,7 +83,7 @@ function api(fn, argsJson) {
     var args = argsJson ? JSON.parse(argsJson) : [];
     var ext = { savePlanPdf: savePlanPdf_, loadTestData: loadTestData_, deleteTestData: deleteTestData_, webAppUrl: webAppUrl_,
       refreshCoordinator: function () { refreshCoordinatorSheets_(); return true; },
-      hostStats: hostStats_, uploadFile: apiUploadFile, projectFolderUrl: apiProjectFolderUrl,
+      hostStats: hostStats_, uploadFile: apiUploadFile, projectFolderUrl: apiProjectFolderUrl, shareProjectFiles: shareProjectFiles_,
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
@@ -124,13 +124,27 @@ function filesRoot_() {
   if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* gone → recreate */ } }
   var root = getOrCreateFolder_(DriveApp.getFolderById(P.getProperty('FILES_PARENT_ID') || FILES_PARENT_ID), FILES_ROOT_NAME);
   P.setProperty('FILES_ROOT_ID', root.getId());
+  openToLink_(root);
   return root;
+}
+/** Anyone with the link can view (mentors open the files with any Google/Gmail account). Throws if the domain forbids it. */
+function openToLink_(item) { item.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); }
+/** Re-applies link sharing to the files root, every owner folder and every file in them; returns what it changed. */
+function shareProjectFiles_() {
+  var root = filesRoot_(), n = { folders: 0, files: 0, errors: [] };
+  var one = function (x, k) { try { if (x.getSharingAccess() !== DriveApp.Access.ANYONE_WITH_LINK) { openToLink_(x); n[k]++; } } catch (e) { n.errors.push(x.getName() + ': ' + e.message); } };
+  one(root, 'folders');
+  var fs = root.getFolders();
+  while (fs.hasNext()) { var f = fs.next(); one(f, 'folders'); var it = f.getFiles(); while (it.hasNext()) one(it.next(), 'files'); }
+  n.access = String(root.getSharingAccess());
+  return n;
 }
 function projectFolder_(p) {
   var P = PropertiesService.getScriptProperties(), key = 'FF_' + p.ProjectID, id = P.getProperty(key);
   if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* gone → recreate */ } }
   var name = str_(p.OwnerName || p.ProjectName || p.ProjectID).replace(/[\\/]/g, '-') + ' — ' + p.ProjectID;
   var folder = getOrCreateFolder_(filesRoot_(), name);
+  try { openToLink_(folder); } catch (e) { console.warn('link sharing refused', e && e.message); }
   P.setProperty(key, folder.getId());
   return folder;
 }
@@ -150,6 +164,7 @@ function apiUploadFile(o) {
   var name = [s ? 'جلسة ' + s.SessionNo : '', Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'), str_(o.label).slice(0, 60), orig]
     .filter(function (x) { return x; }).join(' — ');
   var file = projectFolder_(p).createFile(Utilities.newBlob(bytes, str_(o.mime) || 'application/octet-stream', name));
+  try { openToLink_(file); } catch (e) { console.warn('link sharing refused', e && e.message); }
   return { id: file.getId(), url: file.getUrl(), name: orig, size: bytes.length };
 }
 /** The project owner's Drive folder (created if needed), for the coordinator's links. */

@@ -730,13 +730,13 @@ function vProfile(){var c=S.ctx,d=S.d,A=c.profileAspects||[],first=c.isFirstSess
   return h;}
 function sec(n,title,body,sub,id){var st=id&&S.secState?S.secState[id]:'';return '<div class="card"'+(id?' id="'+id+'"':'')+'><div class="sh"><span class="n">'+n+'</span><span class="pill">'+title+'</span>'+(st?'<span class="st '+st+'">'+SEC_ST[st]+'</span>':'')+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+body+'</div>';}
 /** Section status for the progress strip: «ناقص» when a required thing is missing there, «اختياري» when it is optional and empty. */
-function ssSections(){var c=S.ctx,d=S.d,errs=ssChecks(),bad={};errs.forEach(function(e){var a=e.a||'';var k=/^pf_/.test(a)?'sec_profile':/^f_/.test(a)?'sec_dates':/^rv_/.test(a)?'sec_prev':/^(nt_|sec_problem)/.test(a)?'sec_problem':/^nr_/.test(a)?'sec_newrt':'';if(k)bad[k]=1});
+function ssSections(){var c=S.ctx,d=S.d,errs=ssChecks(),bad={};errs.forEach(function(e){var a=e.a||'';var k=/^pf_/.test(a)?'sec_profile':/^f_/.test(a)?'sec_dates':/^rv_/.test(a)?'sec_prev':/^(nt_|sec_problem)/.test(a)?'sec_problem':/^nr_/.test(a)?'sec_newrt':/^kpi_/.test(a)?'sec_kpi':'';if(k)bad[k]=1});
   var kpiFilled=Object.keys(d.kpiValues||{}).some(function(k){var v=d.kpiValues[k].Value;return v!==''&&v!==undefined})||!!String(d.businessResultNote||'').trim();
   var pfAny=Object.keys(d.profile||{}).some(function(k){return String(d.profile[k]||'').trim()})||!!c.profile;
   var L=[['sec_profile','وصف المشروع',pfAny?'done':'opt']];
   if(c.openAssignments.length)L.push(['sec_prev','مراجعة المهام السابقة',bad.sec_prev?'todo':'done']);
   if(c.routines.length)L.push(['sec_rt','مراجعة الروتينات السابقة','done']);
-  L.push(['sec_kpi','الأرقام',kpiFilled?'done':'opt']);
+  L.push(['sec_kpi','الأرقام',bad.sec_kpi?'todo':(kpiFilled?'done':'opt')]);
   L.push(['sec_problem','المشكلة والمهام',bad.sec_problem?'todo':(d.newTasks.length||c.openAssignments.length?'done':'opt')]);
   L.push(['sec_newrt','روتين جديد',bad.sec_newrt?'todo':(d.newRoutines.length?'done':'opt')]);
   L.push(['sec_files','الملفات',(d.files||[]).length?'done':'opt']);
@@ -773,7 +773,7 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
   h+=sec(++n,'أرقام المشروع',(tracked.length?'<div class="grid g3">'+tracked.map(function(k){var kp=L.kpi[k]||{},hist=kmap[k]?kmap[k].values:[],last=hist.length?hist[hist.length-1].Value:null;
       return '<div><label class="f">'+esc(kp.KPIName)+' <span class="mut">'+(isTextKpi(kp)?'':'('+esc(kp.Unit)+')')+(last!==null&&last!==''?' — القيمة السابقة '+(isTextKpi(kp)?esc(last):fmtN(last)):'')+'</span></label>'+(isTextKpi(kp)?inp('kpiValues|'+k+'|Value','text','اكتب ما تحقق فعليًا'):inp('kpiValues|'+k+'|Value','number'))+'</div>'}).join('')+'</div>':'<div class="sm mut">لا توجد أرقام متابعة بعد — أضف رقمًا أو رقمين.</div>')+
     '<div class="row" style="margin-top:6px"><select id="addKpi" class="grow" style="width:auto"><option value="">+ أضف مؤشرًا للمتابعة…</option>'+kpiGroups(L.LIB_KPIs.filter(function(k){return tracked.indexOf(k.KPIID)<0}))+'</select><button class="btn sm sec" data-act="addKpi">إضافة</button></div>'+
-    '<label class="f">ما الذي تغيّر في المشروع منذ الجلسة السابقة؟ (اختياري)</label>'+ta('businessResultNote','مثال: زادت الطلبات من 9 إلى 12'),'','sec_kpi');
+    '<div id="kpi_brn">'+(c.isFirstSession?'<label class="f">ما الذي تغيّر في المشروع منذ الجلسة السابقة؟ (اختياري)</label>':'<label class="f req">ما الذي تغيّر في المشروع منذ الجلسة السابقة؟</label>')+ta('businessResultNote',c.isFirstSession?'مثال: زادت الطلبات من 9 إلى 12':'مثال: زادت الطلبات من 9 إلى 12 — أو: لا يوجد تغيير بعد لأن…')+'</div>','','sec_kpi');
   
   // 6 problem + tasks
   var D=d.diagnosis,prevP=c.previousSession&&c.previousSession.FocusProblemID;
@@ -854,6 +854,7 @@ function upFiles(input){var lt=input.getAttribute('data-lt'),lid=input.getAttrib
   keepScroll(render);}
 function ssChecks(){var d=S.d,c=S.ctx,e=[],E=function(m,a){e.push({m:m,a:a})};
   c.openAssignments.forEach(function(a){if(!d.reviews[a.AssignmentID].Status)E('حدد حالة المهمة «'+a.TaskName+'»','rv_'+a.AssignmentID)});
+  if(!c.isFirstSession&&!String(d.businessResultNote||'').trim())E('اكتب ما الذي تغيّر في المشروع منذ الجلسة السابقة (حتى لو: لا يوجد تغيير بعد)','kpi_brn');
   
   d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?(t.TaskName||'المهمة اليدوية'):((S.L.action[t.TaskID]||{}).TaskName||'');if(t.TaskID==='CUSTOM'&&!String(t.TaskName||'').trim())E('اكتب اسم المهمة اليدوية','nt_'+i)});
   d.newRoutines.forEach(function(r,i){if(r.RoutineID==='CUSTOM'&&!String(r.RoutineName||'').trim())E('اكتب اسم الروتين اليدوي','nr_'+i)});

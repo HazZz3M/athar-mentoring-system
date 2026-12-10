@@ -35,7 +35,7 @@ const c1 = run(`apiStartSession('${pA.ProjectID}','','2026-10-05')`);
 ok(!('isRoadmap' in c1) && !('checklistItems' in c1), 'session context has no checklist');
 const tasks = L.LIB_Actions.filter(a => a.ProblemID === 'P-FN01').slice(0, 2).map(a => ({ TaskID: a.TaskID, Deadline: '2026-10-11' }));
 const routines = L.LIB_Routines.filter(r => r.FrequencyCode === 'DAILY').slice(0, 1).concat(L.LIB_Routines.filter(r => r.FrequencyCode === 'WEEKLY').slice(0, 1));
-const r1 = run(`apiFinalizeSession('${c1.session.SessionID}', ${J({ profile: PF, mode: 'simple', planEnd: '2026-10-12', diagnosis: { ProblemID: 'P-FN01' }, newTasks: tasks,
+const r1 = run(`apiFinalizeSession('${c1.session.SessionID}', ${J({ profile: PF, mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', planEnd: '2026-10-12', diagnosis: { ProblemID: 'P-FN01' }, newTasks: tasks,
   newRoutines: [{ RoutineID: routines[0].RoutineID, WhenWhere: 'كل يوم قبل النوم' }, { RoutineID: routines[1].RoutineID }],
   checklist: [{ ItemID: 'RC-01', Value: 'لأ' }], projectMode: 'بينتج', reviews: [], routineReviews: [] })})`);
 ok(r1.ok && r1.newTasks === 2 && r1.newRoutines === 2 && !('checklistPct' in r1), 'Assiut session saves; leftover checklist fields from old drafts are ignored');
@@ -64,7 +64,7 @@ ok(h1.includes('>طباعة<') && !run(`apiSessionSheetHtml('${c1.session.Sessio
 console.log('== Continuing tasks carry over to the next sheet');
 const c2 = run(`apiStartSession('${pA.ProjectID}','','2026-10-12')`);
 const revs = c2.openAssignments.map((a, i) => ({ AssignmentID: a.AssignmentID, Status: i ? 'لم تبدأ' : 'مكتملة' }));
-run(`apiFinalizeSession('${c2.session.SessionID}', ${J({ mode: 'simple', planEnd: '2026-10-19', reviews: revs,
+run(`apiFinalizeSession('${c2.session.SessionID}', ${J({ mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', planEnd: '2026-10-19', reviews: revs,
   routineReviews: c2.routines.map(r => ({ RAID: r.RAID, Decision: 'استمرار', occurrences: r.slots.map(sl => ({ DueDate: sl.DueDate, PeriodLabel: sl.PeriodLabel, Status: 'تم' })) })) })})`);
 const d2 = run(`apiSessionSheet('${c2.session.SessionID}')`);
 ok(d2.tasks.length === 1 && d2.tasks[0].tag === 'مستمرة من الجلسة 1' && d2.tasks[0].deadline === '2026-10-19', 'the unfinished task is on session 2\'s sheet, marked as carried over, new deadline');
@@ -74,7 +74,7 @@ ok(d1.routines.some(r => r.name === routines[1].RoutineName && r.freq === routin
 console.log('== Hand-written routine');
 { const pc = run(`apiCreateProject({ProjectName:'محل',OwnerName:'منى',BusinessType:'تجارة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const sc = run(`apiStartSession('${pc.ProjectID}','','2026-10-05')`);
-  const P = (nr) => J({ profile: PF, mode: 'simple', planEnd: '2026-10-12', diagnosis: { ProblemID: 'P-FN01' }, newTasks: [], newRoutines: nr, reviews: [], routineReviews: [] });
+  const P = (nr) => J({ profile: PF, mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', planEnd: '2026-10-12', diagnosis: { ProblemID: 'P-FN01' }, newTasks: [], newRoutines: nr, reviews: [], routineReviews: [] });
   let err = ''; try { run(`apiFinalizeSession('${sc.session.SessionID}', ${P([{ RoutineID: 'CUSTOM', RoutineName: '', FrequencyCode: 'DAILY' }])})`); } catch (e) { err = e.message; }
   ok(/اكتب اسم الروتين/.test(err), 'a hand-written routine needs a name');
   const rc = run(`apiFinalizeSession('${sc.session.SessionID}', ${P([{ RoutineID: 'CUSTOM', RoutineName: 'اكتب المصروف في الكشكول', FrequencyCode: 'WEEKLY', WhenWhere: 'الجمعة الصبح', CustomNote: 'بالقلم الأحمر' },
@@ -92,10 +92,10 @@ console.log('== Project description («الوصف الحالي للمشروع»)
 { const pp = run(`apiCreateProject({ProjectName:'ورشة',OwnerName:'نجلاء',BusinessType:'خياطة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const s1 = run(`apiStartSession('${pp.ProjectID}','','2026-10-05')`);
   ok(s1.isFirstSession && s1.profile === null && s1.profileAspects.length === 8 && s1.profileAspects[0][1] === 'المنتج أو الخدمة', 'first session: empty description, 8 aspects offered');
-  const base = (pf) => J({ profile: pf, mode: 'simple', planEnd: '2026-12-31', diagnosis: { ProblemID: 'P-FN01' }, newTasks: [], reviews: [], routineReviews: [] });
+  const base = (pf) => J({ profile: pf, mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', planEnd: '2026-12-31', diagnosis: { ProblemID: 'P-FN01' }, newTasks: [], reviews: [], routineReviews: [] });
   { const pe = run(`apiCreateProject({ProjectName:'بلا وصف',OwnerName:'سعاد',BusinessType:'بقالة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
     const se = run(`apiStartSession('${pe.ProjectID}','','2026-10-05')`);
-    run(`apiFinalizeSession('${se.session.SessionID}', ${J({ profile: {}, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'ترتيب الرفوف' }], reviews: [], routineReviews: [] })})`);
+    run(`apiFinalizeSession('${se.session.SessionID}', ${J({ profile: {}, mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'ترتيب الرفوف' }], reviews: [], routineReviews: [] })})`);
     ok(X.DB.tables.DB_Sessions.find(x => x.SessionID === se.session.SessionID).Status === 'محفوظة' && !X.DB.tables.DB_ProjectProfiles.some(r => r.ProjectID === pe.ProjectID),
       'description optional: a first session saves with it empty (nothing stored), and a hand-written task needs only its name');
     ok(run(`apiSessionSheetHtml('${se.session.SessionID}')`).includes('ترتيب الرفوف'), 'a hand-written task without steps still prints'); }
@@ -108,7 +108,7 @@ console.log('== Project description («الوصف الحالي للمشروع»)
   rows = X.DB.tables.DB_ProjectProfiles.filter(r => r.ProjectID === pp.ProjectID);
   ok(rows.length === 1, 'nothing changed → no new version');
   const s3 = run(`apiStartSession('${pp.ProjectID}','','2026-10-19')`);
-  let e3 = ''; try { run(`apiFinalizeSession('${s3.session.SessionID}', ${J({ mode: 'simple', planEnd: '2026-10-26', newTasks: [], reviews: [], routineReviews: [] })})`); } catch (e) { e3 = e.message; }
+  let e3 = ''; try { run(`apiFinalizeSession('${s3.session.SessionID}', ${J({ mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', planEnd: '2026-10-26', newTasks: [], reviews: [], routineReviews: [] })})`); } catch (e) { e3 = e.message; }
   ok(!/وصف المشروع/.test(e3), 'later sessions do not require the description');
   const s4 = run(`apiStartSession('${pp.ProjectID}','','2026-10-19')`);
   run(`apiFinalizeSession('${s4.session.SessionID}', ${base(Object.assign({}, s4.profile.values, { Finance: 'الدخل الأسبوعي حوالي ٣ آلاف' }))})`);
@@ -151,7 +151,7 @@ console.log('== Saving without choosing an area / problem');
 { const pn = run(`apiCreateProject({ProjectName:'بدون مجال',OwnerName:'هدى',BusinessType:'خياطة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const s1 = run(`apiStartSession('${pn.ProjectID}','','2026-10-05')`);
   const libTask = run('lib_()').LIB_Actions[0].TaskID;
-  const r = run(`apiFinalizeSession('${s1.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [
+  const r = run(`apiFinalizeSession('${s1.session.SessionID}', ${J({ profile: PF, mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', diagnosis: {}, newTasks: [
       { TaskID: 'CUSTOM', TaskName: 'تصوير المنتجات', CustomInstructions: 'صوّر 10 قطع بخلفية بيضاء' }, { TaskID: libTask }],
     newRoutines: [{ RoutineID: 'CUSTOM', RoutineName: 'تسجيل المصروفات', FrequencyCode: 'DAILY' }], reviews: [], routineReviews: [] })})`);
   const sv = X.DB.tables.DB_Sessions.find(x => x.SessionID === s1.session.SessionID);
@@ -163,7 +163,7 @@ console.log('== Saving without choosing an area / problem');
   const s2 = run(`apiStartSession('${pn.ProjectID}','','2026-10-12')`);
   ok(s2.openAssignments.length === 2, 'next session opens normally and reviews both tasks');
   const rv = {}; s2.openAssignments.forEach(a => rv[a.AssignmentID] = { Status: 'مكتملة' });
-  run(`apiFinalizeSession('${s2.session.SessionID}', ${J({ mode: 'simple', diagnosis: {}, newTasks: [], newRoutines: [],
+  run(`apiFinalizeSession('${s2.session.SessionID}', ${J({ mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', diagnosis: {}, newTasks: [], newRoutines: [],
     reviews: s2.openAssignments.map(a => ({ AssignmentID: a.AssignmentID, Status: 'مكتملة' })), routineReviews: s2.routines.map(r => ({ RAID: r.RAID, Decision: 'استمرار', occurrences: r.slots.map(o => ({ ...o, Status: 'تم' })) })) })})`);
   ok(X.DB.tables.DB_Sessions.find(x => x.SessionID === s2.session.SessionID).Status === 'محفوظة', 'second session also saves with no area');
   ok(run(`coordinatorData_('2026-10-13')`).overview.some(r => r[0] === 'هدى' && +r[6] === 2), 'coordinator sheet lists it');
@@ -173,13 +173,13 @@ console.log('== Editing a saved session (reopen → draft → save again)');
 { const pr = run(`apiCreateProject({ProjectName:'تعديل',OwnerName:'نوال',BusinessType:'خياطة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const Lb = run('lib_()'), acts = Lb.LIB_Actions.filter(a => a.ProblemID === 'P-FN01').slice(0, 2), daily = Lb.LIB_Routines.find(r => r.FrequencyCode === 'DAILY');
   const a1 = run(`apiStartSession('${pr.ProjectID}','','2026-10-05')`);
-  run(`apiFinalizeSession('${a1.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: { ProblemID: 'P-FN01' }, newTasks: acts.map(a => ({ TaskID: a.TaskID })),
+  run(`apiFinalizeSession('${a1.session.SessionID}', ${J({ profile: PF, mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', diagnosis: { ProblemID: 'P-FN01' }, newTasks: acts.map(a => ({ TaskID: a.TaskID })),
     newRoutines: [{ RoutineID: daily.RoutineID }], kpiValues: [{ KPIID: 'GR01', Value: 5 }], reviews: [], routineReviews: [], draftJSON: JSON.stringify({ note: 'page1' }) })})`);
   const a2 = run(`apiStartSession('${pr.ProjectID}','','2026-10-12')`);
   const TABLES = ['DB_TaskAssignments', 'DB_TaskReviews', 'DB_RoutineAssignments', 'DB_RoutineOccurrences', 'DB_KPIValues', 'DB_ProjectKPIs', 'DB_Diagnoses', 'DB_Evidence', 'DB_ProjectProfiles'];
   const snap = () => JSON.stringify(TABLES.map(t => (X.DB.tables[t] || []).filter(r => r.ProjectID === pr.ProjectID).map(r => JSON.stringify(r)).sort()));
   const beforeSave = snap();
-  const P2 = { profile: Object.assign({}, PF, { Finance: 'تغيّر' }), mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة الجلسة 2' }], newRoutines: [],
+  const P2 = { profile: Object.assign({}, PF, { Finance: 'تغيّر' }), mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة الجلسة 2' }], newRoutines: [],
     kpiValues: [{ KPIID: 'GR01', Value: 9 }, { KPIID: 'IN01', Value: 'تم السجل' }], mentorSummary: 'رأي أول',
     reviews: a2.openAssignments.map((a, i) => ({ AssignmentID: a.AssignmentID, Status: i ? 'لم تبدأ' : 'مكتملة' })),
     routineReviews: a2.routines.map(r => ({ RAID: r.RAID, Decision: 'إيقاف مؤقت', occurrences: r.slots.map(o => ({ ...o, Status: 'تم' })) })), draftJSON: JSON.stringify({ note: 'page2' }) };
@@ -207,7 +207,7 @@ console.log('== Editing a saved session (reopen → draft → save again)');
   run(`apiReopenSession('${a2.session.SessionID}')`); run(`apiFinalizeSession('${a2.session.SessionID}', ${J(P2)})`);
   const po = run(`apiCreateProject({ProjectName:'قديمة',OwnerName:'ليلى',BusinessType:'بقالة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const o1 = run(`apiStartSession('${po.ProjectID}','','2026-10-05')`);
-  run(`apiFinalizeSession('${o1.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'جرد', CustomInstructions: 'عد البضاعة' }, { TaskID: acts[0].TaskID }],
+  run(`apiFinalizeSession('${o1.session.SessionID}', ${J({ profile: PF, mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'جرد', CustomInstructions: 'عد البضاعة' }, { TaskID: acts[0].TaskID }],
     newRoutines: [{ RoutineID: 'CUSTOM', RoutineName: 'دفتر', FrequencyCode: 'DAILY', CustomNote: 'كل ليلة' }], kpiValues: [{ KPIID: 'GR02', Value: 1500 }], mentorSummary: 'قديمة', reviews: [], routineReviews: [] })})`);
   const so = X.DB.tables.DB_Sessions.find(x => x.SessionID === o1.session.SessionID); so.UndoJSON = ''; so.DraftJSON = '';
   run(`apiReopenSession('${o1.session.SessionID}')`);
@@ -261,7 +261,7 @@ console.log('== Moving projects to another mentor (coordinator tool)');
   const pc = run(`apiCreateProject({ProjectName:'مخبز منى',OwnerName:'منى',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const sc = run(`apiStartSession('${pc.ProjectID}','','2026-10-05')`);
   const act = run('lib_()').LIB_Actions[0], rt = run('lib_()').LIB_Routines[0];
-  run(`apiFinalizeSession('${sc.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: act.TaskID }], newRoutines: [{ RoutineID: rt.RoutineID }], kpiValues: [{ KPIID: 'GR01', Value: 3 }], reviews: [], routineReviews: [] })})`);
+  run(`apiFinalizeSession('${sc.session.SessionID}', ${J({ profile: PF, mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', diagnosis: {}, newTasks: [{ TaskID: act.TaskID }], newRoutines: [{ RoutineID: rt.RoutineID }], kpiValues: [{ KPIID: 'GR01', Value: 3 }], reviews: [], routineReviews: [] })})`);
   run(`apiMoveProjects(['${pc.ProjectID}'], '${m2.MentorID}')`);
   const r2 = run(`apiAlignSessionMentors(['${sc.session.SessionID}'])`);
   const mine = t => (X.DB.tables[t] || []).filter(x => (x.SessionID || x.StartSessionID) === sc.session.SessionID);
@@ -277,7 +277,7 @@ console.log('== Uploaded files are recorded with the session (and leave with it 
   const files = [{ url: 'https://drive.google.com/file/d/abc/view', name: 'فاتورة.jpg', linkedType: 'session', linkedId: '' },
     { url: 'https://drive.google.com/file/d/def/view', name: 'دفتر.pdf', linkedType: 'task', linkedId: 'ASG-1' },
     { url: 'https://evil.example.com/x', name: 'x' }];
-  run(`apiFinalizeSession('${sf.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة' }], reviews: [], routineReviews: [], files: files })})`);
+  run(`apiFinalizeSession('${sf.session.SessionID}', ${J({ profile: PF, mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة' }], reviews: [], routineReviews: [], files: files })})`);
   const ev = () => X.DB.tables.DB_Evidence.filter(e => e.SessionID === sf.session.SessionID && e.EvidenceType === 'ملف مرفوع');
   ok(ev().length === 2 && ev().some(e => e.LinkedType === 'مراجعة مهمة' && e.LinkedID === 'ASG-1') && ev().some(e => e.Description === 'فاتورة.jpg'), 'two Drive files recorded, the non-Drive link ignored');
   const pfl = run(`apiProjectFiles('${pf.ProjectID}')`), lp = run(`apiListProjects({includeTest:true})`).find(x => x.ProjectID === pf.ProjectID);
@@ -287,11 +287,23 @@ console.log('== Uploaded files are recorded with the session (and leave with it 
   ok(ev().length === 0, 'reopening for edit removes them (saved again with the session)');
 }
 
+console.log('== «ما الذي تغيّر» is required from the second session on');
+{ const pq = run(`apiCreateProject({ProjectName:'محل',OwnerName:'سعاد',BusinessType:'تجارة',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
+  const s1 = run(`apiStartSession('${pq.ProjectID}','','2026-10-05')`);
+  run(`apiFinalizeSession('${s1.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [], reviews: [], routineReviews: [] })})`);
+  ok(true, 'first session saves without it');
+  const s2 = run(`apiStartSession('${pq.ProjectID}','','2026-10-12')`);
+  let e = ''; try { run(`apiFinalizeSession('${s2.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [], reviews: [], routineReviews: [], businessResultNote: '  ' })})`); } catch (x) { e = x.message; }
+  ok(/النتيجة الفعلية للأعمال/.test(e), 'second session refused while it is empty');
+  run(`apiFinalizeSession('${s2.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [], reviews: [], routineReviews: [], businessResultNote: 'لا تغيير بعد' })})`);
+  ok(X.DB.tables.DB_Sessions.find(x => x.SessionID === s2.session.SessionID).Status === 'محفوظة', 'and saves once written');
+}
+
 console.log('== «نقل المشروعات» from the page (advanced mode)');
 { const pd = run(`apiCreateProject({ProjectName:'مخبز هدى',OwnerName:'هدى',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const pe = run(`apiCreateProject({ProjectName:'مخبز دعاء',OwnerName:'دعاء',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const sd = run(`apiStartSession('${pd.ProjectID}','','2026-10-05')`);
-  run(`apiFinalizeSession('${sd.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة' }], reviews: [], routineReviews: [] })})`);
+  run(`apiFinalizeSession('${sd.session.SessionID}', ${J({ profile: PF, mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة' }], reviews: [], routineReviews: [] })})`);
   const r = run(`API_.movePage({projectIds:['${pd.ProjectID}','${pe.ProjectID}'], newMentorName:'منتور ثالث', alignSaved:true})`);
   const m3 = X.DB.tables.DB_Mentors.find(m => m.MentorName === 'منتور ثالث');
   ok(r.created && m3 && r.mentorId === m3.MentorID && r.moved.length === 2, 'new mentor created and the projects moved to them in one go');
@@ -306,7 +318,7 @@ console.log('== «نقل المشروعات» from the page (advanced mode)');
 console.log('== Saving again a session already saved (second tab, second press, page left open)');
 { const pq = run(`apiCreateProject({ProjectName:'مخبز سعاد',OwnerName:'سعاد علي',BusinessType:'خبز',MentorID:'${mentor.MentorID}',Round:'R',StartDate:'2026-10-01'})`);
   const sq = run(`apiStartSession('${pq.ProjectID}','','2026-10-05')`);
-  const P1 = { profile: PF, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'المهمة الأولى' }], reviews: [], routineReviews: [] };
+  const P1 = { profile: PF, mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'المهمة الأولى' }], reviews: [], routineReviews: [] };
   run(`API_.finalize('${sq.session.SessionID}', ${J(P1)})`);
   const d = run(`apiSaveDraft('${sq.session.SessionID}', ${J(JSON.stringify({ note: 'late autosave' }))})`);
   ok(d.ok && d.alreadySaved && X.DB.tables.DB_Sessions.find(x => x.SessionID === sq.session.SessionID).Status === 'محفوظة', 'autosave from a page left open: no error, the session stays saved');

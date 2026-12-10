@@ -883,7 +883,7 @@ function ssFinalize(){if((S.uploads||[]).some(function(u){return !u.err})){toast
 
 
 /* ============================================================ move projects (advanced mode) */
-function loadMove(){S.mv=S.mv||{q:'',from:'',sel:{},to:'',newName:'',align:true,done:null};if(S.projects.length)render();fetchProjects().then(softRender,function(){});}
+function loadMove(){S.mv=S.mv||{q:'',from:'',sel:{},to:'',newName:'',align:false,done:null};if(S.projects.length)render();fetchProjects().then(softRender,function(){});}
 function mvList(){var m=S.mv,q=m.q.trim();return S.projects.filter(function(p){return (S.includeTest||p.DataType!=='تجريبي')&&(!m.from||p.MentorID===m.from)&&(!q||(p.OwnerName+' '+p.ProjectName+' '+p.ProjectID).indexOf(q)>=0)});}
 function mvCount(n){return n===1?'مشروع واحد':n===2?'مشروعين':n<11?n+' مشروعات':n+' مشروعًا';}
 function vMove(){var m=S.mv,list=mvList(),ms=S.boot.mentors.filter(function(x){return S.includeTest||x.DataType!=='تجريبي'}),n=Object.keys(m.sel).length,cnt={};
@@ -898,7 +898,7 @@ function vMove(){var m=S.mv,list=mvList(),ms=S.boot.mentors.filter(function(x){r
   var ok=n&&(m.to==='__new'?m.newName.trim():m.to);
   h+='<div class="card"><div class="grid g2"><div><label class="f">المنتور الجديد</label><select data-act="mvf" data-k="to">'+opt(m.to,false)+'</select></div>'+
     (m.to==='__new'?'<div><label class="f">اسم المنتور الجديد</label><input type="text" data-act="mvn" id="mvn" value="'+esc(m.newName)+'" placeholder="الاسم كما سيظهر للمنتورين"></div>':'<div></div>')+'</div>'+
-    '<label class="sm" style="display:block;margin:10px 0"><input type="checkbox" data-act="mvAlign"'+(m.align?' checked':'')+'> نقل الجلسات المحفوظة أيضًا باسم المنتور الجديد (المسودات تنتقل دائمًا)</label>'+
+    '<label class="sm" style="display:block;margin:10px 0"><input type="checkbox" data-act="mvAlign"'+(m.align?' checked':'')+'> نقل كل الجلسات للمنتور الجديد <span class="mut">(بدون اختيار: الجلسات السابقة تبقى باسم المنتور الذي أجراها)</span></label>'+
     '<button class="btn" data-act="mvGo"'+(ok?'':' disabled')+'>'+(ok?'نقل '+mvCount(n)+' إلى '+esc(m.to==='__new'?m.newName.trim():(ms.filter(function(x){return x.MentorID===m.to})[0]||{}).MentorName||''):'نقل')+'</button>'+
     (m.done?'<div class="card" style="margin-top:10px;background:#e6f4ea;color:#1e6b34">'+m.done+'</div>':'')+'</div>';
   return h;}

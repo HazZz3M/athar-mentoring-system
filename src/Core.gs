@@ -8,7 +8,7 @@
 
 var C = {
   YES: 'نعم', NO: 'لا', REAL: 'فعلي', TEST: 'تجريبي',
-  ST_DONE: 'مكتملة', ST_PART: 'مكتملة جزئيًا', ST_PROG: 'قيد التنفيذ', ST_NOT: 'لم تبدأ', ST_BLOCK: 'متعثرة', ST_NEW: 'جديدة',
+  EV_FILE: 'ملف مرفوع', ST_DONE: 'مكتملة', ST_PART: 'مكتملة جزئيًا', ST_PROG: 'قيد التنفيذ', ST_NOT: 'لم تبدأ', ST_BLOCK: 'متعثرة', ST_NEW: 'جديدة',
   DEC_DONE: 'تم الإنجاز', DEC_CONT: 'استمرار كما هو', DEC_CARRY: 'ترحيل بموعد جديد', DEC_MOD: 'تعديل/تبسيط',
   DEC_SPLIT: 'تقسيم لمهام أصغر', DEC_PAUSE: 'إيقاف مؤقت', DEC_CANCEL: 'إلغاء لعدم الملاءمة', DEC_ESC: 'تصعيد/دعم إضافي',
   R_CONT: 'استمرار', R_MOD: 'تعديل', R_PAUSE: 'إيقاف مؤقت', R_END: 'إنهاء', R_RESUME: 'إعادة تفعيل',
@@ -123,6 +123,7 @@ function apiListProjects(opts) {
   var mentors = index_(DB.all('DB_Mentors'), 'MentorID');
   var sessions = group_(DB.all('DB_Sessions'), 'ProjectID');
   var asg = group_(DB.all('DB_TaskAssignments'), 'ProjectID');
+  var files = {}; DB.all('DB_Evidence').forEach(function (e) { if (e.EvidenceType === C.EV_FILE) files[e.ProjectID] = (files[e.ProjectID] || 0) + 1; });
   return DB.all('DB_Projects').filter(function (p) { return opts.includeTest || p.DataType !== C.TEST; }).map(function (p) {
     var ss = (sessions[p.ProjectID] || []);
     var saved = ss.filter(function (s) { return s.Status === C.SES_SAVED; }).sort(function (a, b) { return a.SessionNo - b.SessionNo; });
@@ -131,10 +132,22 @@ function apiListProjects(opts) {
     var open = (asg[p.ProjectID] || []).filter(function (a) { return a.IsOpen === C.YES; }).length;
     return { ProjectID: p.ProjectID, ProjectName: p.ProjectName, OwnerName: p.OwnerName, BusinessType: p.BusinessType, Governorate: p.Governorate,
       Round: p.Round, Status: p.Status, DataType: p.DataType, MentorID: p.MentorID, MentorName: (mentors[p.MentorID] || {}).MentorName || '',
-      SessionsCount: saved.length, LastSessionNo: last ? last.SessionNo : 0, LastSessionDate: last ? last.SessionDate : '',
+      FilesCount: files[p.ProjectID] || 0, SessionsCount: saved.length, LastSessionNo: last ? last.SessionNo : 0, LastSessionDate: last ? last.SessionDate : '',
       NextSessionDate: last ? last.PlanEnd : '', OpenTasks: open, DraftSessionID: draft ? draft.SessionID : '',
       LastProblem: last && last.FocusProblemID ? (lib_().problem[last.FocusProblemID] || {}).ProblemName : '' };
   });
+}
+
+/** Every file uploaded for a project in its saved sessions, newest session first: name, link, session, what it belongs to. */
+function apiProjectFiles(projectId) {
+  var ses = index_(DB.all('DB_Sessions').filter(function (s) { return s.ProjectID === projectId && s.Status === C.SES_SAVED; }), 'SessionID');
+  var asg = index_(DB.all('DB_TaskAssignments').filter(function (a) { return a.ProjectID === projectId; }), 'AssignmentID');
+  var ras = index_(DB.all('DB_RoutineAssignments').filter(function (a) { return a.ProjectID === projectId; }), 'RAID');
+  return DB.all('DB_Evidence').filter(function (e) { return e.ProjectID === projectId && e.EvidenceType === C.EV_FILE && ses[e.SessionID]; }).map(function (e) {
+    var s = ses[e.SessionID], about = e.LinkedType === 'مراجعة مهمة' && asg[e.LinkedID] ? 'دليل: ' + asg[e.LinkedID].TaskName
+      : e.LinkedType === 'روتين' && ras[e.LinkedID] ? 'روتين: ' + ras[e.LinkedID].RoutineName : 'ملف إضافي';
+    return { name: e.Description, url: e.Link, sessionNo: +s.SessionNo, sessionDate: s.SessionDate, about: about };
+  }).sort(function (a, b) { return b.sessionNo - a.sessionNo; });
 }
 
 function apiCreateProject(p) {
@@ -704,7 +717,7 @@ function apiFinalizeSession(sessionId, P) {
       if (!f || !/^https:\/\/drive\.google\.com\//.test(str_(f.url))) return;
       var lt = f.linkedType === 'task' ? 'مراجعة مهمة' : f.linkedType === 'routine' ? 'روتين' : 'ملف إضافي';
       evidence.push({ EvidenceID: gEv(), ProjectID: p.ProjectID, SessionID: s.SessionID, LinkedType: lt, LinkedID: str_(f.linkedId),
-        EvidenceType: 'ملف مرفوع', Link: str_(f.url), Description: str_(f.name).slice(0, 200), EvidenceDate: date, DataType: dt, CreatedAt: now });
+        EvidenceType: C.EV_FILE, Link: str_(f.url), Description: str_(f.name).slice(0, 200), EvidenceDate: date, DataType: dt, CreatedAt: now });
     });
 
     // what this save changes, so the session can be reopened for editing later (see apiReopenSession)
@@ -1393,7 +1406,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

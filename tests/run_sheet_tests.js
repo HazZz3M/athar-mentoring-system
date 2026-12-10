@@ -280,7 +280,10 @@ console.log('== Uploaded files are recorded with the session (and leave with it 
   run(`apiFinalizeSession('${sf.session.SessionID}', ${J({ profile: PF, mode: 'simple', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة' }], reviews: [], routineReviews: [], files: files })})`);
   const ev = () => X.DB.tables.DB_Evidence.filter(e => e.SessionID === sf.session.SessionID && e.EvidenceType === 'ملف مرفوع');
   ok(ev().length === 2 && ev().some(e => e.LinkedType === 'مراجعة مهمة' && e.LinkedID === 'ASG-1') && ev().some(e => e.Description === 'فاتورة.jpg'), 'two Drive files recorded, the non-Drive link ignored');
+  const pfl = run(`apiProjectFiles('${pf.ProjectID}')`), lp = run(`apiListProjects({includeTest:true})`).find(x => x.ProjectID === pf.ProjectID);
+  ok(pfl.length === 2 && pfl.every(f => f.sessionNo === 1) && pfl.some(f => f.about === 'ملف إضافي' && f.name === 'فاتورة.jpg') && lp.FilesCount === 2, 'project files listed with their session; count on the project card');
   run(`apiReopenSession('${sf.session.SessionID}')`);
+  ok(run(`apiProjectFiles('${pf.ProjectID}')`).length === 0, 'a session reopened for editing shows no files until saved again');
   ok(ev().length === 0, 'reopening for edit removes them (saved again with the session)');
 }
 

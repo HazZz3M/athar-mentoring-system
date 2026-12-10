@@ -331,8 +331,8 @@ function vJourney(){var j=S.journey,p=j.project,st=j.stats;var draft=j.sessions.
   h+='<div class="tiles">'+tile(st.sessions,'جلسات محفوظة')+tile(st.assigned,'مهام أسندت')+tile(st.completed,'أنجزت','ok')+tile(st.partial,'جزئية','warn')+tile(st.notDone,'لم تنفذ/متعثرة','bad')+
     tile(st.inProgress,'قيد التنفيذ')+tile(st.carried,'رُحلت','warn')+tile(st.open,'مفتوحة الآن')+tile(st.routinesActive,'روتينات نشطة')+tile(rr===null?'—':rr+'%','الالتزام بالروتين');
   h+='</div>';
-  h+='<div class="row" style="margin:12px 0 4px">'+['journey|رحلة المشروع في المنتورينج','routines|الروتينات المستمرة','kpis|مؤشرات الأداء'].map(function(x){var a=x.split('|');return '<span class="chip '+(S.jtab===a[0]?'on':'')+'" data-act="jtab" data-v="'+a[0]+'">'+a[1]+'</span>'}).join('')+'</div>';
-  if(S.jtab==='journey')h+=vJourneyTab();else if(S.jtab==='routines')h+=vRoutinesTab();else h+=vKpiTab();
+  h+='<div class="row" style="margin:12px 0 4px">'+['journey|رحلة المشروع في المنتورينج','routines|الروتينات المستمرة','kpis|مؤشرات الأداء','files|الملفات'].map(function(x){var a=x.split('|');return '<span class="chip '+(S.jtab===a[0]?'on':'')+'" data-act="jtab" data-v="'+a[0]+'">'+a[1]+'</span>'}).join('')+'</div>';
+  if(S.jtab==='journey')h+=vJourneyTab();else if(S.jtab==='routines')h+=vRoutinesTab();else if(S.jtab==='files')h+=vFilesTab();else h+=vKpiTab();
   return h;}
 function tile(n,l,c){return '<div class="tile '+(c||'')+'"><div class="n">'+(typeof n==='number'?fmtN(n):esc(n))+'</div><div class="l">'+esc(l)+'</div></div>';}
 function journeyRows(){var j=S.journey,f=S.jf,q=f.q.trim();var rows=[];
@@ -672,7 +672,7 @@ function vHome(){var ms=S.boot.mentors.filter(function(m){return m.DataType!=='�
       (p.OpenTasks?'<div class="sm">'+p.OpenTasks+' مهام مفتوحة من الجلسة السابقة</div>':'')+
       '<button class="btn go" data-act="ssStart" data-v="'+esc(p.ProjectID)+'" data-d="'+esc(p.DraftSessionID||'')+'">'+(p.DraftSessionID?'استكمال الجلسة '+no:'بدء الجلسة '+no)+'</button>'+
       (p.LastSessionNo?'<button class="lnk" data-act="openSheet" data-v="'+esc(p.ProjectID+'-S'+(p.LastSessionNo<10?'0':'')+p.LastSessionNo)+'">ورقة الجلسة '+p.LastSessionNo+' (إعادة الطباعة)</button>'+
-        (!p.DraftSessionID?'<button class="lnk" data-act="editSession" data-v="'+esc(p.ProjectID+'-S'+(p.LastSessionNo<10?'0':'')+p.LastSessionNo)+'">✎ تعديل الجلسة '+p.LastSessionNo+'</button>':''):'')+'</div>'}).join('')+'</div>';
+        (!p.DraftSessionID?'<button class="lnk" data-act="editSession" data-v="'+esc(p.ProjectID+'-S'+(p.LastSessionNo<10?'0':'')+p.LastSessionNo)+'">✎ تعديل الجلسة '+p.LastSessionNo+'</button>':''):'')+(p.FilesCount?'<button class="lnk" data-act="projFiles" data-v="'+esc(p.ProjectID)+'">📁 ملفات المشروع ('+p.FilesCount+')</button>':'')+'</div>'}).join('')+'</div>';
   if(!list.length)h+='<div class="card mut">لا توجد نتائج.</div>';
   return h;}
 function ssStart(pid,draftId){var p=draftId?call('getDraft',draftId):call('startSession',pid,S.mentorId,S.boot.today);
@@ -825,6 +825,16 @@ function openFile(id,name){if(!id)return;var w=window.open('','_blank');if(w)w.d
     if(/^(image\/|application\/pdf|text\/)/.test(r.mime||'')&&w){w.location.href=url;}
     else{if(w)w.close();var l=document.createElement('a');l.href=url;l.download=name||r.name;document.body.appendChild(l);l.click();l.remove();}
     setTimeout(function(){URL.revokeObjectURL(url)},60000);},function(e){if(w)w.close();toast('تعذر فتح الملف: '+(e&&e.message||e),4000);});}
+/** All files of a project from its saved sessions (home card link and the «الملفات» tab of the project page). */
+function loadProjFiles(pid){return call('projectFiles',pid);}
+function filesList(fs){if(!fs.length)return '<div class="mut sm" style="padding:8px 0">لا توجد ملفات مرفوعة في الجلسات المحفوظة.</div>';var by={},order=[];
+  fs.forEach(function(f){var k=f.sessionNo;if(!by[k]){by[k]=[];order.push(k)}by[k].push(f)});
+  return order.map(function(k){return '<h4 style="margin:10px 0 4px">جلسة '+k+' <span class="sm mut">'+esc(by[k][0].sessionDate||'')+'</span></h4>'+by[k].map(function(f){
+    return '<div class="row" style="gap:8px;padding:5px 0;border-bottom:1px solid #eee"><a class="grow" href="'+esc(f.url)+'" data-act="openFile" data-v="'+esc(fileIdOf(f.url))+'" data-n="'+esc(f.name)+'">📄 '+esc(f.name)+'</a><span class="sm mut">'+esc(f.about)+'</span></div>'}).join('')}).join('');}
+function projFilesModal(pid){var p=(S.projects||[]).filter(function(x){return x.ProjectID===pid})[0]||{};
+  run(loadProjFiles(pid),'تحميل الملفات…').then(function(fs){modal('<div class="row"><h3 class="grow" style="margin:0">ملفات '+esc(p.OwnerName||p.ProjectName||'')+'</h3><button class="btn sm sec" data-act="closeModal">إغلاق</button></div>'+
+    '<div class="sm mut" style="margin:4px 0 8px">اضغط على أي ملف لفتحه. الصور وملفات PDF تُفتح في صفحة جديدة، وباقي الأنواع تُحمَّل على الجهاز.</div>'+filesList(fs));});}
+function vFilesTab(){var f=S.journey.files;return '<div class="card">'+(f==='…'||!f?'<div class="mut">جارٍ تحميل الملفات…</div>':filesList(f))+'</div>';}
 /** Photos are shrunk on the phone first (faster upload); other files go as they are. */
 function prepFile(f){return new Promise(function(res,rej){
   var toB64=function(blob,name,mime){var r=new FileReader();r.onload=function(){res({name:name,mime:mime,data:String(r.result).split(',')[1]||''})};r.onerror=function(){rej(new Error('تعذر قراءة الملف'))};r.readAsDataURL(blob);};
@@ -923,7 +933,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   if(el.tagName==='SELECT'||(el.tagName==='INPUT'&&el.type!=='checkbox'&&el.type!=='button'))return;if(el.type==='checkbox')return;
   var H=window.__H={
   nav:function(){go(v)},openFile:function(){e.preventDefault();openFile(v,el.getAttribute('data-n'))},fileDel:function(){var i=+el.getAttribute('data-i');if(S.d&&S.d.files&&S.d.files[i]){S.d.files.splice(i,1);S.dirty=true;saveDraft(true);keepScroll(render);}},mvAll:function(){mvList().forEach(function(p){S.mv.sel[p.ProjectID]=1});S.mv.done=null;keepScroll(render)},mvNone:function(){S.mv.sel={};S.mv.done=null;keepScroll(render)},mvGo:mvGo,closeModal:closeModal,modalBg:function(){if(e.target===el)closeModal()},newProject:newProjectForm,saveProject:saveProject,openProject:function(){openProject(v)},
-  jtab:function(){S.jtab=v;render()},toggle:function(){S.openCards[v]=!S.openCards[v];keepScroll(render)},
+  jtab:function(){S.jtab=v;if(v==='files'&&S.journey&&!S.journey.files){S.journey.files='…';loadProjFiles(S.journey.project.ProjectID).then(function(f){if(S.journey){S.journey.files=f;keepScroll(render);}},function(){if(S.journey)S.journey.files=null;});}render()},projFiles:function(){projFilesModal(v)},toggle:function(){S.openCards[v]=!S.openCards[v];keepScroll(render)},
   expandAll:function(){S.journey.sessions.forEach(function(s){S.openCards['ses_'+s.SessionID]=1});render()},collapseAll:function(){S.openCards={};render()},
   startSession:startSession,openPlan:function(){openPlan(v)},backToJourney:function(){if(S.view==='session'&&S.dirty)saveDraft(true);openProject((S.ctx||S.journey).project.ProjectID)},
   exitSession:function(){saveDraft(true);openProject(S.ctx.project.ProjectID)},saveDraft:function(){saveDraft(false)},

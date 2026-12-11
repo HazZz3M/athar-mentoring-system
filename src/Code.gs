@@ -467,7 +467,7 @@ function apiOpenSessionsNow() {
 function apiNudgeSession(o) {
   o = o || {}; var sid = str_(o.sid); if (!sid) throw AppError('الجلسة غير محددة');
   if (!hbIndex_()[sid]) throw AppError('الجلسة دي مش مفتوحة دلوقتي');
-  var n = { id: Utilities.getUuid().slice(0, 8), at: Date.now(), msg: str_(o.msg).slice(0, 160) || 'الوقت اتأخر — يا ريت تختم الجلسة', by: str_(REQUEST_USER_).slice(0, 60) };
+  var n = { id: Utilities.getUuid().slice(0, 8), at: Date.now(), silent: !!o.silent, msg: o.silent ? '' : str_(o.msg).slice(0, 160) || 'الوقت اتأخر — يا ريت تختم الجلسة', by: str_(REQUEST_USER_).slice(0, 60) };
   hbCache_().put('nudge_' + sid, JSON.stringify(n), 1800);
   return n;
 }

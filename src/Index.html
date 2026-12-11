@@ -809,7 +809,7 @@ function pingSession(){if((!window.ATHAR_API&&!window.LocalAPI)||!(S.view==='ss'
     var n=r&&r.nudge;if(!n||lsGet('athar_nudge_'+s.SessionID)===n.id)return;lsSet('athar_nudge_'+s.SessionID,n.id);showNudge(n);},function(){});}
 setInterval(pingSession,30000);
 function showNudge(n){S.shakeUntil=Date.now()+15000;timerTick();
-  try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400]);}catch(e){}prBeep();setTimeout(prBeep,700);
+  try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400]);}catch(e){}if(n.silent)return;prBeep();setTimeout(prBeep,700);
   var b=document.getElementById('nudgeBar');if(!b){b=document.createElement('div');b.id='nudgeBar';document.body.appendChild(b);}
   b.innerHTML='<b>⏰ '+esc(n.msg)+'</b><button class="btn sm sec" onclick="this.parentNode.remove()">تمام</button>';
   try{if(window.Notification&&Notification.permission==='granted')new Notification('تنبيه الوقت',{body:n.msg,tag:'athar-nudge'});}catch(e){}}
@@ -823,9 +823,10 @@ function vOpenNow(){if(S.mode!=='adv')return '';if(!ON.list){onFetch();return '<
       return '<div class="row" style="border-top:1px solid #eee;padding:6px 0"><span class="tag '+cls+'" style="font-variant-numeric:tabular-nums">'+fm(el)+'</span><div class="grow"><b>'+esc(x.mentor||'—')+'</b> · '+esc(x.owner)+' — الجلسة '+esc(x.no)+(x.nudged?'<div class="sm mut">اتبعتله تنبيه من '+Math.max(1,Math.round((x.now-x.nudged)/60000))+' د</div>':'')+'</div><button class="btn sm" data-act="onNudge" data-v="'+esc(x.sid)+'">⏰ نبّه المنتور</button></div>'}).join(''):
       '<div class="sm mut" style="margin-top:4px">مفيش جلسات مفتوحة دلوقتي. الجلسة بتظهر هنا طول ما المنتور فاتحها.</div>')+'</div>';}
 function onNudgeBox(sid){var x=(ON.list||[]).filter(function(y){return y.sid===sid})[0]||{};
-  modal('<h3 style="margin-top:0">⏰ تنبيه '+esc(x.mentor||'المنتور')+'</h3><div class="sm mut" style="margin-bottom:8px">التايمر عنده هيهتز ويظهرله التنبيه (والموبايل يهتز لو بيدعم ده).</div>'+
+  modal('<h3 style="margin-top:0">⏰ تنبيه '+esc(x.mentor||'المنتور')+'</h3><div class="sm mut" style="margin-bottom:8px">التايمر عنده هيهتز ويظهرله التنبيه (والموبايل يهتز لو بيدعم ده).</div><div style="margin-bottom:6px"><button class="btn" data-act="onShake" data-v="'+esc(sid)+'">📳 اهتزاز التايمر بس (من غير رسالة)</button></div>'+
     ['الوقت اتأخر — يا ريت تختم الجلسة','فاضل 10 دقايق على الميعاد اللي بعده','في حد مستني دوره برّه'].map(function(m){return '<div><span class="chip" data-act="onSend" data-v="'+esc(sid)+'" data-m="'+esc(m)+'">'+esc(m)+'</span></div>'}).join('')+
     '<label class="f" style="margin-top:8px">أو اكتب رسالة</label><div class="row"><input type="text" id="onMsg" class="grow" placeholder="رسالة قصيرة"><button class="btn" data-act="onSend" data-v="'+esc(sid)+'">إرسال</button></div>');}
+function onShake(sid){run(call('nudgeSession',{sid:sid,silent:true}),'إرسال التنبيه…').then(function(){closeModal();toast('التايمر هيهتز عنده خلال نص دقيقة',4000);onFetch();});}
 function onSend(sid,msg){if(!msg){var i=document.getElementById('onMsg');msg=i?i.value.trim():'';}if(!msg)msg='الوقت اتأخر — يا ريت تختم الجلسة';
   run(call('nudgeSession',{sid:sid,msg:msg}),'إرسال التنبيه…').then(function(){closeModal();toast('اتبعت التنبيه — هيوصله خلال نص دقيقة',4000);onFetch();});}
 function printHtml(html,fr){var touch=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;
@@ -1297,7 +1298,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   mtArea:function(){var s=S.mt.set,k=el.getAttribute('data-t');s.mentors=s.mentors||{};var x=s.mentors[v]=s.mentors[v]||{days:[],areas:[]};x.areas=x.areas||[];var i=x.areas.indexOf(k);if(i>=0)x.areas.splice(i,1);else x.areas.push(k);S.mt.saved=false;keepScroll(render)},mvDay:function(){daySet(Object.keys(S.mv.sel),v)},
   dsSrc:function(){S.ds.src=v;S.ds.plan=null;render()},dsMethod:function(){S.ds.method=v;S.ds.plan=null;keepScroll(render)},dsCompute:function(){dsCompute()},dsGo:function(){dsGo()},
   dsArea:function(){var X=S.ds,k=el.getAttribute('data-t'),st=X.mentors[v]=X.mentors[v]||{on:false,areas:[]},i=st.areas.indexOf(k);if(i>=0)st.areas.splice(i,1);else{st.areas.push(k);st.on=true;}X.plan=null;keepScroll(render)},
-  onRefresh:function(){onFetch()},onNudge:function(){onNudgeBox(v)},onSend:function(){onSend(v,el.getAttribute('data-m'))},
+  onRefresh:function(){onFetch()},onNudge:function(){onNudgeBox(v)},onSend:function(){onSend(v,el.getAttribute('data-m'))},onShake:function(){onShake(v)},
   recBack:function(){S.plan=null;S.view='records';render();window.scrollTo(0,0)},
   recOpen:function(){openSheet(v,true)},recResume:function(){S.rec=null;ssStart(el.getAttribute('data-p'),v)},editSession:function(){editSession(v)},
   recAll:function(){recFiltered().forEach(function(x){S.rec.sel[x.SessionID]=1});keepScroll(render)},

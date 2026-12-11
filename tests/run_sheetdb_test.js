@@ -326,6 +326,9 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   const nd = webp({ fn: 'nudgeSession', args: [{ sid: 'X-S01', msg: 'الوقت اتأخر' }], adv: tok });
   const p2 = webp({ fn: 'sessionPing', args: [{ sid: 'X-S01', mentor: 'منار', start: Date.now() }] });
   ok(nd.ok && p2.data.nudge && p2.data.nudge.msg === 'الوقت اتأخر' && p2.data.nudge.id === nd.data.id, 'the next ping carries the alert');
+  const sh = webp({ fn: 'nudgeSession', args: [{ sid: 'X-S01', silent: true }], adv: tok });
+  const p3 = webp({ fn: 'sessionPing', args: [{ sid: 'X-S01', start: Date.now() }] });
+  ok(sh.ok && p3.data.nudge.silent === true && p3.data.nudge.msg === '', 'shake only: no message');
 }
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

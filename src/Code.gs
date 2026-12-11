@@ -86,7 +86,7 @@ function api(fn, argsJson) {
     var args = argsJson ? JSON.parse(argsJson) : [];
     var ext = { savePlanPdf: savePlanPdf_, loadTestData: loadTestData_, deleteTestData: deleteTestData_, webAppUrl: webAppUrl_,
       refreshCoordinator: function () { refreshCoordinatorSheets_(); return true; },
-      hostStats: hostStats_, uploadFile: apiUploadFile, projectFolderUrl: apiProjectFolderUrl, shareProjectFiles: shareProjectFiles_, fileData: apiFileData, tidyProjectFolders: tidyProjectFolders_, renameProjects: apiRenameProjects,
+      hostStats: hostStats_, uploadFile: apiUploadFile, projectFolderUrl: apiProjectFolderUrl, shareProjectFiles: shareProjectFiles_, fileData: apiFileData, tidyProjectFolders: tidyProjectFolders_, renameProjects: apiRenameProjects, taskAudit: apiTaskAudit,
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
@@ -357,7 +357,7 @@ function advOk_() { return !!ADV_TOKEN_ && ADV_TOKEN_ === advToken_(); }
 function advOnly_(fn, args) {
   if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
   return ['movePage', 'alignSessionMentors', 'createMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
-    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword'].indexOf(fn) >= 0;
+    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit'].indexOf(fn) >= 0;
 }
 function apiAdvLogin(pw) {
   var want = PropertiesService.getScriptProperties().getProperty('ADV_PW_HASH') || ADV_DEFAULT_HASH_;

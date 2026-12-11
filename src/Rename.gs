@@ -110,3 +110,18 @@ function aliasArgs_(fn, argsJson) {
   var map = renameAlias_(); if (!Object.keys(map).length) return argsJson;
   return renameIdsInText_(argsJson, map);
 }
+
+/** Read-only check: for every session, the new tasks on its saved page vs the tasks actually written (finds tasks that went missing). */
+function apiTaskAudit() {
+  var asg = DB.all('DB_TaskAssignments'), bySes = {};
+  asg.forEach(function (a) { if (a.Origin === 'جديدة' || a.Origin === 'مخصصة' || !a.ParentAssignmentID) (bySes[a.SessionID] = bySes[a.SessionID] || []).push(a); });
+  var P = index_(DB.all('DB_Projects'), 'ProjectID'), out = [];
+  DB.all('DB_Sessions').forEach(function (s) {
+    var d = null; try { d = s.DraftJSON ? JSON.parse(s.DraftJSON) : null; } catch (e) { d = null; }
+    var want = d && d.newTasks ? d.newTasks.length : null, got = (bySes[s.SessionID] || []).length;
+    if (s.Status === C.SES_SAVED ? (want !== null && want !== got) || num_(s.NewTasksCount) !== got : (want || 0) > 0)
+      out.push({ sid: s.SessionID, owner: str_((P[s.ProjectID] || {}).OwnerName), status: s.Status, onPage: want, counted: s.NewTasksCount, written: got,
+        names: d && d.newTasks ? d.newTasks.map(function (t) { return t.TaskID === 'CUSTOM' ? 'يدوية: ' + str_(t.TaskName) : t.TaskID; }) : [], updated: s.UpdatedAt || s.SavedAt });
+  });
+  return out;
+}

@@ -38,6 +38,7 @@ C.PROFILE = [
 C.PROFILE_KEYS = C.PROFILE.map(function (a) { return a[0]; });
 C.CLOSING_DECISIONS = [C.DEC_DONE, C.DEC_CANCEL, C.DEC_SPLIT];
 C.ORIGIN_EDITED = 'جديدة (معدّلة من المنتور)';
+C.DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
 C.TASK_STATUSES = [C.ST_DONE, C.ST_PART, C.ST_PROG, C.ST_NOT, C.ST_BLOCK];
 C.TASK_DECISIONS = [C.DEC_DONE, C.DEC_CONT, C.DEC_CARRY, C.DEC_MOD, C.DEC_SPLIT, C.DEC_PAUSE, C.DEC_CANCEL, C.DEC_ESC];
 C.ROUTINE_DECISIONS = [C.R_CONT, C.R_MOD, C.R_PAUSE, C.R_END, C.R_RESUME];
@@ -124,7 +125,7 @@ function apiBootstrap(opts) {
     'LIB_RoutineSteps', 'LIB_KPIs', 'LIB_Sources', 'LIB_Lists'].forEach(function (t) { library[t] = L[t] || []; });
   }
   return { library: library, libVersion: ver, projects: opts && opts.withProjects ? apiListProjects({ includeTest: !!opts.includeTest }) : undefined, mentors: DB.all('DB_Mentors').filter(function (m) { return m.Active !== C.NO; }),
-    user: DB.user(), today: DB.today(), constants: { barriers: C.BARRIERS, statuses: C.TASK_STATUSES, decisions: C.TASK_DECISIONS,
+    user: DB.user(), today: DB.today(), constants: { days: C.DAYS, barriers: C.BARRIERS, statuses: C.TASK_STATUSES, decisions: C.TASK_DECISIONS,
       routineDecisions: C.ROUTINE_DECISIONS, occStatuses: C.OCC_STATUSES, newTasksSoftLimit: C.NEW_TASKS_SOFT_LIMIT } };
 }
 
@@ -140,7 +141,7 @@ function apiListProjects(opts) {
     var draft = ss.filter(function (s) { return s.Status === C.SES_DRAFT; })[0];
     var last = saved[saved.length - 1];
     var open = (asg[p.ProjectID] || []).filter(function (a) { return a.IsOpen === C.YES; }).length;
-    return { ProjectID: p.ProjectID, ProjectName: p.ProjectName, OwnerName: p.OwnerName, BusinessType: p.BusinessType, Governorate: p.Governorate, Location: p.Location || '',
+    return { ProjectID: p.ProjectID, ProjectName: p.ProjectName, OwnerName: p.OwnerName, BusinessType: p.BusinessType, Governorate: p.Governorate, Location: p.Location || '', GuidanceDay: str_(p.GuidanceDay),
       Round: p.Round, Status: p.Status, DataType: p.DataType, MentorID: p.MentorID, MentorName: (mentors[p.MentorID] || {}).MentorName || '',
       FilesCount: files[p.ProjectID] || 0, SessionsCount: saved.length, LastSessionNo: last ? last.SessionNo : 0, LastSessionDate: last ? last.SessionDate : '',
       NextSessionDate: last ? last.PlanEnd : '', OpenTasks: open, DraftSessionID: draft ? draft.SessionID : '',
@@ -174,7 +175,7 @@ function apiCreateProject(p) {
     var row = { ProjectID: gen(), ProjectName: str_(p.ProjectName), OwnerName: str_(p.OwnerName), Phone: str_(p.Phone),
       BusinessType: str_(p.BusinessType), Governorate: str_(p.Governorate), Location: str_(p.Location), Round: str_(p.Round),
       MentorID: str_(p.MentorID), StartDate: isDate_(p.StartDate) ? p.StartDate : DB.today(), Status: str_(p.Status) || 'نشط',
-      Description: str_(p.Description),
+      Description: str_(p.Description), GuidanceDay: C.DAYS.indexOf(str_(p.GuidanceDay)) >= 0 ? str_(p.GuidanceDay) : '',
       DataType: isTest ? C.TEST : C.REAL, CreatedAt: DB.now(), CreatedBy: DB.user() };
     DB.insert('DB_Projects', [row]);
     var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
@@ -863,6 +864,64 @@ function apiMovePage(o) {
 }
 function apiAlignSessionMentors(sessionIds) { return DB.withLock(function () { return alignSessionMentors_(sessionIds); }); }
 
+/** يوم التوجيه: the weekday a project's owner comes for mentoring (one or many projects; '' clears it). */
+function apiSetGuidanceDay(o) {
+  o = o || {}; var ids = (o.projectIds || []).filter(Boolean), day = str_(o.day);
+  if (!ids.length) throw AppError('اختر مشروعًا واحدًا على الأقل');
+  if (day && C.DAYS.indexOf(day) < 0) throw AppError('يوم غير معروف: ' + day);
+  return DB.withLock(function () {
+    var set = {}; ids.forEach(function (id) { set[id] = 1; });
+    var ps = DB.all('DB_Projects').filter(function (p) { return set[p.ProjectID]; });
+    if (!ps.length) throw AppError('المشروع غير موجود');
+    var gLog = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), logs = [];
+    ps.forEach(function (p) { if (str_(p.GuidanceDay) === day) return; logs.push(log_(gLog, p.ProjectID, '', 'تغيير يوم التوجيه', 'Project', p.ProjectID, (str_(p.GuidanceDay) || '—') + ' ← ' + (day || '—'), p.DataType)); DB.update('DB_Projects', 'ProjectID', p.ProjectID, { GuidanceDay: day }); });
+    if (logs.length) DB.insert('DB_SessionHistory', logs);
+    return { ok: true, changed: logs.length };
+  });
+}
+
+/**
+ * «توزيع المشروعات»: new people of a round are added as projects and given to mentors, and/or existing projects are moved —
+ * the page computes the split (by area or at random) and shows it before this runs.
+ * create: [{OwnerName, Phone, BusinessType, Location, Code, GuidanceDay, MentorID}], move: [{ProjectID, MentorID}].
+ */
+function apiDistribute(o) {
+  o = o || {};
+  var mentors = {}; DB.all('DB_Mentors').forEach(function (m) { mentors[m.MentorID] = m; });
+  var create = o.create || [], move = o.move || [], round = str_(o.round), gov = str_(o.governorate) || 'أسيوط';
+  create.concat(move).forEach(function (x) { if (!mentors[x.MentorID]) throw AppError('منتور غير موجود لـ ' + (x.OwnerName || x.ProjectID)); });
+  var res = { created: [], skipped: [], moved: 0 };
+  DB.withLock(function () {
+    var all = DB.all('DB_Projects'), byPhone = {}, ids = {};
+    all.forEach(function (p) { var ph = str_(p.Phone).replace(/\D/g, '').slice(-10); if (ph.length >= 9) byPhone[ph] = p; ids[p.ProjectID] = 1; });
+    var gen = nextId_('DB_Projects', 'ProjectID', 'PRJ-', 4), rows = [], gLog = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), logs = [], now = DB.now();
+    create.forEach(function (x) {
+      var owner = str_(x.OwnerName), ph = str_(x.Phone).replace(/\D/g, '').slice(-10);
+      if (!owner) return;
+      if (ph.length >= 9 && byPhone[ph]) { res.skipped.push(owner + ' (موجود بالفعل: ' + byPhone[ph].ProjectID + ')'); return; }
+      var code = str_(x.Code).replace(/\s+/g, ''), id = code ? (/^R4G_/.test(code) ? code : 'R4G_' + code) : gen();
+      if (ids[id]) { res.skipped.push(owner + ' (الكود ' + id + ' مستخدم)'); return; }
+      ids[id] = 1; if (ph.length >= 9) byPhone[ph] = { ProjectID: id };
+      rows.push({ ProjectID: id, ProjectName: owner, OwnerName: owner, Phone: str_(x.Phone), BusinessType: str_(x.BusinessType), Governorate: str_(x.Governorate) || gov,
+        Location: str_(x.Location), Round: str_(x.Round) || round, MentorID: x.MentorID, StartDate: DB.today(), Status: 'نشط', Description: '',
+        DataType: C.REAL, CreatedAt: now, CreatedBy: DB.user(), GuidanceDay: C.DAYS.indexOf(str_(x.GuidanceDay)) >= 0 ? str_(x.GuidanceDay) : '' });
+      logs.push(log_(gLog, id, '', 'إضافة مشروع (توزيع)', 'Project', id, owner + ' → ' + mentors[x.MentorID].MentorName, C.REAL));
+      res.created.push(id);
+    });
+    if (rows.length) DB.insert('DB_Projects', rows);
+    if (logs.length) DB.insert('DB_SessionHistory', logs);
+  });
+  var byM = {}; move.forEach(function (x) { (byM[x.MentorID] = byM[x.MentorID] || []).push(x.ProjectID); });
+  Object.keys(byM).forEach(function (m) { apiMoveProjects(byM[m], m); res.moved += byM[m].length; });
+  return res;
+}
+/** The areas (business types) each mentor takes, remembered for the next distribution. */
+function apiMentorAreas(save) {
+  var P = PropertiesService.getScriptProperties();
+  if (save && typeof save === 'object') P.setProperty('MENTOR_AREAS', JSON.stringify(save));
+  try { return JSON.parse(P.getProperty('MENTOR_AREAS') || '{}'); } catch (e) { return {}; }
+}
+
 /** What the «نقل مشروعات» window lists: every project with its current mentor, and the mentors. */
 function moveDialogData_() {
   var mentors = DB.all('DB_Mentors').filter(function (m) { return m.DataType !== C.TEST && m.Active !== C.NO; });
@@ -870,7 +929,7 @@ function moveDialogData_() {
   return {
     mentors: mentors.map(function (m) { return { id: m.MentorID, name: m.MentorName }; }),
     projects: DB.all('DB_Projects').filter(function (p) { return p.DataType !== C.TEST; }).map(function (p) {
-      return { id: p.ProjectID, owner: str_(p.OwnerName) || str_(p.ProjectName), village: str_(p.Location), round: str_(p.Round), mentor: p.MentorID, mentorName: mName[p.MentorID] || '' }; })
+      return { id: p.ProjectID, owner: str_(p.OwnerName) || str_(p.ProjectName), village: str_(p.Location), day: str_(p.GuidanceDay), type: str_(p.BusinessType), round: str_(p.Round), mentor: p.MentorID, mentorName: mName[p.MentorID] || '' }; })
       .sort(function (a, b) { return a.owner.localeCompare(b.owner, 'ar'); })
   };
 }
@@ -1460,7 +1519,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

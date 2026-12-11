@@ -168,7 +168,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
     <button class="navb smp" data-act="home" id="nav-home">مشروعاتي</button>
     <button class="navb adv" data-act="nav" data-v="projects" id="nav-projects">المشروعات</button>
     <button class="navb adv" data-act="nav" data-v="dashboard" id="nav-dashboard">لوحة المؤشرات</button>
-    <button class="navb adv" data-act="nav" data-v="move" id="nav-move">نقل المشروعات</button>
+    <button class="navb adv" data-act="nav" data-v="move" id="nav-move">نقل وتوزيع المشروعات</button>
     <button class="navb" data-act="records" id="nav-records">السجلات</button>
     <button class="navb" data-act="blankSheet" id="nav-blank">نموذج فارغ للطباعة</button>
     <span class="grow"></span>
@@ -307,7 +307,7 @@ function vProjects(){var q=S.q.trim();var list=S.projects.filter(function(p){ret
   if(!list.length)h+='<div class="card mut">لا توجد مشروعات'+(S.mentorId?' لهذا المنتور':'')+'. '+(S.includeTest?'':'فعّل «عرض البيانات التجريبية» لرؤية مشروعات الاختبار.')+'</div>';
   h+='<div class="grid g3" style="margin-top:10px">'+list.map(function(p){return '<div class="card pcard" data-act="openProject" data-v="'+esc(p.ProjectID)+'" style="margin:0">'+
     '<div class="row"><b class="grow">'+esc(p.ProjectName)+'</b>'+(p.DataType==='تجريبي'?'<span class="testflag">تجريبي</span>':'')+'</div>'+
-    '<div class="mut sm">'+esc(p.OwnerName)+' — '+esc(p.BusinessType)+' — '+esc(p.Location||p.Governorate)+'</div>'+
+    '<div class="mut sm">'+esc(p.OwnerName)+' — '+esc(p.BusinessType)+' — '+esc(p.Location||p.Governorate)+'</div><div>'+dayTag(p,true)+'</div>'+
     '<div class="sm" style="margin-top:6px">المنتور: '+esc(p.MentorName)+' | '+esc(p.Round||'')+'</div>'+
     '<div class="row sm" style="margin-top:6px"><span class="tag">جلسات: '+p.SessionsCount+'</span><span class="tag '+(p.OpenTasks?'warn':'ok')+'">مهام مفتوحة: '+p.OpenTasks+'</span>'+
     (p.LastSessionDate?'<span class="tag gray">آخر جلسة: '+esc(p.LastSessionDate)+'</span>':'<span class="tag acc">لم تبدأ الجلسات</span>')+(p.DraftSessionID?'<span class="tag bad">مسودة مفتوحة</span>':'')+'</div>'+
@@ -720,12 +720,13 @@ function vHome(){var ms=S.boot.mentors.filter(function(m){return m.DataType!=='�
   list=list.slice().sort(function(a,b){return rank(a)-rank(b)||String(a.LastSessionDate||'').localeCompare(String(b.LastSessionDate||''))||String(a.OwnerName).localeCompare(String(b.OwnerName),'ar')});
   var h='<div class="hello"><h2>مرحبًا، '+esc(String(me.MentorName||'').split(' ')[0])+'</h2><span class="sm mut grow">'+(mine.length?'المشروعات المسندة إليك ('+list.length+')':'جميع المشروعات ('+list.length+')')+'</span><button class="btn sec" data-act="newProject">+ مشروع جديد</button></div>'+
     '<input type="text" id="pq" data-act="searchProjects" value="'+esc(S.q||'')+'" placeholder="🔍 ابحث باسم صاحب المشروع أو القرية" style="margin:8px 0 12px">';
+  var dfl=dayFilter(list);list=dfl.list;h+=dfl.bar;
   h+='<div class="pgrid">'+list.map(function(p){var no=p.LastSessionNo+1,st,cls;
     if(p.DraftSessionID){st='جلسة '+no+' مفتوحة — يمكن استكمالها';cls='draft';}
     else if(!p.LastSessionNo){st='لم تبدأ الجلسات بعد';cls='new';}
     else{st='آخر جلسة: '+p.LastSessionDate+' (رقم '+p.LastSessionNo+')';cls='';}
     return '<div class="pcard"><span class="stt '+cls+'"><bdi>'+esc(st)+'</bdi></span><div class="own">'+esc(p.OwnerName||p.ProjectName)+'</div>'+
-      '<div class="act">'+[p.ProjectName&&p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate].filter(Boolean).map(esc).join(' · ')+'</div>'+
+      '<div class="act">'+[p.ProjectName&&p.OwnerName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate].filter(Boolean).map(esc).join(' · ')+'</div><div style="margin:2px 0 4px">'+dayTag(p,true)+'</div>'+
       (p.OpenTasks?'<div class="sm">'+p.OpenTasks+' مهام مفتوحة من الجلسة السابقة</div>':'')+
       '<button class="btn go" data-act="ssStart" data-v="'+esc(p.ProjectID)+'" data-d="'+esc(p.DraftSessionID||'')+'">'+(p.DraftSessionID?'استكمال الجلسة '+no:'بدء الجلسة '+no)+'</button>'+
       (p.LastSessionNo?'<button class="lnk" data-act="openSheet" data-v="'+esc(p.ProjectID+'-S'+(p.LastSessionNo<10?'0':'')+p.LastSessionNo)+'">ورقة الجلسة '+p.LastSessionNo+' (إعادة الطباعة)</button>'+
@@ -988,17 +989,90 @@ function errAnchor(m){var d=S.d,c=S.ctx,a='';if(!d||!c)return '';
 
 /* ============================================================ move projects (advanced mode) */
 function loadMove(){S.mv=S.mv||{q:'',from:'',sel:{},to:'',newName:'',align:false,done:null};if(S.projects.length)render();fetchProjects().then(softRender,function(){});}
-function mvList(){var m=S.mv,q=m.q.trim();return S.projects.filter(function(p){return (S.includeTest||p.DataType!=='تجريبي')&&(!m.from||p.MentorID===m.from)&&(!q||(p.OwnerName+' '+p.ProjectName+' '+p.ProjectID).indexOf(q)>=0)});}
+/* ============================================================ يوم التوجيه: which weekday each owner comes; the mentor sees today / tomorrow / later */
+var WEEK=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+function dayList(){return (S.boot&&S.boot.constants&&S.boot.constants.days)||['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];}
+function todayIdx(){var t=String((S.boot&&S.boot.today)||'').split('-').map(Number);var d=t.length===3?new Date(t[0],t[1]-1,t[2]):new Date();return d.getDay();}
+/** days from today until that weekday (0 = today); -1 if no day is set */
+function dayAhead(day){var i=WEEK.indexOf(day);if(i<0)return -1;return (i-todayIdx()+7)%7;}
+function dayTag(p,edit){var d=p.GuidanceDay,a=dayAhead(d),txt=d?(a===0?'النهارده · '+d:a===1?'بكرة · '+d:d):'بدون يوم توجيه';
+  return '<span class="tag '+(a===0?'ok':a===1?'warn':'gray')+'"'+(edit?' data-act="dayEdit" data-v="'+esc(p.ProjectID)+'" style="cursor:pointer" title="تغيير يوم التوجيه"':'')+'>📅 '+esc(txt)+(edit?' ✎':'')+'</span>';}
+function dayEdit(pid){var p=S.projects.filter(function(x){return x.ProjectID===pid})[0];if(!p)return;
+  modal('<h3 style="margin-top:0">يوم التوجيه — '+esc(p.OwnerName||p.ProjectName)+'</h3><div class="sm mut" style="margin-bottom:8px">اليوم اللي صاحب المشروع بيحضر فيه التوجيه.</div><div>'+dayList().map(function(d){return '<span class="chip'+(p.GuidanceDay===d?' on':'')+'" data-act="daySet" data-v="'+esc(d)+'" data-p="'+esc(pid)+'">'+esc(d)+'</span>'}).join('')+'</div>'+
+    '<div class="row" style="justify-content:space-between;margin-top:12px"><button class="lnk" data-act="daySet" data-v="" data-p="'+esc(pid)+'">بدون يوم</button><button class="btn sec" data-act="closeModal">إغلاق</button></div>');}
+function daySet(ids,day){run(call('setGuidanceDay',{projectIds:ids,day:day}),'حفظ يوم التوجيه…').then(function(){S.projects.forEach(function(p){if(ids.indexOf(p.ProjectID)>=0)p.GuidanceDay=day});closeModal();toast(day?'يوم التوجيه: '+day:'اتشال يوم التوجيه');keepScroll(render);});}
+/** the mentor's list split by day: today, tomorrow, later (next days first), all */
+function dayFilter(list){var c={today:0,tomorrow:0,later:0},by=function(p){var a=dayAhead(p.GuidanceDay);return a===0?'today':a===1?'tomorrow':'later'};
+  list.forEach(function(p){c[by(p)]++});var tab=S.dayTab||(c.today?'today':'all');
+  var t=function(k,l){return '<span class="chip'+(tab===k?' on':'')+'" data-act="dayTab" data-v="'+k+'">'+l+'</span>'};
+  var bar='<div class="daytabs" style="margin:0 0 10px">'+t('today','النهارده · '+WEEK[todayIdx()]+' ('+c.today+')')+t('tomorrow','بكرة · '+WEEK[(todayIdx()+1)%7]+' ('+c.tomorrow+')')+t('later','بعدين ('+c.later+')')+t('all','الكل ('+list.length+')')+'</div>';
+  var out=tab==='all'?list:list.filter(function(p){return by(p)===tab});
+  if(tab==='later'||tab==='all')out=out.slice().sort(function(a,b){var x=dayAhead(a.GuidanceDay),y=dayAhead(b.GuidanceDay);return (x<0?9:x)-(y<0?9:y)});
+  return {bar:bar,list:out};}
+
+/* ============================================================ توزيع المشروعات (advanced): new people of a round, or a round's projects, split among mentors by area or at random */
+function dsInit(){if(S.ds)return;S.ds={src:'new',paste:'',round:'',gov:'أسيوط',fround:'',onlyNew:true,method:'area',load:false,mentors:{},plan:null,done:null};
+  call('mentorAreas').then(function(a){Object.keys(a||{}).forEach(function(k){S.ds.mentors[k]=S.ds.mentors[k]||{on:false,areas:a[k]||[]}});softRender();},function(){});}
+function dsItems(){var X=S.ds;if(X.src==='old')return S.projects.filter(function(p){return (S.includeTest||p.DataType!=='تجريبي')&&(!X.fround||String(p.Round||'')===X.fround)&&(!X.onlyNew||!(p.SessionsCount||p.DraftSessionID))})
+    .map(function(p){return {key:p.ProjectID,ProjectID:p.ProjectID,OwnerName:p.OwnerName||p.ProjectName,BusinessType:String(p.BusinessType||'').trim(),Location:p.Location||'',GuidanceDay:p.GuidanceDay||'',cur:p.MentorID}});
+  var rows=String(X.paste||'').split(/\r?\n/).map(function(l){return l.indexOf('\t')>=0?l.split('\t'):l.split(/\s*[,،]\s*/)}).filter(function(r){return r.join('').trim()&&!/^\s*(الاسم|اسم|name)/i.test(r[0]||'')});
+  return rows.map(function(r,i){var day=String(r[5]||'').trim().replace(/^ال?/,'');day=dayList().filter(function(d){return d.replace(/^ال/,'')===day})[0]||'';
+    return {key:'n'+i,OwnerName:String(r[0]||'').trim(),Phone:String(r[1]||'').trim(),BusinessType:String(r[2]||'').trim(),Location:String(r[3]||'').trim(),Code:String(r[4]||'').trim(),GuidanceDay:day}}).filter(function(x){return x.OwnerName});}
+function dsTypes(items){var o={};items.forEach(function(x){if(x.BusinessType)o[x.BusinessType]=(o[x.BusinessType]||0)+1});return Object.keys(o).sort().map(function(k){return {t:k,n:o[k]}});}
+function dsMentors(){return S.boot.mentors.filter(function(m){return (S.includeTest||m.DataType!=='تجريبي')&&m.Active!=='لا'});}
+function dsCompute(){var X=S.ds,items=dsItems(),ms=dsMentors().filter(function(m){return (X.mentors[m.MentorID]||{}).on});
+  if(!items.length){toast('مفيش ناس للتوزيع');return;}if(!ms.length){toast('اختار منتور واحد على الأقل');return;}
+  var cnt={};ms.forEach(function(m){cnt[m.MentorID]=X.load?S.projects.filter(function(p){return p.MentorID===m.MentorID&&p.DataType!=='تجريبي'}).length:0});
+  var areas=function(m){return (X.mentors[m.MentorID]||{}).areas||[]};
+  var cand=function(it){if(X.method!=='area')return ms;var c=ms.filter(function(m){return areas(m).indexOf(it.BusinessType)>=0});return c.length?c:null};
+  var list=items.slice();for(var i=list.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=list[i];list[i]=list[j];list[j]=t;}
+  if(X.method==='area')list.sort(function(a,b){return ((cand(a)||ms).length)-((cand(b)||ms).length)});
+  var plan={};list.forEach(function(it){var c=cand(it),pool=c||ms,min=Math.min.apply(null,pool.map(function(m){return cnt[m.MentorID]})),best=pool.filter(function(m){return cnt[m.MentorID]===min});
+    var pick=best[Math.floor(Math.random()*best.length)];cnt[pick.MentorID]++;plan[it.key]={m:pick.MentorID,off:X.method==='area'&&!c};});
+  X.plan=plan;X.done=null;keepScroll(render);}
+function dsGo(){var X=S.ds,items=dsItems().filter(function(it){return X.plan&&X.plan[it.key]&&X.plan[it.key].m});
+  var create=[],move=[];items.forEach(function(it){var m=X.plan[it.key].m;if(X.src==='old'){if(m!==it.cur)move.push({ProjectID:it.ProjectID,MentorID:m});}else create.push(Object.assign({},it,{MentorID:m}));});
+  if(X.src==='new'&&!X.round.trim()){toast('اكتب رقم الدورة (مثال: R9)');return;}
+  var save={};Object.keys(X.mentors).forEach(function(k){if((X.mentors[k].areas||[]).length)save[k]=X.mentors[k].areas});call('mentorAreas',save).then(function(){},function(){});
+  run(call('distribute',{round:X.round.trim(),governorate:X.gov,create:create,move:move}),'توزيع المشروعات…').then(function(r){
+    X.done='تم: '+(r.created.length?'إضافة '+mvCount(r.created.length):'')+(r.moved?(r.created.length?' و':'')+'نقل '+mvCount(r.moved):'')+(!r.created.length&&!r.moved?'مفيش تغيير':'')+(r.skipped.length?'<br>اتسابوا ('+r.skipped.length+'): '+r.skipped.map(esc).join('، '):'');
+    if(X.src==='new')X.paste='';X.plan=null;toast('تم التوزيع');return fetchProjects().then(function(){keepScroll(render)});});}
+function vDist(){dsInit();var X=S.ds,items=dsItems(),types=dsTypes(items),ms=dsMentors(),mName={};ms.forEach(function(m){mName[m.MentorID]=m.MentorName});
+  var rounds={};S.projects.forEach(function(p){if(p.Round)rounds[p.Round]=1});
+  var h='<div class="card"><h4 style="margin-top:0">1. مين اللي هيتوزع؟</h4><div><span class="chip'+(X.src==='new'?' on':'')+'" data-act="dsSrc" data-v="new">ناس جديدة (لصق من شيت)</span><span class="chip'+(X.src==='old'?' on':'')+'" data-act="dsSrc" data-v="old">مشروعات موجودة في النظام</span></div>';
+  if(X.src==='new')h+='<div class="grid g2" style="margin-top:8px"><div><label class="f req">الدورة</label><input type="text" data-act="dsF" data-k="round" value="'+esc(X.round)+'" placeholder="مثال: R9"></div><div><label class="f">المحافظة</label><input type="text" data-act="dsF" data-k="gov" value="'+esc(X.gov)+'"></div></div>'+
+    '<label class="f">الصق الأسماء من الشيت — كل صف شخص، والأعمدة بالترتيب: الاسم | الموبايل | النشاط | القرية/المركز | الكود (اختياري) | يوم التوجيه (اختياري)</label><textarea data-act="dsF" data-k="paste" rows="6" dir="auto" placeholder="اسماء محمد	01001234567	تربية الدواجن	البورة	AS3-01	الخميس">'+esc(X.paste)+'</textarea>';
+  else h+='<div class="grid g2" style="margin-top:8px"><div><label class="f">الدورة</label><select data-act="dsF" data-k="fround"><option value="">كل الدورات</option>'+Object.keys(rounds).sort().map(function(r){return '<option'+(X.fround===r?' selected':'')+'>'+esc(r)+'</option>'}).join('')+'</select></div><div style="align-self:end"><label class="sm"><input type="checkbox" data-act="dsOnlyNew"'+(X.onlyNew?' checked':'')+'> اللي لسه مابدأوش جلسات بس</label></div></div>';
+  h+='<div class="sm mut" style="margin-top:6px">العدد: <b>'+items.length+'</b>'+(types.length?' · '+types.map(function(t){return esc(t.t)+' ('+t.n+')'}).join(' · '):'')+'</div></div>';
+  h+='<div class="card"><h4 style="margin-top:0">2. المنتورز ومجالاتهم</h4><div class="sm mut" style="margin-bottom:6px">علّم على المنتورز اللي هياخدوا، واختار لكل واحد المجالات (أنواع النشاط) اللي بيشتغل فيها.</div>'+
+    '<div class="tbl"><table class="t"><tr><th style="width:34px"></th><th>المنتور</th><th>مشروعاته الحالية</th><th>المجالات</th></tr>'+ms.map(function(m){var st=X.mentors[m.MentorID]||{on:false,areas:[]},cur=S.projects.filter(function(p){return p.MentorID===m.MentorID&&p.DataType!=='تجريبي'}).length;
+      return '<tr><td><input type="checkbox" data-act="dsOn" data-v="'+esc(m.MentorID)+'"'+(st.on?' checked':'')+'></td><td>'+esc(m.MentorName)+'</td><td>'+cur+'</td><td>'+(types.length?types.map(function(t){return '<span class="chip sm'+(st.areas.indexOf(t.t)>=0?' on':'')+'" data-act="dsArea" data-v="'+esc(m.MentorID)+'" data-t="'+esc(t.t)+'">'+esc(t.t)+'</span>'}).join(''):(st.areas.length?'<span class="sm">'+st.areas.map(esc).join('، ')+'</span>':'<span class="sm mut">—</span>'))+'</td></tr>'}).join('')+'</table></div></div>';
+  h+='<div class="card"><h4 style="margin-top:0">3. طريقة التوزيع</h4><span class="chip'+(X.method==='area'?' on':'')+'" data-act="dsMethod" data-v="area">حسب المجال</span><span class="chip'+(X.method==='random'?' on':'')+'" data-act="dsMethod" data-v="random">عشوائي</span>'+
+    '<label class="sm" style="display:block;margin:8px 0"><input type="checkbox" data-act="dsLoad"'+(X.load?' checked':'')+'> راعي عدد المشروعات اللي مع كل منتور دلوقتي (اللي معاه أقل ياخد أكتر)</label>'+
+    '<div class="sm mut">حسب المجال: كل شخص بيروح لمنتور من اللي اخترتلهم نفس نوع النشاط، والعدد بيتوزع بالتساوي بينهم. لو مفيش منتور لنوع النشاط ده بيروح لأقل منتور معاه. عشوائي: بيتوزعوا بالتساوي من غير ما نبص للمجال.</div>'+
+    '<button class="btn" data-act="dsCompute" style="margin-top:8px">احسب التوزيع</button></div>';
+  if(X.plan){var per={};items.forEach(function(it){var p=X.plan[it.key];if(p)per[p.m]=(per[p.m]||0)+1});var off=items.filter(function(it){return X.plan[it.key]&&X.plan[it.key].off}).length;
+    h+='<div class="card"><h4 style="margin-top:0">4. راجع التوزيع قبل التنفيذ</h4><div style="margin-bottom:6px">'+Object.keys(per).map(function(k){return '<span class="tag">'+esc(mName[k]||k)+': '+per[k]+'</span>'}).join(' ')+'</div>'+(off?'<div class="sm" style="color:var(--bad)">'+off+' مالهمش منتور بنفس المجال — اتوزعوا على الأقل عددًا (معلّمين بـ ⚠).</div>':'')+
+      '<div class="tbl" style="max-height:420px;overflow:auto"><table class="t"><tr><th>الاسم</th><th>النشاط</th><th>القرية</th><th>يوم التوجيه</th>'+(X.src==='old'?'<th>المنتور الحالي</th>':'')+'<th>المنتور</th></tr>'+items.map(function(it){var p=X.plan[it.key]||{};
+        return '<tr><td>'+esc(it.OwnerName)+'</td><td class="sm">'+esc(it.BusinessType)+(p.off?' ⚠':'')+'</td><td class="sm">'+esc(it.Location)+'</td><td class="sm">'+esc(it.GuidanceDay||'—')+'</td>'+(X.src==='old'?'<td class="sm">'+esc(mName[it.cur]||'—')+'</td>':'')+'<td><select data-act="dsPick" data-v="'+esc(it.key)+'">'+ms.map(function(m){return '<option value="'+esc(m.MentorID)+'"'+(p.m===m.MentorID?' selected':'')+'>'+esc(m.MentorName)+'</option>'}).join('')+'</select></td></tr>'}).join('')+'</table></div>'+
+      '<button class="btn" data-act="dsGo" style="margin-top:8px">'+(X.src==='new'?'إضافة '+mvCount(items.length)+' وتوزيعهم':'تنفيذ التوزيع')+'</button></div>';}
+  if(X.done)h+='<div class="card" style="background:#e6f4ea;color:#1e6b34">'+X.done+'</div>';
+  return h;}
+function mvList(){var m=S.mv,q=m.q.trim();return S.projects.filter(function(p){return (S.includeTest||p.DataType!=='تجريبي')&&(!m.from||p.MentorID===m.from)&&(!m.day||(m.day==='__none'?!p.GuidanceDay:p.GuidanceDay===m.day))&&(!q||(p.OwnerName+' '+p.ProjectName+' '+p.ProjectID).indexOf(q)>=0)});}
 function mvCount(n){return n===1?'مشروع واحد':n===2?'مشروعين':n<11?n+' مشروعات':n+' مشروعًا';}
 function vMove(){var m=S.mv,list=mvList(),ms=S.boot.mentors.filter(function(x){return S.includeTest||x.DataType!=='تجريبي'}),n=Object.keys(m.sel).length,cnt={};
   S.projects.forEach(function(p){cnt[p.MentorID]=(cnt[p.MentorID]||0)+1});
   var opt=function(cur,all){return (all?'<option value="">كل المنتورين</option>':'<option value="">اختر المنتور…</option>')+ms.map(function(x){return '<option value="'+esc(x.MentorID)+'"'+(cur===x.MentorID?' selected':'')+'>'+esc(x.MentorName)+(all?' ('+(cnt[x.MentorID]||0)+')':'')+'</option>'}).join('')+(all?'':'<option value="__new"'+(cur==='__new'?' selected':'')+'>+ منتور جديد…</option>');};
-  var h='<h2>نقل المشروعات لمنتور آخر</h2><div class="card"><div class="grid g2">'+
+  var tabs='<div style="margin-bottom:10px"><span class="chip'+(m.tab!=='dist'?' on':'')+'" data-act="mvTab" data-v="move">نقل المشروعات</span><span class="chip'+(m.tab==='dist'?' on':'')+'" data-act="mvTab" data-v="dist">توزيع المشروعات</span></div>';
+  if(m.tab==='dist')return '<h2>توزيع المشروعات على المنتورز</h2>'+tabs+vDist();
+  var h='<h2>نقل المشروعات لمنتور آخر</h2>'+tabs+'<div class="card"><div class="grid g3">'+
     '<div><label class="f">ابحث باسم صاحب المشروع</label><input type="text" data-act="mvq" id="mvq" value="'+esc(m.q)+'" placeholder="مثال: اسماء…"></div>'+
-    '<div><label class="f">المنتور الحالي</label><select data-act="mvf" data-k="from">'+opt(m.from,true)+'</select></div></div>'+
+    '<div><label class="f">المنتور الحالي</label><select data-act="mvf" data-k="from">'+opt(m.from,true)+'</select></div>'+
+    '<div><label class="f">يوم التوجيه</label><select data-act="mvf" data-k="day"><option value="">كل الأيام</option>'+dayList().map(function(d){return '<option'+(m.day===d?' selected':'')+'>'+esc(d)+'</option>'}).join('')+'<option value="__none"'+(m.day==='__none'?' selected':'')+'>بدون يوم</option></select></div></div>'+
     '<div class="row sm" style="margin:10px 0 4px"><span class="grow mut">'+(n?'تم تحديد '+mvCount(n):'لم يتم تحديد مشروعات')+' · الظاهر: '+list.length+'</span><button class="btn sm sec" data-act="mvAll">تحديد الظاهر</button><button class="btn sm sec" data-act="mvNone">إلغاء التحديد</button></div>'+
-    '<div class="tbl" style="max-height:420px;overflow:auto"><table class="t"><tr><th style="width:34px"></th><th>صاحب المشروع</th><th>المنتور الحالي</th><th>الجلسات</th><th>الدورة</th></tr>'+
-    (list.length?list.map(function(p){return '<tr><td><input type="checkbox" data-act="mvSel" data-v="'+esc(p.ProjectID)+'"'+(m.sel[p.ProjectID]?' checked':'')+'></td><td>'+esc(p.OwnerName||p.ProjectName)+'</td><td>'+esc(p.MentorName||'—')+'</td><td>'+(p.SessionsCount||0)+(p.DraftSessionID?' + مسودة':'')+'</td><td class="sm">'+esc(p.Round||'')+'</td></tr>'}).join(''):'<tr><td colspan="5" class="mut" style="text-align:center;padding:16px">لا توجد نتائج</td></tr>')+'</table></div></div>';
+    '<div class="tbl" style="max-height:420px;overflow:auto"><table class="t"><tr><th style="width:34px"></th><th>صاحب المشروع</th><th>المنتور الحالي</th><th>يوم التوجيه</th><th>الجلسات</th><th>الدورة</th></tr>'+
+    (list.length?list.map(function(p){return '<tr><td><input type="checkbox" data-act="mvSel" data-v="'+esc(p.ProjectID)+'"'+(m.sel[p.ProjectID]?' checked':'')+'></td><td>'+esc(p.OwnerName||p.ProjectName)+'</td><td>'+esc(p.MentorName||'—')+'</td><td class="sm">'+esc(p.GuidanceDay||'—')+'</td><td>'+(p.SessionsCount||0)+(p.DraftSessionID?' + مسودة':'')+'</td><td class="sm">'+esc(p.Round||'')+'</td></tr>'}).join(''):'<tr><td colspan="6" class="mut" style="text-align:center;padding:16px">لا توجد نتائج</td></tr>')+'</table></div></div>';
+  if(n)h+='<div class="card"><div class="row"><span class="grow">تغيير يوم التوجيه لـ '+mvCount(n)+':</span>'+dayList().map(function(d){return '<span class="chip" data-act="mvDay" data-v="'+esc(d)+'">'+esc(d)+'</span>'}).join('')+'</div></div>';
   var ok=n&&(m.to==='__new'?m.newName.trim():m.to);
   h+='<div class="card"><div class="grid g2"><div><label class="f">المنتور الجديد</label><select data-act="mvf" data-k="to">'+opt(m.to,false)+'</select></div>'+
     (m.to==='__new'?'<div><label class="f">اسم المنتور الجديد</label><input type="text" data-act="mvn" id="mvn" value="'+esc(m.newName)+'" placeholder="الاسم كما سيظهر للمنتورين"></div>':'<div></div>')+'</div>'+
@@ -1034,6 +1108,10 @@ document.addEventListener('change',function(e){var t=e.target,a=t.getAttribute('
   if(a==='rmf'){S.rmf[t.getAttribute('data-k')]=t.value;keepScroll(render);}
   if(a==='recf'){S.rec[t.getAttribute('data-k')]=t.value;keepScroll(render);}
   if(a==='mvf'){S.mv[t.getAttribute('data-k')]=t.value;S.mv.done=null;keepScroll(render);if(t.getAttribute('data-k')==='to'&&t.value==='__new'){var x=document.getElementById('mvn');if(x)x.focus();}}
+  if(a==='dsF'){S.ds[t.getAttribute('data-k')]=t.value;S.ds.plan=null;if(t.tagName==='SELECT'||t.getAttribute('data-k')==='paste')keepScroll(render);}
+  if(a==='dsOn'){var X=S.ds,st=X.mentors[t.getAttribute('data-v')]=X.mentors[t.getAttribute('data-v')]||{on:false,areas:[]};st.on=t.checked;X.plan=null;keepScroll(render);}
+  if(a==='dsOnlyNew'){S.ds.onlyNew=t.checked;S.ds.plan=null;keepScroll(render);}if(a==='dsLoad'){S.ds.load=t.checked;S.ds.plan=null;}
+  if(a==='dsPick'&&S.ds.plan){var pk=S.ds.plan[t.getAttribute('data-v')];if(pk){pk.m=t.value;pk.off=false;}keepScroll(render);}
   if(a==='mvSel'){if(t.checked)S.mv.sel[t.getAttribute('data-v')]=1;else delete S.mv.sel[t.getAttribute('data-v')];S.mv.done=null;keepScroll(render);}
   if(a==='mvAlign'){S.mv.align=t.checked;}
   if(a==='upFile'){upFiles(t);}
@@ -1090,6 +1168,10 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   teOpen:function(){teOpen(+el.getAttribute('data-i'))},teAdd:function(){teSync();S.te.steps.push({title:'',text:''});teRender();setTimeout(function(){var x=document.querySelectorAll('[data-te="title"]');if(x.length)x[x.length-1].focus()},30)},
   teDel:function(){teSync();S.te.steps.splice(+el.getAttribute('data-i'),1);teRender()},teUp:function(){teSync();var i=+el.getAttribute('data-i');if(i>0){var x=S.te.steps.splice(i,1)[0];S.te.steps.splice(i-1,0,x);teRender()}},
   teSave:function(){teSave(false)},teReset:function(){teSave(true)},
+  dayTab:function(){S.dayTab=v;keepScroll(render)},dayEdit:function(){dayEdit(v)},daySet:function(){daySet([el.getAttribute('data-p')],v)},
+  mvTab:function(){S.mv.tab=v;render()},mvDay:function(){daySet(Object.keys(S.mv.sel),v)},
+  dsSrc:function(){S.ds.src=v;S.ds.plan=null;render()},dsMethod:function(){S.ds.method=v;S.ds.plan=null;keepScroll(render)},dsCompute:function(){dsCompute()},dsGo:function(){dsGo()},
+  dsArea:function(){var X=S.ds,k=el.getAttribute('data-t'),st=X.mentors[v]=X.mentors[v]||{on:false,areas:[]},i=st.areas.indexOf(k);if(i>=0)st.areas.splice(i,1);else{st.areas.push(k);st.on=true;}X.plan=null;keepScroll(render)},
   recBack:function(){S.plan=null;S.view='records';render();window.scrollTo(0,0)},
   recOpen:function(){openSheet(v,true)},recResume:function(){S.rec=null;ssStart(el.getAttribute('data-p'),v)},editSession:function(){editSession(v)},
   recAll:function(){recFiltered().forEach(function(x){S.rec.sel[x.SessionID]=1});keepScroll(render)},

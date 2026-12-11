@@ -12,6 +12,7 @@ const run = code => vm.runInContext(code, X);
 const J = v => JSON.stringify(v);
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  ✗ FAIL:', m); } };
+const throws = (fn, re, msg) => { try { fn(); fail++; console.log('  ✗ FAIL (no error):', msg); } catch (e) { if (re.test(e.message)) pass++; else { fail++; console.log('  ✗ FAIL (wrong error):', msg, e.message); } } };
 const text = h => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/src="data:[^"]*"/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const esc = t => run(`esc_(${J(t)})`);
 const PF = { Product: 'دواجن تسمين', Market: 'الجيران', Marketing: 'واتساب', Operations: 'هي وابنها', Finance: 'غير معروف حتى الآن', Team: 'هي', Legal: 'من غير سجل', Growth: 'غير معروف حتى الآن' };
@@ -60,6 +61,28 @@ console.log('== A mentor\'s edited version of a library task (name + steps)');
   const dr = run(`rebuildDraft_(DB.all('DB_Sessions').filter(function(x){return x.SessionID==='${cE.session.SessionID}'})[0], ${J({ ins: { DB_TaskAssignments: ['AssignmentID', A.map(a => a.AssignmentID)] } })})`);
   const nt = dr.newTasks.find(t => t.TaskID === act.TaskID);
   ok(nt && nt.EditedName === 'دفتر البيع اليومي' && nt.EditedSteps.length === 2 && nt.EditedSteps[0].title === 'أول خطوة', 'a session rebuilt for editing keeps the edit');
+}
+
+console.log('== يوم التوجيه and «توزيع المشروعات»');
+{
+  const pD = run(`apiCreateProject({ProjectName:'دواجن هالة',OwnerName:'هالة يوم',BusinessType:'دواجن',MentorID:'${mentor.MentorID}',Governorate:'أسيوط',Location:'ريفا',Round:'R',StartDate:'2026-10-01',GuidanceDay:'الخميس'})`);
+  const lp = () => run(`apiListProjects({})`).find(p => p.ProjectID === pD.ProjectID);
+  ok(lp().GuidanceDay === 'الخميس', 'a project keeps its guidance day');
+  run(`apiSetGuidanceDay({projectIds:['${pD.ProjectID}'],day:'السبت'})`);
+  ok(lp().GuidanceDay === 'السبت' && X.DB.tables.DB_SessionHistory.some(l => l.Action === 'تغيير يوم التوجيه' && l.Details === 'الخميس ← السبت'), 'the day can be changed (and the change is logged)');
+  throws(() => run(`apiSetGuidanceDay({projectIds:['${pD.ProjectID}'],day:'يوم غلط'})`), /يوم غير معروف/, 'unknown day refused');
+  ok(run('apiBootstrap({}).constants.days').length === 7, 'the page gets the list of days');
+  const m2 = run(`apiCreateMentor({MentorName:'منتور توزيع'})`);
+  const r = run(`apiDistribute(${J({ round: 'R9', create: [
+    { OwnerName: 'سارة جديدة', Phone: '01011112222', BusinessType: 'خياطة', Location: 'البورة', Code: 'AS3-01', GuidanceDay: 'الجمعة', MentorID: m2.MentorID },
+    { OwnerName: 'منى جديدة', Phone: '01033334444', BusinessType: 'دواجن', Location: 'موشا', MentorID: mentor.MentorID },
+    { OwnerName: 'مكررة', Phone: '01011112222', BusinessType: 'خياطة', MentorID: m2.MentorID }],
+    move: [{ ProjectID: pD.ProjectID, MentorID: m2.MentorID }] })})`);
+  const P = X.DB.tables.DB_Projects, sa = P.find(p => p.ProjectID === 'R4G_AS3-01');
+  ok(r.created.length === 2 && r.skipped.length === 1 && /مكررة/.test(r.skipped[0]) && r.moved === 1, 'two added, the repeated phone skipped, one moved: ' + JSON.stringify(r));
+  ok(sa && sa.OwnerName === 'سارة جديدة' && sa.Round === 'R9' && sa.MentorID === m2.MentorID && sa.GuidanceDay === 'الجمعة' && sa.Governorate === 'أسيوط' && sa.Location === 'البورة', 'a new person becomes a project with the code, round, mentor, village and day');
+  ok(P.find(p => p.ProjectID === pD.ProjectID).MentorID === m2.MentorID, 'an existing project moved to its new mentor');
+  throws(() => run(`apiDistribute(${J({ create: [{ OwnerName: 'x', MentorID: 'M-NOPE' }] })})`), /منتور غير موجود/, 'unknown mentor refused');
 }
 console.log('== Printed sheet «خطة العمل حتى الجلسة القادمة»');
 const d1 = run(`apiSessionSheet('${c1.session.SessionID}')`);

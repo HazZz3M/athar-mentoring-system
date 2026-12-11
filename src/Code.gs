@@ -53,7 +53,7 @@ function doPost(e) {
   WEB_REQUEST_ = true;
   REQUEST_USER_ = String(body.user || '').slice(0, 120);
   ADV_TOKEN_ = String(body.adv || '').slice(0, 200);
-  try { noteHost_(String(body.host || 'صفحة قديمة'), REQUEST_USER_); } catch (x) { /* counting visits never blocks a request */ }
+  if (body.fn !== 'sessionPing') { try { noteHost_(String(body.host || 'صفحة قديمة'), REQUEST_USER_); } catch (x) { /* counting visits never blocks a request */ } }
   var out = body.fn ? api(String(body.fn), JSON.stringify(body.args || [])) : JSON.stringify({ ok: false, error: 'طلب غير صالح' });
   return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
 }
@@ -90,7 +90,7 @@ function api(fn, argsJson) {
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
-    ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.advSetPassword = apiAdvSetPassword;
+    ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword;
     if (WEB_REQUEST_ && advOnly_(fn, args) && !advOk_())
       throw Object.assign(AppError('الوضع المتقدم محمي بكلمة سر — حدّث الصفحة واستخدم الوضع البسيط، أو ادخل الوضع المتقدم بكلمة السر.'), { details: ['ADV_AUTH'] });
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
@@ -357,7 +357,7 @@ function advOk_() { return !!ADV_TOKEN_ && ADV_TOKEN_ === advToken_(); }
 function advOnly_(fn, args) {
   if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
   return ['movePage', 'alignSessionMentors', 'createMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
-    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule'].indexOf(fn) >= 0;
+    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow'].indexOf(fn) >= 0;
 }
 function apiAdvLogin(pw) {
   var want = PropertiesService.getScriptProperties().getProperty('ADV_PW_HASH') || ADV_DEFAULT_HASH_;
@@ -440,4 +440,34 @@ function apiSaveMentorTaskEdit(e) {
     else sh.getRange(sh.getLastRow() + 1, 1, 1, MTE_COLS_.length).setNumberFormat('@').setValues(row);
     return apiMentorTaskEdits(mid);
   });
+}
+
+/* ------------------------------------------------------------------ sessions open right now, and «نبّه المنتور» (advanced mode) */
+// Every open session page sends a small heartbeat (every ~30 s); it is kept in the cache only, never in the sheets.
+function hbCache_() { return CacheService.getScriptCache(); }
+function hbIndex_() { try { return JSON.parse(hbCache_().get('hb_index') || '{}'); } catch (e) { return {}; } }
+/** The mentor's page says «this session is open» (with when its timer started) and gets back any time alert sent to it. */
+function apiSessionPing(o) {
+  o = o || {}; var sid = str_(o.sid); if (!sid) return {};
+  var now = Date.now(), c = hbCache_(), idx = hbIndex_();
+  idx[sid] = { m: str_(o.mentor).slice(0, 80), o: str_(o.owner).slice(0, 80), n: str_(o.no), start: +o.start || now, last: now };
+  Object.keys(idx).forEach(function (k) { if (now - idx[k].last > 3 * 60000) delete idx[k]; });
+  try { c.put('hb_index', JSON.stringify(idx), 3600); } catch (e) { /* cache full: skip */ }
+  var nd = c.get('nudge_' + sid);
+  return nd ? { nudge: JSON.parse(nd) } : {};
+}
+/** Sessions whose page pinged in the last 2 minutes — open right now. */
+function apiOpenSessionsNow() {
+  var now = Date.now(), idx = hbIndex_(), c = hbCache_();
+  return Object.keys(idx).filter(function (k) { return now - idx[k].last <= 2 * 60000; }).map(function (k) {
+    var x = idx[k], nd = c.get('nudge_' + k); return { sid: k, mentor: x.m, owner: x.o, no: x.n, start: x.start, last: x.last, now: now, nudged: nd ? JSON.parse(nd).at : 0 }; })
+    .sort(function (a, b) { return a.start - b.start; });
+}
+/** Sends a time alert to that session's page: the timer shakes and a notice appears (only while the session is open). */
+function apiNudgeSession(o) {
+  o = o || {}; var sid = str_(o.sid); if (!sid) throw AppError('الجلسة غير محددة');
+  if (!hbIndex_()[sid]) throw AppError('الجلسة دي مش مفتوحة دلوقتي');
+  var n = { id: Utilities.getUuid().slice(0, 8), at: Date.now(), msg: str_(o.msg).slice(0, 160) || 'الوقت اتأخر — يا ريت تختم الجلسة', by: str_(REQUEST_USER_).slice(0, 60) };
+  hbCache_().put('nudge_' + sid, JSON.stringify(n), 1800);
+  return n;
 }

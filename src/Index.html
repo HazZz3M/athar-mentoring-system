@@ -149,6 +149,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
 @media print{.top,.foot,.noprint,#stimer{display:none!important}}
 .tile.click{cursor:pointer;transition:transform .1s}.tile.click:hover{transform:translateY(-2px);box-shadow:0 3px 10px #0001}details.perf{margin:12px 0}details.perf>summary{cursor:pointer;padding:8px 0;font-size:15px}
 #stimer{position:fixed;left:8px;top:calc(var(--toph) + 6px);z-index:15;pointer-events:none;font:800 21px/1 system-ui,sans-serif;padding:8px 14px;border-radius:12px;color:#fff;opacity:.9;letter-spacing:.5px;box-shadow:0 2px 8px #0002;font-variant-numeric:tabular-nums;direction:ltr;transition:background .6s}
+#stimer.shake{animation:tshake .5s infinite;background:#c62828!important;opacity:1;transform-origin:center}@keyframes tshake{0%,100%{transform:translateX(0) scale(1.08)}25%{transform:translateX(-6px) rotate(-3deg) scale(1.08)}75%{transform:translateX(6px) rotate(3deg) scale(1.08)}}
+#nudgeBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--toph) + 60px);z-index:60;width:min(440px,92vw);box-sizing:border-box;justify-content:space-between;background:#c62828;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 6px 24px #0004;display:flex;gap:12px;align-items:center;max-width:92vw;font-size:16px}
 #stimer.t0{background:#2e8b57}#stimer.t1{background:#e0a106}#stimer.t2{background:#c62828}
 .lastme{border:2px solid #b72b35!important}
 .updbar{position:fixed;left:10px;right:10px;bottom:84px;z-index:9999;background:#b72b35;color:#fff;padding:12px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;font-size:14px;text-align:center}
@@ -734,7 +736,7 @@ function vHome(){var ms=S.boot.mentors.filter(function(m){return m.DataType!=='�
   if(!list.length)h+='<div class="card mut">لا توجد نتائج.</div>';
   return h;}
 function ssStart(pid,draftId){var p=draftId?call('getDraft',draftId):call('startSession',pid,S.mentorId,S.boot.today);
-  run(p,'تحضير الجلسة…').then(function(ctx){S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.d.mode='simple';S.view='ss';S.dirty=false;S.openCards={};S.ssErr=null;mteLoad(ctx.session.MentorID);render();window.scrollTo(0,0);});}
+  run(p,'تحضير الجلسة…').then(function(ctx){S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.d.mode='simple';S.view='ss';S.dirty=false;S.openCards={};S.ssErr=null;mteLoad(ctx.session.MentorID);render();window.scrollTo(0,0);setTimeout(pingSession,1500);});}
 /** Reopens a saved session (the project's latest) as a draft, then opens it like any draft; saving it again replaces the old save. */
 function editSession(sid){run(call('reopenSession',sid),'فتح الجلسة للتعديل…').then(function(r){S.editingSid=r.sessionId;S.rec=null;toast('الجلسة مفتوحة للتعديل — بعد التعديل اضغط «احفظ وأرسل طلب طباعة»',4500);ssStart(r.projectId,r.sessionId);});}
 function openSheet(sid,fromRec){run(call('sessionSheetHtml',sid),'تجهيز ورقة الجلسة…').then(function(h){S.plan={sid:sid,a4:h,mode:'a4',fromRecords:!!fromRec};S.view='plan';render();window.scrollTo(0,0)});}
@@ -755,7 +757,7 @@ function vRecords(){var r=S.rec;if(!r||!r.list)return '<div class="card">جار�
     '<input type="text" id="rq" data-act="rq" value="'+esc(r.q)+'" placeholder="ابحث باسم صاحب المشروع أو المنتور أو المشكلة أو القرية" style="margin:4px 0 8px">'+
     '<div class="recfil"><div><label class="f">المنتور</label><select data-act="recf" data-k="mentor"><option value="">الكل</option>'+ms.map(function(m){return '<option value="'+esc(m.MentorID)+'"'+(r.mentor===m.MentorID?' selected':'')+'>'+esc(m.MentorName)+'</option>'}).join('')+'</select></div>'+
     '<div><label class="f">من تاريخ</label><input type="date" data-act="recf" data-k="from" value="'+esc(r.from)+'"></div><div><label class="f">إلى تاريخ</label><input type="date" data-act="recf" data-k="to" value="'+esc(r.to)+'"></div></div>';
-  h=vPrintReq()+h;
+  h=vOpenNow()+vPrintReq()+h;
   if(!r.list.length)return h+'<div class="card mut">لا توجد جلسات بعد.</div>';
   if(!list.length)return h+'<div class="card mut">لا توجد نتائج — عدّل البحث أو التصفية.</div>';
   return h+list.map(function(x){var on=!!r.sel[x.SessionID];return '<div class="rec'+(on?' on':'')+'"><label class="ck"><input type="checkbox" data-act="recSel" data-v="'+esc(x.SessionID)+'"'+(on?' checked':'')+'></label><div class="grow" style="min-width:0">'+
@@ -769,7 +771,7 @@ function vRecBar(){if(!S.rec||!S.rec.list||!S.rec.list.length)return '';var n=re
 /* ============================================================ print requests: «احفظ وأرسل طلب طباعة» on a mentor's phone → this list on «السجلات» */
 var PR={list:null,done:[],seen:null,busy:{},timer:null};
 function prAuto(){return lsGet('athar_prauto')==='1';}
-function prPoll(){if(!window.ATHAR_API&&!window.LocalAPI)return;if(!PR.timer)PR.timer=setInterval(function(){if(S.view==='records')prFetch();},20000);prFetch();}
+function prPoll(){if(!window.ATHAR_API&&!window.LocalAPI)return;if(!PR.timer)PR.timer=setInterval(function(){if(S.view==='records'){prFetch();onFetch();}},20000);prFetch();}
 function prFetch(){if(PR.loading)return;PR.loading=true;call('printRequests').then(function(r){PR.loading=false;var fresh=[];
   if(PR.seen)r.pending.forEach(function(x){if(!PR.seen[x.id])fresh.push(x)});PR.seen=PR.seen||{};r.pending.forEach(function(x){PR.seen[x.id]=1});
   PR.list=r.pending;PR.done=r.done;if(S.view==='records')softRender();
@@ -799,8 +801,33 @@ function timerTick(){var el=document.getElementById('stimer'),on=(S.view==='ss'|
   if(!el){el=document.createElement('div');el.id='stimer';el.setAttribute('aria-hidden','true');document.body.appendChild(el);}
   var sid=S.ctx.session.SessionID;if(S.tSid!==sid){S.tSid=sid;S.tStart=timerStart(sid);}
   var sec=Math.max(0,Math.floor((Date.now()-S.tStart)/1000)),m=Math.floor(sec/60),h=Math.floor(m/60),mm=m%60,ss=sec%60,p2=function(x){return (x<10?'0':'')+x};
-  el.textContent='⏱ '+(h?h+':':'')+p2(mm)+':'+p2(ss);el.className=m>=60?'t2':m>=30?'t1':'t0';el.title='الوقت في الجلسة';el.style.display='';}
+  el.textContent='⏱ '+(h?h+':':'')+p2(mm)+':'+p2(ss);el.className=(m>=60?'t2':m>=30?'t1':'t0')+((S.shakeUntil||0)>Date.now()?' shake':'');el.title='الوقت في الجلسة';el.style.display='';}
 setInterval(timerTick,1000);
+/* ============================================================ the open session tells the server it is open (every 30 s) and gets any time alert from the coordinator */
+function pingSession(){if((!window.ATHAR_API&&!window.LocalAPI)||!(S.view==='ss'||S.view==='session')||!S.ctx||!S.ctx.session)return;var c=S.ctx,s=c.session,me=(S.boot.mentors.filter(function(m){return m.MentorID===s.MentorID})[0]||{}).MentorName||'';
+  call('sessionPing',{sid:s.SessionID,mentor:me,owner:(c.project&&(c.project.OwnerName||c.project.ProjectName))||'',no:s.SessionNo,start:S.tStart||Date.now()}).then(function(r){
+    var n=r&&r.nudge;if(!n||lsGet('athar_nudge_'+s.SessionID)===n.id)return;lsSet('athar_nudge_'+s.SessionID,n.id);showNudge(n);},function(){});}
+setInterval(pingSession,30000);
+function showNudge(n){S.shakeUntil=Date.now()+15000;timerTick();
+  try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400]);}catch(e){}prBeep();setTimeout(prBeep,700);
+  var b=document.getElementById('nudgeBar');if(!b){b=document.createElement('div');b.id='nudgeBar';document.body.appendChild(b);}
+  b.innerHTML='<b>⏰ '+esc(n.msg)+'</b><button class="btn sm sec" onclick="this.parentNode.remove()">تمام</button>';
+  try{if(window.Notification&&Notification.permission==='granted')new Notification('تنبيه الوقت',{body:n.msg,tag:'athar-nudge'});}catch(e){}}
+/* advanced mode, «السجلات»: sessions open right now with their time, and «نبّه المنتور» */
+var ON={list:null};
+function onFetch(){if(S.mode!=='adv')return;call('openSessionsNow').then(function(l){ON.list=l||[];if(S.view==='records')softRender();},function(){ON.list=ON.list||[];});}
+function vOpenNow(){if(S.mode!=='adv')return '';if(!ON.list){onFetch();return '<div class="card"><b>⏱ الجلسات المفتوحة دلوقتي</b> <span class="sm mut">جارٍ التحميل…</span></div>';}
+  var L=ON.list,fm=function(ms){var m=Math.floor(ms/60000);return Math.floor(m/60)+':'+(m%60<10?'0':'')+(m%60)};
+  return '<div class="card"><div class="row"><b class="grow">⏱ الجلسات المفتوحة دلوقتي ('+L.length+')</b><button class="btn sm sec" data-act="onRefresh">تحديث</button></div>'+
+    (L.length?L.map(function(x){var el=x.now-x.start,cls=el>=3600000?'bad':el>=1800000?'warn':'ok';
+      return '<div class="row" style="border-top:1px solid #eee;padding:6px 0"><span class="tag '+cls+'" style="font-variant-numeric:tabular-nums">'+fm(el)+'</span><div class="grow"><b>'+esc(x.mentor||'—')+'</b> · '+esc(x.owner)+' — الجلسة '+esc(x.no)+(x.nudged?'<div class="sm mut">اتبعتله تنبيه من '+Math.max(1,Math.round((x.now-x.nudged)/60000))+' د</div>':'')+'</div><button class="btn sm" data-act="onNudge" data-v="'+esc(x.sid)+'">⏰ نبّه المنتور</button></div>'}).join(''):
+      '<div class="sm mut" style="margin-top:4px">مفيش جلسات مفتوحة دلوقتي. الجلسة بتظهر هنا طول ما المنتور فاتحها.</div>')+'</div>';}
+function onNudgeBox(sid){var x=(ON.list||[]).filter(function(y){return y.sid===sid})[0]||{};
+  modal('<h3 style="margin-top:0">⏰ تنبيه '+esc(x.mentor||'المنتور')+'</h3><div class="sm mut" style="margin-bottom:8px">التايمر عنده هيهتز ويظهرله التنبيه (والموبايل يهتز لو بيدعم ده).</div>'+
+    ['الوقت اتأخر — يا ريت تختم الجلسة','فاضل 10 دقايق على الميعاد اللي بعده','في حد مستني دوره برّه'].map(function(m){return '<div><span class="chip" data-act="onSend" data-v="'+esc(sid)+'" data-m="'+esc(m)+'">'+esc(m)+'</span></div>'}).join('')+
+    '<label class="f" style="margin-top:8px">أو اكتب رسالة</label><div class="row"><input type="text" id="onMsg" class="grow" placeholder="رسالة قصيرة"><button class="btn" data-act="onSend" data-v="'+esc(sid)+'">إرسال</button></div>');}
+function onSend(sid,msg){if(!msg){var i=document.getElementById('onMsg');msg=i?i.value.trim():'';}if(!msg)msg='الوقت اتأخر — يا ريت تختم الجلسة';
+  run(call('nudgeSession',{sid:sid,msg:msg}),'إرسال التنبيه…').then(function(){closeModal();toast('اتبعت التنبيه — هيوصله خلال نص دقيقة',4000);onFetch();});}
 function printHtml(html,fr){var touch=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;
   if(touch){var w=window.open('','_blank');if(w){w.document.open();w.document.write(html);w.document.close();setTimeout(function(){try{w.focus();w.print()}catch(e){}},600);return;}}
   if(fr){fr.contentWindow.focus();fr.contentWindow.print();}}
@@ -1270,6 +1297,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   mtArea:function(){var s=S.mt.set,k=el.getAttribute('data-t');s.mentors=s.mentors||{};var x=s.mentors[v]=s.mentors[v]||{days:[],areas:[]};x.areas=x.areas||[];var i=x.areas.indexOf(k);if(i>=0)x.areas.splice(i,1);else x.areas.push(k);S.mt.saved=false;keepScroll(render)},mvDay:function(){daySet(Object.keys(S.mv.sel),v)},
   dsSrc:function(){S.ds.src=v;S.ds.plan=null;render()},dsMethod:function(){S.ds.method=v;S.ds.plan=null;keepScroll(render)},dsCompute:function(){dsCompute()},dsGo:function(){dsGo()},
   dsArea:function(){var X=S.ds,k=el.getAttribute('data-t'),st=X.mentors[v]=X.mentors[v]||{on:false,areas:[]},i=st.areas.indexOf(k);if(i>=0)st.areas.splice(i,1);else{st.areas.push(k);st.on=true;}X.plan=null;keepScroll(render)},
+  onRefresh:function(){onFetch()},onNudge:function(){onNudgeBox(v)},onSend:function(){onSend(v,el.getAttribute('data-m'))},
   recBack:function(){S.plan=null;S.view='records';render();window.scrollTo(0,0)},
   recOpen:function(){openSheet(v,true)},recResume:function(){S.rec=null;ssStart(el.getAttribute('data-p'),v)},editSession:function(){editSession(v)},
   recAll:function(){recFiltered().forEach(function(x){S.rec.sel[x.SessionID]=1});keepScroll(render)},

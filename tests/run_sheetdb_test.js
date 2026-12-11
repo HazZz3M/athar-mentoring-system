@@ -314,5 +314,18 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   ok(ap.ok && ap.data.moved === 1 && ap.data.scheduled === 1 && pr.MentorID === other && pr.GuidanceDay === 'السبت' && pr.GuidanceTime === '11:00 ص', 'mentor, day and appointment applied: ' + (ap.error || JSON.stringify(ap.data)));
   post2('saveMatchSettings', { max: 8 });
 }
+{ // open sessions right now and «نبّه المنتور»
+  const webp = (body) => JSON.parse(vm.runInContext('doPost(' + JSON.stringify({ postData: { contents: JSON.stringify(body) } }) + ').getContent()', ctx));
+  const tok = webp({ fn: 'advLogin', args: ['Athar@R4G'] }).data;
+  ok(!webp({ fn: 'nudgeSession', args: [{ sid: 'X-S01' }], adv: tok }).ok, 'no alert to a session that is not open');
+  const p1 = webp({ fn: 'sessionPing', args: [{ sid: 'X-S01', mentor: 'منار', owner: 'سهير', no: 2, start: Date.now() - 50 * 60000 }] });
+  ok(p1.ok && !p1.data.nudge, 'the open page pings (no alert yet)');
+  const on = webp({ fn: 'openSessionsNow', args: [], adv: tok });
+  ok(on.ok && on.data.length === 1 && on.data[0].mentor === 'منار' && on.data[0].now - on.data[0].start >= 50 * 60000, 'listed as open now with its time');
+  ok(!webp({ fn: 'nudgeSession', args: [{ sid: 'X-S01' }] }).ok, 'sending an alert needs the advanced mode');
+  const nd = webp({ fn: 'nudgeSession', args: [{ sid: 'X-S01', msg: 'الوقت اتأخر' }], adv: tok });
+  const p2 = webp({ fn: 'sessionPing', args: [{ sid: 'X-S01', mentor: 'منار', start: Date.now() }] });
+  ok(nd.ok && p2.data.nudge && p2.data.nudge.msg === 'الوقت اتأخر' && p2.data.nudge.id === nd.data.id, 'the next ping carries the alert');
+}
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

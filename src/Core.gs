@@ -1295,6 +1295,7 @@ function apiDashboard(F) {
   m.routineAdherence = rate_(m.routineDone, m.routinePlanned);
   m.evidenceCoverage = rate_(m.completedWithEvidence, m.completed);
   m.outcomeCoverage = rate_(m.outcomeRecorded, m.outcomeDue);
+  if (F.detail) return dashDetail_(F.detail, { projects: projects, sessions: sessions, asg: asg, revs: revs, due: due, completed: completed, occ: occ });
 
   var barriers = {};
   revs.forEach(function (r) { str_(r.BarrierCategories).split('، ').forEach(function (b) { if (b) barriers[b] = (barriers[b] || 0) + 1; }); });
@@ -1313,7 +1314,7 @@ function apiDashboard(F) {
     var f = vals[0], l = vals[vals.length - 1], kp = L.kpi[f.KPIID] || {};
     var ch = vals.length > 1 ? l.Value - f.Value : null;
     var good = ch === null || ch === 0 ? null : (kp.Direction === 'أعلى أفضل' ? ch > 0 : kp.Direction === 'أقل أفضل' ? ch < 0 : null);
-    return { ProjectID: f.ProjectID, ProjectName: (pname[f.ProjectID] || {}).ProjectName, KPIID: f.KPIID, KPIName: kp.KPIName, Unit: kp.Unit,
+    return { ProjectID: f.ProjectID, ProjectName: str_((pname[f.ProjectID] || {}).OwnerName || (pname[f.ProjectID] || {}).ProjectName || f.ProjectID), KPIID: f.KPIID, KPIName: kp.KPIName, Unit: kp.Unit,
       first: f.Value, firstDate: f.PeriodEnd, last: l.Value, lastDate: l.PeriodEnd, points: vals.length, change: ch,
       changePct: ch !== null && f.Value ? Math.round(ch / Math.abs(f.Value) * 1000) / 10 : null, improved: good,
       series: vals.map(function (v) { return v.Value; }) };
@@ -1332,6 +1333,46 @@ function apiDashboard(F) {
   return { filters: F, metrics: m, barriers: Object.keys(barriers).map(function (k) { return { name: k, count: barriers[k] }; }).sort(function (a, b) { return b.count - a.count; }),
     topProblems: topProblems, topStrategies: topStrategies, topCauses: topCauses.slice(0, 10), performance: perf, byMentor: byMentor,
     rounds: uniq_(DB.all('DB_Projects').map(function (p) { return str_(p.Round); })) };
+}
+
+/**
+ * What stands behind one number of «جودة عملية المنتورينج»: the rows it counts (owner, mentor, session, task, status…)
+ * and a breakdown by status, so a click on a tile shows e.g. the stalled, carried-forward and completed tasks.
+ */
+function dashDetail_(key, X) {
+  var P = index_(DB.all('DB_Projects'), 'ProjectID'), M = {}, A = index_(DB.all('DB_TaskAssignments'), 'AssignmentID'), RA = index_(DB.all('DB_RoutineAssignments'), 'RAID');
+  DB.all('DB_Mentors').forEach(function (m) { M[m.MentorID] = m.MentorName; });
+  var own = function (pid) { var p = P[pid] || {}; return str_(p.OwnerName || p.ProjectName || pid); };
+  var cols, rows, group = '';
+  var rev = function (list, flag) { cols = ['صاحب المشروع', 'المنتور', 'الجلسة', 'التاريخ', 'المهمة', 'الحالة', 'القرار', 'ملاحظة'].concat(flag ? [flag.label] : []);
+    rows = list.map(function (r) { return [own(r.ProjectID), M[r.MentorID] || '', r.SessionNo, r.ReviewDate, str_((A[r.AssignmentID] || {}).TaskName) || r.TaskID, r.Status, r.Decision,
+      str_(r.ImplementationNote || r.BarrierNote || r.BarrierCategories).slice(0, 140)].concat(flag ? [flag.fn(r) ? 'نعم' : 'لا'] : []); }); group = 'الحالة'; };
+  switch (key) {
+    case 'activeProjects':
+      cols = ['صاحب المشروع', 'المنتور', 'الدورة', 'المجال', 'القرية'];
+      rows = X.projects.filter(function (p) { return p.Status === 'نشط'; }).map(function (p) { return [own(p.ProjectID), M[p.MentorID] || '', p.Round, p.BusinessType, p.Location]; }); group = 'المنتور'; break;
+    case 'sessions':
+      cols = ['صاحب المشروع', 'المنتور', 'الجلسة', 'التاريخ', 'الدورة'];
+      rows = X.sessions.map(function (s) { return [own(s.ProjectID), M[s.MentorID] || '', s.SessionNo, s.SessionDate, s.Round]; }); group = 'الجلسة'; break;
+    case 'tasksAssigned':
+      cols = ['صاحب المشروع', 'المنتور', 'الجلسة', 'تاريخ الإسناد', 'المهمة', 'الحالة الحالية', 'آخر قرار', 'الموعد'];
+      rows = X.asg.map(function (a) { return [own(a.ProjectID), M[a.MentorID] || '', a.SessionNo, a.AssignedDate, a.TaskName, a.CurrentStatus || 'جديدة', a.CurrentDecision, a.CurrentDeadline]; }); group = 'الحالة الحالية'; break;
+    case 'completed': rev(X.completed); break;
+    case 'partial': rev(X.revs.filter(function (r) { return r.Status === C.ST_PART; })); break;
+    case 'notImplemented': rev(X.revs.filter(function (r) { return r.Status === C.ST_NOT || r.Status === C.ST_BLOCK; })); break;
+    case 'carriedForward': rev(X.revs.filter(function (r) { return r.Decision === C.DEC_CARRY; })); break;
+    case 'completionRate': rev(X.due, { label: 'اكتملت', fn: function (r) { return r.IsCompleted === C.YES; } }); group = 'اكتملت'; break;
+    case 'evidenceCoverage': rev(X.completed, { label: 'بدليل', fn: function (r) { return r.HasEvidence === C.YES; } }); group = 'بدليل'; break;
+    case 'outcomeCoverage': rev(X.revs.filter(function (r) { return r.OutcomeDue === C.YES; }), { label: 'سُجلت النتيجة', fn: function (r) { return r.OutcomeRecorded === C.YES; } }); group = 'سُجلت النتيجة'; break;
+    case 'routineAdherence':
+      cols = ['صاحب المشروع', 'المنتور', 'الجلسة', 'الروتين', 'الموعد', 'الحالة', 'نُفذ'];
+      rows = X.occ.filter(function (o) { return o.IsPlanned === C.YES; }).map(function (o) { return [own(o.ProjectID), M[o.MentorID] || '', o.SessionNo, str_((RA[o.RAID] || {}).RoutineName) || o.RoutineID, o.PeriodLabel || o.DueDate, o.Status, o.IsDone === C.YES ? 'نعم' : 'لا']; }); group = 'الحالة'; break;
+    default: throw AppError('مؤشر غير معروف');
+  }
+  var gi = cols.indexOf(group), counts = {};
+  if (gi >= 0) rows.forEach(function (r) { var k = str_(r[gi]) || '—'; counts[k] = (counts[k] || 0) + 1; });
+  rows.sort(function (a, b) { return String(b[3] || '').localeCompare(String(a[3] || '')); });
+  return { key: key, cols: cols, rows: rows, group: group, counts: Object.keys(counts).map(function (k) { return { name: k, count: counts[k] }; }).sort(function (a, b) { return b.count - a.count; }) };
 }
 
 /* ------------------------------------------------------------------ integrity */

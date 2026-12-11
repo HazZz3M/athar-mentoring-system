@@ -271,5 +271,18 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   ok(b3.libVersion === b2.libVersion && b3.library === null, 'then stable: nothing re-sent');
   sh.data.pop(); global.__cache = {}; vm.runInContext('useSheets_(); resetLibCache_()', ctx); call('bootstrap', { libVersion: 'x' });
 }
+{ // dashboard numbers open their rows: each detail list has exactly as many rows as the number it explains
+  vm.runInContext('useSheets_()', ctx);
+  const D = call('dashboard', { includeTest: true }).data, m = D.metrics;
+  const n = k => { const r = call('dashboard', { includeTest: true, detail: k }); return r.ok ? r.data : { rows: { length: -1 }, error: r.error }; };
+  const pairs = { sessions: m.sessions, tasksAssigned: m.tasksAssigned, completed: m.completed, partial: m.partial, notImplemented: m.notImplemented, carriedForward: m.carriedForward,
+    completionRate: m.dueCount, routineAdherence: m.routinePlanned, evidenceCoverage: m.completed, outcomeCoverage: m.outcomeDue, activeProjects: m.activeProjects };
+  const bad = Object.keys(pairs).filter(k => n(k).rows.length !== pairs[k]);
+  ok(!bad.length, 'every detail list matches its number: ' + bad.join(','));
+  const ta = n('tasksAssigned');
+  ok(ta.counts.reduce((a, c) => a + c.count, 0) === ta.rows.length && ta.cols[0] === 'صاحب المشروع' && ta.rows.every(r => r[0]), 'tasks broken down by current status, each with its owner');
+  const cr = n('completionRate'); ok(cr.rows.filter(r => r[r.length - 1] === 'نعم').length === m.dueCompleted, 'completion rate detail marks the completed ones');
+  ok(D.performance.every(p => p.ProjectName), 'project performance rows carry the owner name');
+}
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

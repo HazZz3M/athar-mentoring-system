@@ -141,7 +141,7 @@ function apiListProjects(opts) {
     var draft = ss.filter(function (s) { return s.Status === C.SES_DRAFT; })[0];
     var last = saved[saved.length - 1];
     var open = (asg[p.ProjectID] || []).filter(function (a) { return a.IsOpen === C.YES; }).length;
-    return { ProjectID: p.ProjectID, ProjectName: p.ProjectName, OwnerName: p.OwnerName, BusinessType: p.BusinessType, Governorate: p.Governorate, Location: p.Location || '', GuidanceDay: str_(p.GuidanceDay),
+    return { ProjectID: p.ProjectID, ProjectName: p.ProjectName, OwnerName: p.OwnerName, BusinessType: p.BusinessType, Governorate: p.Governorate, Location: p.Location || '', GuidanceDay: str_(p.GuidanceDay), GuidanceTime: str_(p.GuidanceTime), Phone: str_(p.Phone),
       Round: p.Round, Status: p.Status, DataType: p.DataType, MentorID: p.MentorID, MentorName: (mentors[p.MentorID] || {}).MentorName || '',
       FilesCount: files[p.ProjectID] || 0, SessionsCount: saved.length, LastSessionNo: last ? last.SessionNo : 0, LastSessionDate: last ? last.SessionDate : '',
       NextSessionDate: last ? last.PlanEnd : '', OpenTasks: open, DraftSessionID: draft ? draft.SessionID : '',
@@ -904,7 +904,7 @@ function apiDistribute(o) {
       ids[id] = 1; if (ph.length >= 9) byPhone[ph] = { ProjectID: id };
       rows.push({ ProjectID: id, ProjectName: owner, OwnerName: owner, Phone: str_(x.Phone), BusinessType: str_(x.BusinessType), Governorate: str_(x.Governorate) || gov,
         Location: str_(x.Location), Round: str_(x.Round) || round, MentorID: x.MentorID, StartDate: DB.today(), Status: 'نشط', Description: '',
-        DataType: C.REAL, CreatedAt: now, CreatedBy: DB.user(), GuidanceDay: C.DAYS.indexOf(str_(x.GuidanceDay)) >= 0 ? str_(x.GuidanceDay) : '' });
+        DataType: C.REAL, CreatedAt: now, CreatedBy: DB.user(), GuidanceDay: C.DAYS.indexOf(str_(x.GuidanceDay)) >= 0 ? str_(x.GuidanceDay) : '', GuidanceTime: str_(x.GuidanceTime) });
       logs.push(log_(gLog, id, '', 'إضافة مشروع (توزيع)', 'Project', id, owner + ' → ' + mentors[x.MentorID].MentorName, C.REAL));
       res.created.push(id);
     });
@@ -915,12 +915,56 @@ function apiDistribute(o) {
   Object.keys(byM).forEach(function (m) { apiMoveProjects(byM[m], m); res.moved += byM[m].length; });
   return res;
 }
-/** The areas (business types) each mentor takes, remembered for the next distribution. */
-function apiMentorAreas(save) {
-  var P = PropertiesService.getScriptProperties();
-  if (save && typeof save === 'object') P.setProperty('MENTOR_AREAS', JSON.stringify(save));
-  try { return JSON.parse(P.getProperty('MENTOR_AREAS') || '{}'); } catch (e) { return {}; }
+/* ------------------------------------------------------------------ «مطابقة المنتورز»: mentors' days and areas, daily limit, appointment slots */
+var MATCH_DEFAULTS_ = { max: 8, slots: ['10:00 ص', '11:00 ص', '12:00 م', '1:00 م', '3:00 م', '4:00 م', '5:00 م'],
+  slotsByDay: { 'الجمعة': ['10:00 ص', '11:00 ص', '1:00 م', '2:00 م', '3:00 م', '4:00 م', '5:00 م'] }, mentors: {} };
+function matchSettings_() {
+  var o = {}; try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty('MATCH_SETTINGS') || '{}'); } catch (e) { o = {}; }
+  var d = JSON.parse(JSON.stringify(MATCH_DEFAULTS_));
+  Object.keys(o).forEach(function (k) { d[k] = o[k]; });
+  return d;
 }
+function apiMatchSettings() { return matchSettings_(); }
+/** Saves the matching settings (limit per day, slots, each mentor's days and areas). */
+function apiSaveMatchSettings(o) {
+  o = o || {}; var cur = matchSettings_();
+  if (o.max !== undefined) { var m = Math.round(num_(o.max)); if (!(m >= 1 && m <= 30)) throw AppError('الحد الأقصى بين 1 و30'); cur.max = m; }
+  if (o.slots) cur.slots = o.slots.map(str_).filter(String);
+  if (o.slotsByDay) { cur.slotsByDay = {}; Object.keys(o.slotsByDay).forEach(function (k) { var a = (o.slotsByDay[k] || []).map(str_).filter(String); if (a.length) cur.slotsByDay[k] = a; }); }
+  if (o.mentors) Object.keys(o.mentors).forEach(function (k) { var x = o.mentors[k] || {};
+    cur.mentors[k] = { days: (x.days || []).filter(function (d) { return C.DAYS.indexOf(d) >= 0; }), areas: (x.areas || []).map(str_).filter(String) }; });
+  PropertiesService.getScriptProperties().setProperty('MATCH_SETTINGS', JSON.stringify(cur));
+  return cur;
+}
+/** The areas (business types) each mentor takes — kept inside the matching settings. */
+function apiMentorAreas(save) {
+  if (save && typeof save === 'object') { var m = {}; Object.keys(save).forEach(function (k) { var cur = matchSettings_().mentors[k] || {}; m[k] = { days: cur.days || [], areas: save[k] || [] }; }); apiSaveMatchSettings({ mentors: m }); }
+  var o = {}, ms = matchSettings_().mentors; Object.keys(ms).forEach(function (k) { o[k] = ms[k].areas || []; }); return o;
+}
+/**
+ * Applies a reviewed matching: for each project its mentor, guidance day and appointment.
+ * items: [{ProjectID, MentorID?, GuidanceDay?, GuidanceTime?}] — only what differs is written; mentor changes go through the normal move.
+ */
+function apiApplySchedule(o) {
+  var items = (o && o.items) || [], byM = {}, res = { moved: 0, scheduled: 0 };
+  var mentors = {}; DB.all('DB_Mentors').forEach(function (m) { mentors[m.MentorID] = 1; });
+  DB.withLock(function () {
+    var P = index_(DB.all('DB_Projects'), 'ProjectID'), gLog = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), logs = [];
+    items.forEach(function (it) {
+      var p = P[it.ProjectID]; if (!p) return;
+      if (it.MentorID && it.MentorID !== p.MentorID) { if (!mentors[it.MentorID]) throw AppError('منتور غير موجود'); (byM[it.MentorID] = byM[it.MentorID] || []).push(p.ProjectID); }
+      var patch = {};
+      if (it.GuidanceDay !== undefined && str_(it.GuidanceDay) !== str_(p.GuidanceDay)) { if (it.GuidanceDay && C.DAYS.indexOf(it.GuidanceDay) < 0) throw AppError('يوم غير معروف'); patch.GuidanceDay = str_(it.GuidanceDay); }
+      if (it.GuidanceTime !== undefined && str_(it.GuidanceTime) !== str_(p.GuidanceTime)) patch.GuidanceTime = str_(it.GuidanceTime);
+      if (Object.keys(patch).length) { DB.update('DB_Projects', 'ProjectID', p.ProjectID, patch); res.scheduled++;
+        logs.push(log_(gLog, p.ProjectID, '', 'تعديل ميعاد التوجيه', 'Project', p.ProjectID, (str_(p.GuidanceDay) || '—') + ' ' + str_(p.GuidanceTime) + ' ← ' + str_(patch.GuidanceDay !== undefined ? patch.GuidanceDay : p.GuidanceDay) + ' ' + str_(patch.GuidanceTime !== undefined ? patch.GuidanceTime : p.GuidanceTime), p.DataType)); }
+    });
+    if (logs.length) DB.insert('DB_SessionHistory', logs);
+  });
+  Object.keys(byM).forEach(function (m) { apiMoveProjects(byM[m], m); res.moved += byM[m].length; });
+  return res;
+}
+
 
 /** What the «نقل مشروعات» window lists: every project with its current mentor, and the mentors. */
 function moveDialogData_() {
@@ -1519,7 +1563,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

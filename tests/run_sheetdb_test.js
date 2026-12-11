@@ -296,5 +296,23 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   const z = call('saveMentorTaskEdit', { mentorId: 'M-001', taskId: tid, reset: true });
   ok(z.ok && !z.data[tid], 'back to the library version');
 }
+{ // «مطابقة المنتورز»: settings kept; a reviewed matching moves mentors and sets day/appointment
+  vm.runInContext('useSheets_()', ctx);
+  const d0 = call('matchSettings').data;
+  ok(d0.max === 8 && d0.slots.length === 7 && d0.slotsByDay['الجمعة'][2] === '1:00 م', 'defaults as in the sheet: 8 a day, hourly slots, Friday break 12–1');
+  const webp = (body) => JSON.parse(vm.runInContext('doPost(' + JSON.stringify({ postData: { contents: JSON.stringify(body) } }) + ').getContent()', ctx));
+  const sv = webp({ fn: 'saveMatchSettings', args: [{ max: 6 }] });
+  ok(!sv.ok && sv.details && sv.details[0] === 'ADV_AUTH', 'saving settings needs the advanced mode');
+  const tok = webp({ fn: 'advLogin', args: ['Athar@R4G'] }).data;
+  const post2 = (fn, ...args) => webp({ fn, args, adv: tok });
+  const sv2 = post2('saveMatchSettings', { max: 6, mentors: { 'M-001': { days: ['الخميس', 'يوم غلط'], areas: ['خياطة'] } } });
+  ok(sv2.ok && sv2.data.max === 6 && sv2.data.mentors['M-001'].days.join() === 'الخميس', 'saved; unknown days dropped');
+  ok(call('mentorAreas').data['M-001'][0] === 'خياطة', 'mentor areas read from the same settings');
+  const pid = sheets.DB_Projects.data[2][0], other = sheets.DB_Mentors.data.slice(2).map(r => r[0]).find(m => m !== sheets.DB_Projects.data[2][8]);
+  const ap = post2('applySchedule', { items: [{ ProjectID: pid, MentorID: other, GuidanceDay: 'السبت', GuidanceTime: '11:00 ص' }] });
+  const pr = call('listProjects', { includeTest: true }).data.find(p => p.ProjectID === pid);
+  ok(ap.ok && ap.data.moved === 1 && ap.data.scheduled === 1 && pr.MentorID === other && pr.GuidanceDay === 'السبت' && pr.GuidanceTime === '11:00 ص', 'mentor, day and appointment applied: ' + (ap.error || JSON.stringify(ap.data)));
+  post2('saveMatchSettings', { max: 8 });
+}
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

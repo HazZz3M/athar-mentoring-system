@@ -856,7 +856,10 @@ function ssChecks(){var d=S.d,c=S.ctx,e=[],E=function(m,a){e.push({m:m,a:a})};
   c.openAssignments.forEach(function(a){if(!d.reviews[a.AssignmentID].Status)E('حدد حالة المهمة «'+a.TaskName+'»','rv_'+a.AssignmentID)});
   if(!c.isFirstSession&&!String(d.businessResultNote||'').trim())E('اكتب ما الذي تغيّر في المشروع منذ الجلسة السابقة (حتى لو: لا يوجد تغيير بعد)','kpi_brn');
   
-  d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?(t.TaskName||'المهمة اليدوية'):((S.L.action[t.TaskID]||{}).TaskName||'');if(t.TaskID==='CUSTOM'&&!String(t.TaskName||'').trim())E('اكتب اسم المهمة اليدوية','nt_'+i)});
+  var openBy={};c.openAssignments.forEach(function(a){if((d.reviews[a.AssignmentID]||{}).Status!=='مكتملة')openBy[a.TaskID]=a;});
+  d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?(t.TaskName||'المهمة اليدوية'):((S.L.action[t.TaskID]||{}).TaskName||'');if(t.TaskID==='CUSTOM'&&!String(t.TaskName||'').trim())E('اكتب اسم المهمة اليدوية','nt_'+i);
+    // the same library task still open from an earlier session (not marked «مكتملة»): it stays on the plan by itself
+    if(t.TaskID!=='CUSTOM'&&openBy[t.TaskID])E('المهمة «'+nm+'» موجودة بالفعل من الجلسة السابقة ولم تكتمل، وستستمر في الخطة تلقائيًا: احذفها من المهام الجديدة (أو اجعل حالتها «مكتملة» إن كانت اكتملت)','nt_'+i);});
   d.newRoutines.forEach(function(r,i){if(r.RoutineID==='CUSTOM'&&!String(r.RoutineName||'').trim())E('اكتب اسم الروتين اليدوي','nr_'+i)});
   return e;}
 function nrLib(r){return r.RoutineID==='CUSTOM'?{RoutineName:r.RoutineName||'روتين جديد',FrequencyCode:r.FrequencyCode,FrequencyText:(FREQ_AR[r.FrequencyCode]||''),RoutineType:'روتين مخصص',Responsible:'صاحب المشروع'}:(S.L.routine[r.RoutineID]||{});}
@@ -879,7 +882,13 @@ function ssPayload(){var P=payload(),c=S.ctx;P.mode='simple';
   P.strategy={PrimaryStrategyID:'',SupportingStrategyID:'',SupportJustification:''};return P;}
 function ssFinalize(){if((S.uploads||[]).some(function(u){return !u.err})){toast('انتظر حتى ينتهي رفع الملفات',3000);return;}var e=ssChecks();S.ssErr=e.length?e:null;S.ssLocal=true;if(e.length){render();toast('ناقص: '+e[0].m+(e.length>1?' (+'+(e.length-1)+')':''),3500);jumpTo(e[0].a);return;}
   var sid=S.ctx.session.SessionID,P=ssPayload();P.draftJSON=JSON.stringify(S.d);run(call('finalize',sid,P),'حفظ الجلسة…').then(function(){S.dirty=false;S.ssErr=null;S.editingSid=null;toast('تم حفظ الجلسة');S.ctx=null;S.d=null;openSheet(sid);},
-    function(err){S.ssLocal=false;S.ssErr=((err&&err.details)||[String(err&&err.message||err)]).map(function(m){return {m:m}});closeModal();render();jumpTo('ssErrBox');});}
+    function(err){S.ssLocal=false;S.ssErr=((err&&err.details)||[String(err&&err.message||err)]).map(function(m){return {m:m,a:errAnchor(m)}});closeModal();render();jumpTo('ssErrBox');});}
+/** A message from the server names a task or routine: find its card on the page so the error can be clicked to it. */
+function errAnchor(m){var d=S.d,c=S.ctx,a='';if(!d||!c)return '';
+  d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?t.TaskName:(S.L.action[t.TaskID]||{}).TaskName;if(!a&&nm&&m.indexOf('«'+nm+'»')>=0)a='nt_'+i;});
+  c.openAssignments.forEach(function(x){if(!a&&x.TaskName&&m.indexOf('«'+x.TaskName+'»')>=0)a='rv_'+x.AssignmentID;});
+  d.newRoutines.forEach(function(r,i){var nm=nrLib(r).RoutineName;if(!a&&nm&&m.indexOf('«'+nm+'»')>=0)a='nr_'+i;});
+  if(!a&&/الجلسة التالية/.test(m))a='ssErrBox';return a;}
 
 
 /* ============================================================ move projects (advanced mode) */

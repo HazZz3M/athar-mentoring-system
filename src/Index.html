@@ -105,7 +105,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
 .sh{margin:0 0 8px}.sh .n{background:var(--pri);width:30px;height:30px}.sh .pill{border:1.5px solid var(--pri);color:var(--pri);border-radius:999px;padding:2px 18px;font-weight:800;font-size:16.5px;line-height:1.7}
 .sh .st{margin-inline-start:auto;font-size:12.5px;font-weight:700;border-radius:999px;padding:2px 10px}.sh .st.done{background:var(--ok-l);color:var(--ok)}.sh .st.todo{background:var(--bad-l);color:var(--bad)}.sh .st.opt{background:#f1eded;color:var(--mut)}
 .sub{color:var(--mut);font-size:13px;margin:-2px 0 8px}
-.prog{position:sticky;top:var(--toph);z-index:14;background:#faf6f6f2;backdrop-filter:blur(4px);display:flex;gap:6px;overflow-x:auto;padding:8px 2px;margin:0 -2px;scrollbar-width:none}.prog::-webkit-scrollbar{display:none}
+.prog{position:sticky;top:var(--toph);z-index:14;background:#faf6f6f2;backdrop-filter:blur(4px);display:flex;gap:6px;overflow-x:auto;padding:8px 2px;margin:0 -2px 0 148px;scrollbar-width:none}.prog::-webkit-scrollbar{display:none}
 .pg{flex:none;border:1.3px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer;white-space:nowrap;color:var(--ink)}
 .pg.done{border-color:var(--ok);color:var(--ok)}.pg.todo{border-color:var(--pri);color:var(--pri);font-weight:700}.pg.opt{color:var(--mut)}
 .shead{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin:10px 0 4px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -148,7 +148,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
 }
 @media print{.top,.foot,.noprint,#stimer{display:none!important}}
 .tile.click{cursor:pointer;transition:transform .1s}.tile.click:hover{transform:translateY(-2px);box-shadow:0 3px 10px #0001}details.perf{margin:12px 0}details.perf>summary{cursor:pointer;padding:8px 0;font-size:15px}
-#stimer{position:fixed;left:8px;top:calc(var(--toph) + 52px);z-index:13;pointer-events:none;font:700 13px/1 system-ui,sans-serif;padding:5px 10px;border-radius:999px;color:#fff;opacity:.82;box-shadow:0 2px 8px #0002;font-variant-numeric:tabular-nums;direction:ltr;transition:background .6s}
+#stimer{position:fixed;left:8px;top:calc(var(--toph) + 6px);z-index:15;pointer-events:none;font:800 21px/1 system-ui,sans-serif;padding:8px 14px;border-radius:12px;color:#fff;opacity:.9;letter-spacing:.5px;box-shadow:0 2px 8px #0002;font-variant-numeric:tabular-nums;direction:ltr;transition:background .6s}
 #stimer.t0{background:#2e8b57}#stimer.t1{background:#e0a106}#stimer.t2{background:#c62828}
 .lastme{border:2px solid #b72b35!important}
 .updbar{position:fixed;left:10px;right:10px;bottom:84px;z-index:9999;background:#b72b35;color:#fff;padding:12px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;font-size:14px;text-align:center}
@@ -307,7 +307,7 @@ function vProjects(){var q=S.q.trim();var list=S.projects.filter(function(p){ret
   if(!list.length)h+='<div class="card mut">لا توجد مشروعات'+(S.mentorId?' لهذا المنتور':'')+'. '+(S.includeTest?'':'فعّل «عرض البيانات التجريبية» لرؤية مشروعات الاختبار.')+'</div>';
   h+='<div class="grid g3" style="margin-top:10px">'+list.map(function(p){return '<div class="card pcard" data-act="openProject" data-v="'+esc(p.ProjectID)+'" style="margin:0">'+
     '<div class="row"><b class="grow">'+esc(p.ProjectName)+'</b>'+(p.DataType==='تجريبي'?'<span class="testflag">تجريبي</span>':'')+'</div>'+
-    '<div class="mut sm">'+esc(p.OwnerName)+' — '+esc(p.BusinessType)+' — '+esc(p.Governorate)+'</div>'+
+    '<div class="mut sm">'+esc(p.OwnerName)+' — '+esc(p.BusinessType)+' — '+esc(p.Location||p.Governorate)+'</div>'+
     '<div class="sm" style="margin-top:6px">المنتور: '+esc(p.MentorName)+' | '+esc(p.Round||'')+'</div>'+
     '<div class="row sm" style="margin-top:6px"><span class="tag">جلسات: '+p.SessionsCount+'</span><span class="tag '+(p.OpenTasks?'warn':'ok')+'">مهام مفتوحة: '+p.OpenTasks+'</span>'+
     (p.LastSessionDate?'<span class="tag gray">آخر جلسة: '+esc(p.LastSessionDate)+'</span>':'<span class="tag acc">لم تبدأ الجلسات</span>')+(p.DraftSessionID?'<span class="tag bad">مسودة مفتوحة</span>':'')+'</div>'+
@@ -576,11 +576,38 @@ function st6(){var d=S.d,L=S.L,cs=chosenStrats();if(!cs.length)return '<div clas
   h+='<h4>مهام الاستراتيجية المختارة ('+tasks.length+')</h4><div class="grid g2">'+tasks.map(function(tid){return taskCard(tid,open[tid],done[tid],added[tid])}).join('')+'</div>';
   h+='<div class="card"><h4>مهمة من خارج الاستراتيجية أو مهمة مخصصة</h4><div class="row"><select id="extraTask" class="grow" style="width:auto"><option value="">اختر مهمة من المكتبة…</option>'+areasWithTasks().map(function(a){return '<optgroup label="'+esc(a.AreaName)+'">'+L.LIB_Actions.filter(function(x){return x.AreaID===a.AreaID&&tasks.indexOf(x.TaskID)<0}).map(function(x){return '<option value="'+x.TaskID+'">'+esc(x.TaskName)+'</option>'}).join('')+'</optgroup>'}).join('')+'</select><button class="btn sm sec" data-act="addExtra">إضافة</button><button class="btn sm sec" data-act="addCustom">+ مهمة مخصصة</button></div><div class="sm mut">يتطلب النظام كتابة مبرر لأي مهمة لا ترتبط بالاستراتيجية المختارة، لمنع الإسناد العشوائي.</div></div>';
   return h;}
-function taskCard(tid,openA,doneA,addedT){var a=S.L.action[tid];if(!a)return '';var key='tc_'+tid,open=S.openCards[key];var st=S.L.steps[tid]||[];
-  var h='<div class="card" style="margin:0"><div class="row"><b class="grow">'+esc(a.TaskName)+'</b><span class="tag '+(a.Priority==='أساسي'?'':'gray')+'">'+esc(a.Priority)+'</span></div>'+
+/* ============================================================ a mentor's own version of a library task: name and steps, kept for that mentor only */
+function mte(tid){return (S.mte&&S.mte[tid])||null;}
+function mteLoad(mid){if(!mid)return;S.mteMid=mid;try{S.mte=JSON.parse(lsGet('athar_mte_'+mid)||'null')||S.mte||{};}catch(e){S.mte={};}
+  call('mentorTaskEdits',mid).then(function(m){if(S.mteMid!==mid)return;S.mte=m||{};lsSet('athar_mte_'+mid,JSON.stringify(S.mte));if(S.view==='ss')softRender();},function(){});}
+function mteApply(t){var me=mte(t.TaskID);if(me){t.EditedName=me.name||'';t.EditedSteps=me.steps&&me.steps.length?JSON.parse(JSON.stringify(me.steps)):undefined;}return t;}
+function ntSteps(t){if(t.EditedSteps&&t.EditedSteps.length)return t.EditedSteps;return (S.L.steps[t.TaskID]||[]).map(function(x){return {title:x.StepTitle,text:x.Instruction}});}
+function teOpen(i){var t=S.d.newTasks[i],a=S.L.action[t.TaskID]||{};S.te={i:i,name:t.EditedName||a.TaskName||'',steps:JSON.parse(JSON.stringify(ntSteps(t))),keep:true};teRender();}
+function teSync(){var X=S.te;if(!X)return;var n=document.getElementById('teName');if(n)X.name=n.value;
+  document.querySelectorAll('[data-te]').forEach(function(el){var k=el.getAttribute('data-te'),j=+el.getAttribute('data-j');if(X.steps[j])X.steps[j][k]=el.value;});var kp=document.getElementById('teKeep');if(kp)X.keep=kp.checked;}
+function teRender(){var X=S.te,t=S.d.newTasks[X.i],a=S.L.action[t.TaskID]||{};
+  modal('<h3 style="margin-top:0">✏️ تعديل المهمة</h3><div class="sm mut" style="margin-bottom:8px">التعديل ده بيظهر ليك إنت بس؛ باقي المنتورز بيشوفوا المهمة زي ما هي في المكتبة.'+(X.name!==a.TaskName?'<br>الاسم في المكتبة: '+esc(a.TaskName):'')+'</div>'+
+    '<label class="f">اسم المهمة</label><input id="teName" type="text" value="'+esc(X.name)+'">'+
+    '<label class="f" style="margin-top:10px">الخطوات ('+X.steps.length+')</label>'+X.steps.map(function(x,j){return '<div class="card flat" style="padding:6px 8px;margin:6px 0"><div class="row"><b class="sm">'+(j+1)+'.</b><input type="text" class="grow" data-te="title" data-j="'+j+'" value="'+esc(x.title||'')+'" placeholder="عنوان الخطوة (اختياري)">'+(j?'<button class="btn sm sec" data-act="teUp" data-i="'+j+'" title="لأعلى">↑</button>':'')+'<button class="btn sm danger" data-act="teDel" data-i="'+j+'" title="حذف الخطوة">✕</button></div><textarea data-te="text" data-j="'+j+'" rows="2" placeholder="المطلوب في الخطوة">'+esc(x.text||'')+'</textarea></div>'}).join('')+
+    '<button class="btn sm sec" data-act="teAdd">+ خطوة</button>'+
+    '<label class="sm" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="teKeep"'+(X.keep?' checked':'')+'> احفظها نسخة ليّ — تظهر كده كل مرة أختار المهمة دي</label>'+
+    '<div class="row" style="justify-content:space-between;margin-top:10px"><button class="btn sm sec" data-act="teReset">رجوع لنسخة المكتبة</button><span><button class="btn sec" data-act="closeModal">إلغاء</button> <button class="btn" data-act="teSave">حفظ التعديل</button></span></div>');}
+function teSave(reset){teSync();var X=S.te,t=S.d.newTasks[X.i],a=S.L.action[t.TaskID]||{},mid=S.ctx&&S.ctx.session.MentorID;
+  var steps=X.steps.filter(function(x){return String(x.title||'').trim()||String(x.text||'').trim()});
+  if(!reset&&!String(X.name||'').trim()){toast('اكتب اسم المهمة');return;}
+  if(!reset&&!steps.length){toast('خلي خطوة واحدة على الأقل');return;}
+  var libSteps=(S.L.steps[t.TaskID]||[]).map(function(x){return {title:x.StepTitle,text:x.Instruction}}),same=!reset&&X.name.trim()===a.TaskName&&JSON.stringify(steps)===JSON.stringify(libSteps);
+  if(reset||same){delete t.EditedName;delete t.EditedSteps;}else{t.EditedName=X.name.trim()===a.TaskName?'':X.name.trim();t.EditedSteps=steps;}
+  S.dirty=true;closeModal();keepScroll(render);
+  if(mid&&(reset||same||X.keep)){S.mte=S.mte||{};if(reset||same)delete S.mte[t.TaskID];else S.mte[t.TaskID]={name:t.EditedName||a.TaskName,steps:steps};lsSet('athar_mte_'+mid,JSON.stringify(S.mte));
+    call('saveMentorTaskEdit',{mentorId:mid,taskId:t.TaskID,name:t.EditedName||a.TaskName,steps:steps,reset:reset||same}).then(function(m){S.mte=m||S.mte;lsSet('athar_mte_'+mid,JSON.stringify(S.mte));toast(reset||same?'رجعت لنسخة المكتبة':'اتحفظت نسختك من المهمة',3000);},function(er){toast('التعديل اتطبق على الجلسة، بس ماتحفظش كنسخة ليك: '+(er&&er.message||er),5000);});}
+  else toast('اتعدلت المهمة في الجلسة دي بس');}
+function taskCard(tid,openA,doneA,addedT){var a=S.L.action[tid];if(!a)return '';var key='tc_'+tid,open=S.openCards[key];var st=S.L.steps[tid]||[],me=mte(tid);
+  if(me&&me.steps.length)st=me.steps.map(function(x){return {StepTitle:x.title,Instruction:x.text,CheckQuestion:''}});
+  var h='<div class="card" style="margin:0"><div class="row"><b class="grow">'+esc(me&&me.name||a.TaskName)+(me?' <span class="tag" title="نسختك المعدّلة — لا يراها غيرك">نسختك</span>':'')+'</b><span class="tag '+(a.Priority==='أساسي'?'':'gray')+'">'+esc(a.Priority)+'</span></div>'+
   '<div class="sm">'+esc(a.Purpose)+'</div><div class="eg sm">'+esc(a.SummaryEg)+'</div>'+
   '<div class="sm"><b>الوقت:</b> '+esc(a.EstimatedTime)+' | <b>التكرار:</b> '+esc(a.FrequencyText)+'</div><div class="sm"><b>المخرج:</b> '+esc(a.Deliverable)+'</div><div class="sm"><b>الموارد/المتطلبات:</b> '+esc(a.Prerequisites)+'</div><div class="sm mut"><b>متى تختارها:</b> '+esc(a.SelectionConditions)+'</div>';
-  if(open)h+='<ol class="steps sm">'+st.map(function(s){return '<li><b>'+esc(s.StepTitle)+':</b> '+esc(s.Instruction)+'<div class="mut">✓ '+esc(s.CheckQuestion)+'</div></li>'}).join('')+'</ol><div class="sm"><b>الدليل:</b> '+esc(a.Evidence)+'</div><div class="sm"><b>بديل منخفض الموارد:</b> '+esc(a.LowResourceAlternative)+'</div><div class="sm mut">⚠ '+esc(a.Cautions)+'</div>';
+  if(open)h+='<ol class="steps sm">'+st.map(function(s){return '<li>'+(s.StepTitle?'<b>'+esc(s.StepTitle)+':</b> ':'')+esc(s.Instruction)+(s.CheckQuestion?'<div class="mut">✓ '+esc(s.CheckQuestion)+'</div>':'')+'</li>'}).join('')+'</ol><div class="sm"><b>الدليل:</b> '+esc(a.Evidence)+'</div><div class="sm"><b>بديل منخفض الموارد:</b> '+esc(a.LowResourceAlternative)+'</div><div class="sm mut">⚠ '+esc(a.Cautions)+'</div>';
   h+='<div class="row" style="margin-top:6px"><button class="btn sm ghost" data-act="toggle" data-v="'+key+'">'+(open?'إخفاء التعليمات':'عرض التعليمات ('+st.length+' خطوات)')+'</button><span class="grow"></span>'+
     (openA?'<span class="tag warn">مسندة ومفتوحة</span>':addedT?'<span class="tag ok">✓ مضافة</span>':'<button class="btn sm" data-act="addTask" data-v="'+tid+'">+ إضافة للخطة</button>')+(doneA?'<span class="tag gray">أُنجزت سابقًا</span>':'')+'</div></div>';return h;}
 
@@ -706,7 +733,7 @@ function vHome(){var ms=S.boot.mentors.filter(function(m){return m.DataType!=='�
   if(!list.length)h+='<div class="card mut">لا توجد نتائج.</div>';
   return h;}
 function ssStart(pid,draftId){var p=draftId?call('getDraft',draftId):call('startSession',pid,S.mentorId,S.boot.today);
-  run(p,'تحضير الجلسة…').then(function(ctx){S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.d.mode='simple';S.view='ss';S.dirty=false;S.openCards={};S.ssErr=null;render();window.scrollTo(0,0);});}
+  run(p,'تحضير الجلسة…').then(function(ctx){S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.d.mode='simple';S.view='ss';S.dirty=false;S.openCards={};S.ssErr=null;mteLoad(ctx.session.MentorID);render();window.scrollTo(0,0);});}
 /** Reopens a saved session (the project's latest) as a draft, then opens it like any draft; saving it again replaces the old save. */
 function editSession(sid){run(call('reopenSession',sid),'فتح الجلسة للتعديل…').then(function(r){S.editingSid=r.sessionId;S.rec=null;toast('الجلسة مفتوحة للتعديل — بعد التعديل اضغط «احفظ وأرسل طلب طباعة»',4500);ssStart(r.projectId,r.sessionId);});}
 function openSheet(sid,fromRec){run(call('sessionSheetHtml',sid),'تجهيز ورقة الجلسة…').then(function(h){S.plan={sid:sid,a4:h,mode:'a4',fromRecords:!!fromRec};S.view='plan';render();window.scrollTo(0,0)});}
@@ -770,9 +797,9 @@ function timerTick(){var el=document.getElementById('stimer'),on=(S.view==='ss'|
   if(!on){if(el)el.style.display='none';return;}
   if(!el){el=document.createElement('div');el.id='stimer';el.setAttribute('aria-hidden','true');document.body.appendChild(el);}
   var sid=S.ctx.session.SessionID;if(S.tSid!==sid){S.tSid=sid;S.tStart=timerStart(sid);}
-  var m=Math.floor((Date.now()-S.tStart)/60000),h=Math.floor(m/60),mm=m%60;
-  el.textContent='⏱ '+h+':'+(mm<10?'0':'')+mm;el.className=m>=60?'t2':m>=30?'t1':'t0';el.title='الوقت في الجلسة';el.style.display='';}
-setInterval(timerTick,15000);
+  var sec=Math.max(0,Math.floor((Date.now()-S.tStart)/1000)),m=Math.floor(sec/60),h=Math.floor(m/60),mm=m%60,ss=sec%60,p2=function(x){return (x<10?'0':'')+x};
+  el.textContent='⏱ '+(h?h+':':'')+p2(mm)+':'+p2(ss);el.className=m>=60?'t2':m>=30?'t1':'t0';el.title='الوقت في الجلسة';el.style.display='';}
+setInterval(timerTick,1000);
 function printHtml(html,fr){var touch=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;
   if(touch){var w=window.open('','_blank');if(w){w.document.open();w.document.write(html);w.document.close();setTimeout(function(){try{w.focus();w.print()}catch(e){}},600);return;}}
   if(fr){fr.contentWindow.focus();fr.contentWindow.print();}}
@@ -811,7 +838,7 @@ function ssSections(){var c=S.ctx,d=S.d,errs=ssChecks(),bad={};errs.forEach(func
 var CHIP_CLS={'مكتملة':'ok','مكتملة جزئيًا':'warn','قيد التنفيذ':'warn','لم تبدأ':'bad','متعثرة':'bad','إلغاء لعدم الملاءمة':'bad','إنهاء':'bad','نعم':'ok','لا':'bad'};
 function chipsL(path,pairs,deflt){var v=getP(S.d,path)||deflt||'';return pairs.map(function(o){return '<span class="chip '+(CHIP_CLS[o[0]]||'')+(v===o[0]?' on':'')+'" data-act="chip" data-path="'+path+'" data-v="'+esc(o[0])+'">'+esc(o[1])+'</span>'}).join('');}
 var SS_STATUS=[['مكتملة','تمت ✓'],['مكتملة جزئيًا','جزئيًا'],['قيد التنفيذ','قيد التنفيذ'],['لم تبدأ','لم تبدأ'],['متعثرة','متعثرة']];
-function stepsOf(a){var st=S.L.steps[a.TaskID]||[];if(st.length)return '<ol class="steps sm">'+st.map(function(x){return '<li><b>'+esc(x.StepTitle)+':</b> '+esc(x.Instruction)+'</li>'}).join('')+'</ol>';
+function stepsOf(a){var st=a.Origin==='جديدة (معدّلة من المنتور)'?[]:S.L.steps[a.TaskID]||[];if(st.length)return '<ol class="steps sm">'+st.map(function(x){return '<li><b>'+esc(x.StepTitle)+':</b> '+esc(x.Instruction)+'</li>'}).join('')+'</ol>';
   return a.StepsSnapshot||a.CustomInstructions?'<div class="sm" style="white-space:pre-line">'+esc(a.StepsSnapshot||a.CustomInstructions)+'</div>':'';}
 function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
   h+='<div class="shead"><button class="btn ghost" data-act="home">→ رجوع</button><div class="grow"><div class="own">'+esc(p.OwnerName||p.ProjectName)+(p.DataType==='تجريبي'?' <span class="testflag">تجريبي</span>':'')+'</div>'+
@@ -849,7 +876,9 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
     var pt=L.LIB_Actions.filter(function(a){return a.ProblemID===D.ProblemID&&a.Active!=='لا'});
     body+='<h4>مهام هذه المشكلة من المكتبة ('+pt.length+')</h4><div class="grid g2">'+pt.map(function(a){return taskCard(a.TaskID,open[a.TaskID],done[a.TaskID],added[a.TaskID])}).join('')+'</div>';}
   if(d.newTasks.length)body+='<h4>المهام التي ستُسند ('+d.newTasks.length+')</h4>'+d.newTasks.map(function(t,i){var a=L.action[t.TaskID]||{},P='newTasks|'+i+'|';
-    return '<div class="card flat" id="nt_'+i+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(t.TaskID==='CUSTOM'?(t.TaskName||'مهمة جديدة'):a.TaskName)+'</b><button class="btn sm danger" data-act="delTask" data-i="'+i+'">حذف</button></div>'+
+    var edd=t.TaskID!=='CUSTOM'&&(t.EditedName||(t.EditedSteps&&t.EditedSteps.length));
+    return '<div class="card flat" id="nt_'+i+'" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(t.TaskID==='CUSTOM'?(t.TaskName||'مهمة جديدة'):(t.EditedName||a.TaskName))+(edd?' <span class="tag">معدّلة</span>':'')+'</b>'+(t.TaskID!=='CUSTOM'?'<button class="btn sm sec" data-act="teOpen" data-i="'+i+'">✏️ تعديل المهمة</button>':'')+'<button class="btn sm danger" data-act="delTask" data-i="'+i+'">حذف</button></div>'+
+      (t.TaskID!=='CUSTOM'?'<ol class="steps sm" style="margin:4px 0">'+ntSteps(t).map(function(x){return '<li>'+(x.title?'<b>'+esc(x.title)+':</b> ':'')+esc(x.text)+'</li>'}).join('')+'</ol>':'')+
       (t.TaskID==='CUSTOM'?'<div class="grid g2"><div><label class="f req">اسم المهمة</label>'+inp(P+'TaskName')+'</div><div><label class="f">المُخرَج المطلوب</label>'+inp(P+'Deliverable')+'</div></div><label class="f">الخطوات (اختياري — سطر لكل خطوة)</label>'+ta(P+'CustomInstructions'):'')+
       '<div class="grid g2"><div><label class="f">المسؤول</label>'+inp(P+'Responsible','text',a.Responsible||'صاحب المشروع')+'</div>'+(t.TaskID!=='CUSTOM'?'<div><label class="f">ملاحظة خاصة بهذا المشروع</label>'+inp(P+'CustomInstructions','text','مثال: ابدأ بالمنتج الأكثر مبيعًا')+'</div>':'')+'</div></div>'}).join('');
   body+='<div class="row" style="margin-top:8px"><select id="extraTask" class="grow" style="width:auto"><option value="">+ مهمة أخرى من المكتبة…</option>'+areasWithTasks().map(function(a){return '<optgroup label="'+esc(a.AreaName)+'">'+L.LIB_Actions.filter(function(x){return x.AreaID===a.AreaID}).map(function(x){return '<option value="'+x.TaskID+'">'+esc(x.TaskName)+'</option>'}).join('')+'</optgroup>'}).join('')+'</select><button class="btn sm sec" data-act="addExtra">إضافة</button><button class="btn sm sec" data-act="addCustom">+ مهمة يدوية</button></div>';
@@ -1036,8 +1065,8 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   pickArea:function(){S.d.diagnosis.AreaID=v;if(S.d.diagnosis.ProblemID&&S.L.problem[S.d.diagnosis.ProblemID].AreaID!==v){S.d.diagnosis.ProblemID='';S.d.diagnosis.causes={};}S.dirty=true;keepScroll(render)},
   pickProblem:function(){var D=S.d.diagnosis;if(D.ProblemID!==v){D.ProblemID=v;D.causes={};D.ContinuedFocus=!!(S.ctx.previousSession&&S.ctx.previousSession.FocusProblemID===v);if(S.d.strategy.PrimaryStrategyID&&S.L.strategy[S.d.strategy.PrimaryStrategyID].ProblemID!==v)S.d.strategy.PrimaryStrategyID='';}S.dirty=true;keepScroll(render)},
   pickStrategy:function(){S.d.strategy.PrimaryStrategyID=v;if(S.d.strategy.SupportingStrategyID===v)S.d.strategy.SupportingStrategyID='';S.dirty=true;keepScroll(render)},
-  addTask:function(){var a=S.L.action[v];S.d.newTasks.push({TaskID:v,Deadline:addDays(S.d.planEnd,-1),Responsible:'',CustomInstructions:'',TargetNote:'',ExpectedResult:'',OffStrategyReason:''});S.dirty=true;keepScroll(render);toast('أضيفت: '+a.TaskName)},
-  addExtra:function(){var t=document.getElementById('extraTask').value;if(!t)return;if(S.d.newTasks.some(function(x){return x.TaskID===t})){toast('مضافة بالفعل');return;}if(openByTask()[t]){toast('هذه المهمة مسندة ومفتوحة بالفعل');return;}S.d.newTasks.push({TaskID:t,Deadline:addDays(S.d.planEnd,-1),OffStrategyReason:''});S.dirty=true;render()},
+  addTask:function(){var a=S.L.action[v];S.d.newTasks.push(mteApply({TaskID:v,Deadline:addDays(S.d.planEnd,-1),Responsible:'',CustomInstructions:'',TargetNote:'',ExpectedResult:'',OffStrategyReason:''}));S.dirty=true;keepScroll(render);toast('أضيفت: '+((mte(v)||{}).name||a.TaskName))},
+  addExtra:function(){var t=document.getElementById('extraTask').value;if(!t)return;if(S.d.newTasks.some(function(x){return x.TaskID===t})){toast('مضافة بالفعل');return;}if(openByTask()[t]){toast('هذه المهمة مسندة ومفتوحة بالفعل');return;}S.d.newTasks.push(mteApply({TaskID:t,Deadline:addDays(S.d.planEnd,-1),OffStrategyReason:''}));S.dirty=true;render()},
   pfUnknown:function(){S.d.profile[v]='غير معروف حتى الآن';S.dirty=true;keepScroll(render)},
   addCustomRoutine:function(){S.d.newRoutines.push({RoutineID:'CUSTOM',RoutineName:'',FrequencyCode:'DAILY',WhenWhere:'',CustomNote:'',Responsible:'',StartDate:S.d.sessionDate});S.dirty=true;
     keepScroll(render);setTimeout(function(){var i=S.d.newRoutines.length-1,x=document.querySelector('[data-bind="newRoutines|'+i+'|RoutineName"]');if(x){x.focus();x.scrollIntoView({block:'center'})}},50)},
@@ -1058,6 +1087,9 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   prAgain:function(){run(call('sessionSheetHtml',v),'تجهيز الورقة…').then(printNow)},
   prPerm:function(){try{Notification.requestPermission().then(function(){render()})}catch(e){}},
   dashDet:function(){dashDet(v)},ddF:function(){S.dd.f=v;vDashDet()},
+  teOpen:function(){teOpen(+el.getAttribute('data-i'))},teAdd:function(){teSync();S.te.steps.push({title:'',text:''});teRender();setTimeout(function(){var x=document.querySelectorAll('[data-te="title"]');if(x.length)x[x.length-1].focus()},30)},
+  teDel:function(){teSync();S.te.steps.splice(+el.getAttribute('data-i'),1);teRender()},teUp:function(){teSync();var i=+el.getAttribute('data-i');if(i>0){var x=S.te.steps.splice(i,1)[0];S.te.steps.splice(i-1,0,x);teRender()}},
+  teSave:function(){teSave(false)},teReset:function(){teSave(true)},
   recBack:function(){S.plan=null;S.view='records';render();window.scrollTo(0,0)},
   recOpen:function(){openSheet(v,true)},recResume:function(){S.rec=null;ssStart(el.getAttribute('data-p'),v)},editSession:function(){editSession(v)},
   recAll:function(){recFiltered().forEach(function(x){S.rec.sel[x.SessionID]=1});keepScroll(render)},

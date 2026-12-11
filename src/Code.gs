@@ -90,7 +90,7 @@ function api(fn, argsJson) {
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
-    ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.advSetPassword = apiAdvSetPassword;
+    ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.advSetPassword = apiAdvSetPassword;
     if (WEB_REQUEST_ && advOnly_(fn, args) && !advOk_())
       throw Object.assign(AppError('الوضع المتقدم محمي بكلمة سر — حدّث الصفحة واستخدم الوضع البسيط، أو ادخل الوضع المتقدم بكلمة السر.'), { details: ['ADV_AUTH'] });
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
@@ -407,5 +407,37 @@ function apiPrintClaim(id) {
     var r = printRows_().filter(function (x) { return x.id === id; })[0]; if (!r || r.status !== 'جديد') return false;
     printSheet_().getRange(r.row, 8, 1, 3).setNumberFormat('@').setValues([['تمت الطباعة', DB.now(), DB.user()]]);
     return true;
+  });
+}
+
+/* ------------------------------------------------------------------ a mentor's own version of library tasks (name and steps) */
+var MTE_SHEET_ = 'تعديلات المهام للمنتورز';
+var MTE_COLS_ = ['المنتور', 'كود المهمة', 'اسم المهمة (معدّل)', 'الخطوات (معدّلة)', 'آخر تعديل', 'اسم المهمة في المكتبة'];
+function mteSheet_() {
+  var ss = getSpreadsheet_(), sh = ss.getSheetByName(MTE_SHEET_);
+  if (!sh) { sh = ss.insertSheet(MTE_SHEET_); sh.getRange(1, 1, 1, MTE_COLS_.length).setValues([MTE_COLS_]).setFontWeight('bold'); sh.setFrozenRows(1); try { sh.setRightToLeft(true); } catch (e) {} }
+  return sh;
+}
+function mteRows_() { var sh = mteSheet_(), n = sh.getLastRow(); return n < 2 ? [] : sh.getRange(2, 1, n - 1, MTE_COLS_.length).getDisplayValues(); }
+/** The library tasks this mentor changed: { TaskID: { name, steps:[{title,text}] } } — no one else sees them. */
+function apiMentorTaskEdits(mentorId) {
+  var o = {}; if (!mentorId) return o;
+  mteRows_().forEach(function (r) { if (r[0] === mentorId) o[r[1]] = { name: r[2], steps: snapSteps_(r[3]) }; });
+  return o;
+}
+/** Saves (or with reset: removes) a mentor's version of one library task. */
+function apiSaveMentorTaskEdit(e) {
+  e = e || {}; var mid = str_(e.mentorId), tid = str_(e.taskId), L = lib_();
+  if (!mid || !DB.all('DB_Mentors').some(function (m) { return m.MentorID === mid; })) throw AppError('اختر المنتور أولًا');
+  if (!L.action[tid]) throw AppError('المهمة غير موجودة في المكتبة');
+  var steps = (e.steps || []).filter(function (x) { return str_(x.title) || str_(x.text); });
+  return printLock_(function () {
+    var sh = mteSheet_(), rows = mteRows_(), at = -1;
+    rows.forEach(function (r, i) { if (r[0] === mid && r[1] === tid) at = i + 2; });
+    if (e.reset) { if (at > 0) sh.deleteRow(at); return apiMentorTaskEdits(mid); }
+    var row = [[mid, tid, str_(e.name).slice(0, 200), editedStepsText_(steps), DB.now(), L.action[tid].TaskName]];
+    if (at > 0) sh.getRange(at, 1, 1, MTE_COLS_.length).setNumberFormat('@').setValues(row);
+    else sh.getRange(sh.getLastRow() + 1, 1, 1, MTE_COLS_.length).setNumberFormat('@').setValues(row);
+    return apiMentorTaskEdits(mid);
   });
 }

@@ -41,6 +41,26 @@ const r1 = run(`apiFinalizeSession('${c1.session.SessionID}', ${J({ profile: PF,
 ok(r1.ok && r1.newTasks === 2 && r1.newRoutines === 2 && !('checklistPct' in r1), 'Assiut session saves; leftover checklist fields from old drafts are ignored');
 ok(X.DB.tables.DB_RoutineAssignments.find(r => r.RoutineID === routines[0].RoutineID).WhenWhere === 'كل يوم قبل النوم', '«إمتى وفين» saved for an ordinary routine');
 
+
+console.log('== A mentor\'s edited version of a library task (name + steps)');
+{
+  const pE = run(`apiCreateProject({ProjectName:'خياطة نجلاء',OwnerName:'نجلاء تعديل',BusinessType:'خياطة',MentorID:'${mentor.MentorID}',Governorate:'أسيوط',Location:'البورة',Round:'R',StartDate:'2026-10-01'})`);
+  ok(run(`apiListProjects({}).filter(function(p){return p.ProjectID==='${pE.ProjectID}'})[0].Location`) === 'البورة', 'project list carries the village / centre');
+  const cE = run(`apiStartSession('${pE.ProjectID}','','2026-10-05')`);
+  const act = L.LIB_Actions.find(a => a.ProblemID === 'P-FN01'), other = L.LIB_Actions.filter(a => a.ProblemID === 'P-FN01')[1];
+  const steps = [{ title: 'أول خطوة', text: 'اكتب كل البيع في الكشكول' }, { title: '', text: 'راجع آخر الأسبوع مع المنتور' }];
+  const rE = run(`apiFinalizeSession('${cE.session.SessionID}', ${J({ profile: PF, mode: 'simple', planEnd: '2026-10-12', diagnosis: { ProblemID: 'P-FN01' }, reviews: [], routineReviews: [],
+    newTasks: [{ TaskID: act.TaskID, Deadline: '2026-10-11', EditedName: 'دفتر البيع اليومي', EditedSteps: steps }, { TaskID: other.TaskID, Deadline: '2026-10-11' }] })})`);
+  const A = X.DB.tables.DB_TaskAssignments.filter(a => a.SessionID === cE.session.SessionID);
+  const ea = A.find(a => a.TaskID === act.TaskID), oa = A.find(a => a.TaskID === other.TaskID);
+  ok(rE.ok && ea.TaskName === 'دفتر البيع اليومي' && ea.Origin === run('C.ORIGIN_EDITED') && /1\. أول خطوة: اكتب كل البيع/.test(ea.StepsSnapshot) && /2\. راجع آخر الأسبوع/.test(ea.StepsSnapshot), 'edited name and steps are what gets assigned');
+  ok(oa.TaskName === other.TaskName && oa.Origin === 'جديدة', 'an unedited task stays as in the library');
+  const sh = run(`apiSessionSheetHtml('${cE.session.SessionID}')`);
+  ok(sh.includes('دفتر البيع اليومي') && sh.includes('اكتب كل البيع في الكشكول') && !sh.includes(String((L.LIB_ActionSteps.find(x => x.TaskID === act.TaskID) || {}).Instruction || '@@none')), 'the printed sheet shows the edited steps, not the library ones');
+  const dr = run(`rebuildDraft_(DB.all('DB_Sessions').filter(function(x){return x.SessionID==='${cE.session.SessionID}'})[0], ${J({ ins: { DB_TaskAssignments: ['AssignmentID', A.map(a => a.AssignmentID)] } })})`);
+  const nt = dr.newTasks.find(t => t.TaskID === act.TaskID);
+  ok(nt && nt.EditedName === 'دفتر البيع اليومي' && nt.EditedSteps.length === 2 && nt.EditedSteps[0].title === 'أول خطوة', 'a session rebuilt for editing keeps the edit');
+}
 console.log('== Printed sheet «خطة العمل حتى الجلسة القادمة»');
 const d1 = run(`apiSessionSheet('${c1.session.SessionID}')`);
 ok(d1.project === 'سهير حسين' && d1.mentor === 'منار محمود' && +d1.sessionNo === 1 && d1.nextSession === '2026-10-12', 'header: project (owner name), mentor, session number, next session');

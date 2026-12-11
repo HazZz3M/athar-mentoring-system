@@ -37,6 +37,7 @@ C.PROFILE = [
   ['Growth', 'النمو والشراكات', 'هل توجد شراكات أو فرص توسع قريبة؟']];
 C.PROFILE_KEYS = C.PROFILE.map(function (a) { return a[0]; });
 C.CLOSING_DECISIONS = [C.DEC_DONE, C.DEC_CANCEL, C.DEC_SPLIT];
+C.ORIGIN_EDITED = 'جديدة (معدّلة من المنتور)';
 C.TASK_STATUSES = [C.ST_DONE, C.ST_PART, C.ST_PROG, C.ST_NOT, C.ST_BLOCK];
 C.TASK_DECISIONS = [C.DEC_DONE, C.DEC_CONT, C.DEC_CARRY, C.DEC_MOD, C.DEC_SPLIT, C.DEC_PAUSE, C.DEC_CANCEL, C.DEC_ESC];
 C.ROUTINE_DECISIONS = [C.R_CONT, C.R_MOD, C.R_PAUSE, C.R_END, C.R_RESUME];
@@ -100,6 +101,11 @@ function freqText_(code) {
   return { DAILY: 'يومي', WEEKLY: 'أسبوعي', BIWEEKLY: 'كل أسبوعين', MONTHLY: 'شهري' }[code] || '';
 }
 function normAr_(s) { return str_(s).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim(); }
+/** Steps a mentor edited ([{title,text}]) → the text kept on the assignment, and back. */
+function editedStepsText_(steps) { return (steps || []).filter(function (x) { return str_(x.title) || str_(x.text); })
+  .map(function (x, i) { return (i + 1) + '. ' + (str_(x.title) ? str_(x.title) + ': ' : '') + str_(x.text); }).join('\n'); }
+function snapSteps_(t) { return str_(t).split(/\n+/).filter(function (l) { return l.trim(); }).map(function (l) {
+  var b = l.replace(/^\s*\d+[.)\-]\s*/, ''), m = /^([^:]{1,80}):\s*(.*)$/.exec(b); return m ? { title: m[1].trim(), text: m[2].trim() } : { title: '', text: b.trim() }; }); }
 function stepsText_(taskId) {
   var s = lib_().steps[taskId] || [];
   return s.map(function (x) { return x.StepNo + '. ' + x.StepTitle + ': ' + x.Instruction; }).join('\n');
@@ -134,7 +140,7 @@ function apiListProjects(opts) {
     var draft = ss.filter(function (s) { return s.Status === C.SES_DRAFT; })[0];
     var last = saved[saved.length - 1];
     var open = (asg[p.ProjectID] || []).filter(function (a) { return a.IsOpen === C.YES; }).length;
-    return { ProjectID: p.ProjectID, ProjectName: p.ProjectName, OwnerName: p.OwnerName, BusinessType: p.BusinessType, Governorate: p.Governorate,
+    return { ProjectID: p.ProjectID, ProjectName: p.ProjectName, OwnerName: p.OwnerName, BusinessType: p.BusinessType, Governorate: p.Governorate, Location: p.Location || '',
       Round: p.Round, Status: p.Status, DataType: p.DataType, MentorID: p.MentorID, MentorName: (mentors[p.MentorID] || {}).MentorName || '',
       FilesCount: files[p.ProjectID] || 0, SessionsCount: saved.length, LastSessionNo: last ? last.SessionNo : 0, LastSessionDate: last ? last.SessionDate : '',
       NextSessionDate: last ? last.PlanEnd : '', OpenTasks: open, DraftSessionID: draft ? draft.SessionID : '',
@@ -679,16 +685,17 @@ function apiFinalizeSession(sessionId, P) {
       var custom = t.TaskID === 'CUSTOM';
       var sid = str_(t.StrategyID) || (ids_(act.StrategyIDs).filter(function (x) { return x === S.PrimaryStrategyID || x === S.SupportingStrategyID; })[0]) || str_(S.PrimaryStrategyID) || ids_(act.StrategyIDs)[0] || '';
       var focus = L.problem[D.ProblemID] || {};
+      var edited = !custom && (str_(t.EditedName) || (t.EditedSteps && t.EditedSteps.length));
       var id = gAsg();
       newAsg.push(Object.assign({ AssignmentID: id, ProjectID: p.ProjectID, SessionID: s.SessionID, SessionNo: s.SessionNo, AssignedDate: date,
-        TaskID: t.TaskID, TaskName: custom ? str_(t.TaskName) : act.TaskName, TaskType: C.T_IMPROVE, AreaID: custom ? (focus.AreaID || '') : act.AreaID,
+        TaskID: t.TaskID, TaskName: custom ? str_(t.TaskName) : (edited ? str_(t.EditedName) || act.TaskName : act.TaskName), TaskType: C.T_IMPROVE, AreaID: custom ? (focus.AreaID || '') : act.AreaID,
         ProblemID: custom ? str_(D.ProblemID) : act.ProblemID, StrategyID: sid, Priority: custom ? 'مخصص' : act.Priority, FrequencyCode: custom ? 'ONCE' : act.FrequencyCode,
         OriginalDeadline: t.Deadline, Responsible: str_(t.Responsible) || act.Responsible || 'صاحب المشروع', CustomInstructions: str_(t.CustomInstructions),
         ExpectedResult: str_(t.ExpectedResult) || act.OutcomeIndicator || '', Deliverable: str_(t.Deliverable) || act.Deliverable || '',
         EvidenceRequired: str_(t.EvidenceRequired) || act.Evidence || '', TargetNote: str_(t.TargetNote), OffStrategyReason: str_(t.OffStrategyReason),
-        ParentAssignmentID: '', Origin: custom ? 'مخصصة' : 'جديدة', StepsSnapshot: custom ? str_(t.CustomInstructions) : stepsText_(t.TaskID),
+        ParentAssignmentID: '', Origin: custom ? 'مخصصة' : edited ? C.ORIGIN_EDITED : 'جديدة', StepsSnapshot: custom ? str_(t.CustomInstructions) : edited ? editedStepsText_(t.EditedSteps) : stepsText_(t.TaskID),
         CreatedAt: now, CurrentStatus: C.ST_NEW, CurrentDecision: '', CurrentDeadline: t.Deadline, IsOpen: C.YES, LastReviewSessionNo: '', ReviewCount: 0, ClosedDate: '' }, common));
-      logs.push(log_(gLog, p.ProjectID, s.SessionID, 'إسناد مهمة', 'Assignment', id, (custom ? t.TaskName : act.TaskName), dt));
+      logs.push(log_(gLog, p.ProjectID, s.SessionID, 'إسناد مهمة', 'Assignment', id, (custom ? t.TaskName : edited ? (str_(t.EditedName) || act.TaskName) + ' (معدّلة)' : act.TaskName), dt));
     });
 
     // 6) new routines — one ongoing assignment each (no weekly duplicates)
@@ -924,7 +931,8 @@ function rebuildDraft_(s, undo) {
     strategy: { PrimaryStrategyID: '', SupportingStrategyID: '', SupportJustification: '' }, readiness: s.Readiness || '', workloadNote: s.WorkloadNote || '',
     mentorSummary: s.MentorSummary || '', businessResultNote: s.BusinessResultNote || '' };
   d.newTasks = DB.all('DB_TaskAssignments').filter(function (a) { return A[a.AssignmentID] && !a.ParentAssignmentID; }).map(function (a) {
-    return { TaskID: a.TaskID, TaskName: a.TaskID === 'CUSTOM' ? a.TaskName : '', CustomInstructions: a.CustomInstructions || '', Deadline: a.OriginalDeadline,
+    var ed = a.Origin === C.ORIGIN_EDITED;
+    return { TaskID: a.TaskID, TaskName: a.TaskID === 'CUSTOM' ? a.TaskName : '', EditedName: ed ? a.TaskName : '', EditedSteps: ed ? snapSteps_(a.StepsSnapshot) : undefined, CustomInstructions: a.CustomInstructions || '', Deadline: a.OriginalDeadline,
       Responsible: a.Responsible || '', Deliverable: a.TaskID === 'CUSTOM' ? (a.Deliverable || '') : '', OffStrategyReason: a.OffStrategyReason || '' }; });
   d.newRoutines = DB.all('DB_RoutineAssignments').filter(function (r) { return R[r.RAID]; }).map(function (r) {
     return { RoutineID: r.RoutineID, RoutineName: r.RoutineID === 'CUSTOM' ? r.RoutineName : '', FrequencyCode: r.FrequencyCode, WhenWhere: r.WhenWhere || '',
@@ -950,7 +958,7 @@ function apiGetPlan(sessionId) {
   var strat = L.strategy[s.PrimaryStrategyID] || {};
   var newTasks = asg.filter(function (a) { return a.SessionID === s.SessionID; }).map(function (a) {
     var act = L.action[a.TaskID] || {};
-    var steps = a.TaskID === 'CUSTOM' ? [] : (L.steps[a.TaskID] || []);
+    var steps = a.TaskID === 'CUSTOM' ? [] : a.Origin === C.ORIGIN_EDITED ? snapSteps_(a.StepsSnapshot).map(function (x, i) { return { StepNo: i + 1, StepTitle: x.title, Instruction: x.text }; }) : (L.steps[a.TaskID] || []);
     return { AssignmentID: a.AssignmentID, TaskID: a.TaskID, TaskName: a.TaskName, Why: act.Purpose || a.CustomInstructions, Summary: act.SummaryEg || '',
       Steps: steps.map(function (x) { return { no: x.StepNo, title: x.StepTitle, text: x.Instruction }; }),
       Snapshot: a.TaskID === 'CUSTOM' ? a.StepsSnapshot : '', CustomInstructions: a.CustomInstructions, Deadline: a.OriginalDeadline,
@@ -1093,7 +1101,7 @@ function apiSessionSheet(sessionId) {
   var revBy = index_(DB.all('DB_TaskReviews').filter(function (r) { return r.SessionID === sessionId; }), 'AssignmentID');
   var task = function (a, extra) {
     var act = L.action[a.TaskID] || {};
-    var steps = (L.steps[a.TaskID] || []).map(function (x) { return { title: str_(x.StepTitle), text: str_(x.Instruction) }; });
+    var steps = a.Origin === C.ORIGIN_EDITED ? snapSteps_(a.StepsSnapshot) : (L.steps[a.TaskID] || []).map(function (x) { return { title: str_(x.StepTitle), text: str_(x.Instruction) }; });
     if (!steps.length) steps = str_(a.StepsSnapshot || a.CustomInstructions).split(/\n+/).map(function (l) { return l.replace(/^\s*\d+[.)\-]\s*/, '').trim(); })
       .filter(String).map(function (l) { return { title: '', text: l }; });
     var notes = [];
@@ -1218,7 +1226,8 @@ function draftSheet_(s) {
     if (!custom && !act.TaskName) return null;
     var notes = !custom && str_(t.CustomInstructions) ? ['ملاحظة المنتور: ' + str_(t.CustomInstructions)] : [];
     var ev = str_(act.Evidence), dl = str_(t.Deliverable || act.Deliverable);
-    return { name: custom ? str_(t.TaskName) || 'مهمة يدوية' : act.TaskName, tag: '', notes: notes, steps: custom ? lines(t.CustomInstructions) : libSteps(t.TaskID),
+    var ed = !custom && t.EditedSteps && t.EditedSteps.length;
+    return { name: custom ? str_(t.TaskName) || 'مهمة يدوية' : str_(t.EditedName) || act.TaskName, tag: '', notes: notes, steps: custom ? lines(t.CustomInstructions) : ed ? t.EditedSteps.map(function (x) { return { title: str_(x.title), text: str_(x.text) }; }) : libSteps(t.TaskID),
       evidence: ev, deliverable: dl && dl !== ev ? dl : '' };
   }).filter(Boolean);
   var rv = d.reviews || {};
@@ -1226,7 +1235,7 @@ function draftSheet_(s) {
     var r = rv[a.AssignmentID] || {};
     if (r.Status === C.ST_DONE || C.CLOSING_DECISIONS.indexOf(r.Decision) >= 0 || r.Decision === C.DEC_PAUSE) return;
     var act = L.action[a.TaskID] || {}, ev = str_(a.EvidenceRequired || act.Evidence), dl = str_(a.Deliverable || act.Deliverable);
-    tasks.push({ name: a.TaskName, tag: 'مستمرة من الجلسة ' + a.SessionNo, notes: [], steps: a.TaskID === 'CUSTOM' ? lines(a.StepsSnapshot || a.CustomInstructions) : libSteps(a.TaskID),
+    tasks.push({ name: a.TaskName, tag: 'مستمرة من الجلسة ' + a.SessionNo, notes: [], steps: a.TaskID === 'CUSTOM' ? lines(a.StepsSnapshot || a.CustomInstructions) : a.Origin === C.ORIGIN_EDITED ? snapSteps_(a.StepsSnapshot) : libSteps(a.TaskID),
       evidence: ev, deliverable: dl && dl !== ev ? dl : '' });
   });
   var rr = d.routineReviews || {}, order = { DAILY: 1, WEEKLY: 2, BIWEEKLY: 3, MONTHLY: 4 };

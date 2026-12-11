@@ -284,5 +284,17 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   const cr = n('completionRate'); ok(cr.rows.filter(r => r[r.length - 1] === 'نعم').length === m.dueCompleted, 'completion rate detail marks the completed ones');
   ok(D.performance.every(p => p.ProjectName), 'project performance rows carry the owner name');
 }
+{ // a mentor's own version of a library task: kept for that mentor only
+  vm.runInContext('useSheets_()', ctx);
+  const tid = sheets.LIB_Actions.data[2][0];
+  const r = call('saveMentorTaskEdit', { mentorId: 'M-001', taskId: tid, name: 'اسمي أنا', steps: [{ title: 'خ1', text: 'نص' }, { title: '', text: '' }] });
+  ok(r.ok && r.data[tid].name === 'اسمي أنا' && r.data[tid].steps.length === 1, 'saved (empty steps dropped): ' + (r.error || ''));
+  ok(Object.keys(call('mentorTaskEdits', 'M-002').data).length === 0 && call('mentorTaskEdits', 'M-001').data[tid].steps[0].title === 'خ1', 'other mentors do not see it');
+  call('saveMentorTaskEdit', { mentorId: 'M-001', taskId: tid, name: 'اسم تاني', steps: [{ title: '', text: 'x' }] });
+  ok(sheets['تعديلات المهام للمنتورز'].data.filter(x => x && x[0] === 'M-001').length === 1 && call('mentorTaskEdits', 'M-001').data[tid].name === 'اسم تاني', 'editing again replaces it (one row per mentor and task)');
+  ok(!call('saveMentorTaskEdit', { mentorId: 'M-001', taskId: 'NOPE', name: 'x', steps: [] }).ok, 'unknown task refused');
+  const z = call('saveMentorTaskEdit', { mentorId: 'M-001', taskId: tid, reset: true });
+  ok(z.ok && !z.data[tid], 'back to the library version');
+}
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

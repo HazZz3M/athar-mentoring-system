@@ -86,3 +86,27 @@ function apiRenameProjects(o) {
     return report;
   });
 }
+
+/**
+ * Pages opened before the rename still send the old codes (a project, its sessions): every call's arguments are read
+ * through this map (old → new), built once from the history rows the rename wrote and kept in the script properties.
+ */
+var RENAME_ALIAS_ = null;
+function renameAlias_() {
+  if (RENAME_ALIAS_) return RENAME_ALIAS_;
+  var P = PropertiesService.getScriptProperties(), raw = P.getProperty('RENAME_ALIAS');
+  if (raw) { try { return (RENAME_ALIAS_ = JSON.parse(raw)); } catch (e) { /* rebuild */ } }
+  if (!P.getProperty('RENAME_ATT_DONE')) return (RENAME_ALIAS_ = {});
+  var map = {};
+  DB.all('DB_SessionHistory').forEach(function (r) {
+    if (r.Action !== 'تعديل كود المشروع') return;
+    var m = /AS(\d{3})/.exec(str_(r.Details)); if (m) map['R4G_AS' + m[1]] = str_(r.EntityID);
+  });
+  try { P.setProperty('RENAME_ALIAS', JSON.stringify(map)); } catch (e) { console.warn('alias not kept', e); }
+  return (RENAME_ALIAS_ = map);
+}
+function aliasArgs_(fn, argsJson) {
+  if (!argsJson || fn === 'renameProjects' || !/R4G_AS\d{3}(?!\d)/.test(argsJson)) return argsJson;
+  var map = renameAlias_(); if (!Object.keys(map).length) return argsJson;
+  return renameIdsInText_(argsJson, map);
+}

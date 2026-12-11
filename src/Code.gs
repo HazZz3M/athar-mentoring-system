@@ -80,6 +80,7 @@ function hostStats_() {
 function api(fn, argsJson) {
   try {
     useSheets_();
+    try { argsJson = aliasArgs_(fn, argsJson); } catch (e) { console.error('alias', e); }
     var args = argsJson ? JSON.parse(argsJson) : [];
     var ext = { savePlanPdf: savePlanPdf_, loadTestData: loadTestData_, deleteTestData: deleteTestData_, webAppUrl: webAppUrl_,
       refreshCoordinator: function () { refreshCoordinatorSheets_(); return true; },

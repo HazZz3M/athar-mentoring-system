@@ -228,6 +228,14 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   ok(pr && pr.Round === 'R5' && pr.SessionsCount === ses.filter(x => x[9] === 'محفوظة').length, 'project listed with its sessions under the new code');
   ok(call('integrity').ok, 'integrity check runs after rename');
   ok(!call('renameProjects', { token: 'att-r02as-7f3c91', map: { [NEW]: OLD } }).ok, 'cannot run twice');
+  // a page opened before the rename still sends the old code: it is read as the new one
+  vm.runInContext('useSheets_(); RENAME_ALIAS_ = null', ctx);
+  const sid0 = ses[0][0].replace(NEW, OLD);
+  const gd = call('getDraft', sid0);
+  ok(gd.ok || !/غير موجود/.test(gd.error), 'old session code still found: ' + (gd.error || ''));
+  const pf = call('projectFiles', OLD);
+  ok(pf.ok, 'old project code still found: ' + (pf.error || ''));
+  ok(JSON.parse(global.__props.RENAME_ALIAS || '{}')[OLD] === NEW, 'alias map kept in the script properties');
 }
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

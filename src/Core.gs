@@ -46,7 +46,9 @@ C.BARRIERS = ['ضيق الوقت', 'نقص الموارد', 'نقص المعرف
 /* ------------------------------------------------------------------ helpers */
 function AppError(msg) { var e = new Error(msg); e.isAppError = true; return e; }
 function str_(v) { return v === null || v === undefined ? '' : String(v).trim(); }
-function num_(v) { if (v === '' || v === null || v === undefined) return null; var n = Number(String(v).replace(/,/g, '')); return isNaN(n) ? null : n; }
+function num_(v) { if (v === '' || v === null || v === undefined) return null; if (typeof v === 'number') return v;
+  var t = String(v).replace(/[\u0660-\u0669]/g, function (c) { return String(c.charCodeAt(0) - 1632); }).replace(/[\u06F0-\u06F9]/g, function (c) { return String(c.charCodeAt(0) - 1776); }).replace(/\u066B/g, '.').replace(/[\u066C,\s]/g, '');
+  if (t === '') return null; var n = Number(t); return isNaN(n) ? null : n; }
 function ids_(s) { return str_(s).split(/[,،;؛|\s]+/).filter(function (x) { return x; }); }
 function uniq_(a) { var s = {}, o = []; a.forEach(function (x) { if (x && !s[x]) { s[x] = 1; o.push(x); } }); return o; }
 function index_(arr, key) { var m = {}; arr.forEach(function (r) { m[r[key]] = r; }); return m; }

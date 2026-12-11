@@ -432,7 +432,9 @@ function stepAllowed(n){if(n<=2)return true;var p=reviewProgress();return p.done
 function vSession(){var c=S.ctx,p=c.project;var h='<div class="row"><button class="btn ghost" data-act="backToJourney">→ رحلة المشروع</button><h2 class="grow" style="margin:0">'+esc(p.ProjectName)+' — جلسة '+c.session.SessionNo+' '+(p.DataType==='تجريبي'?'<span class="testflag">تجريبي</span>':'')+'</h2></div>';
   h+='<div class="stepper">'+STEPS.map(function(s,i){var n=i+1;return '<span class="stp '+(n===S.step?'on':'')+(n<S.step?' done':'')+(!stepAllowed(n)?' lock':'')+'" data-act="goStep" data-v="'+n+'">'+n+'. '+s+'</span>'}).join('')+'</div>';
   h+=[null,st1,st2,st3,st4,st5,st6,st7,st8,st9,st10][S.step]();return h;}
-function inp(path,type,ph,extra){var v=getP(S.d,path);return '<input type="'+(type||'text')+'" data-bind="'+path+'" value="'+esc(v)+'" placeholder="'+esc(ph||'')+'" '+(extra||'')+'>';}
+/** Typed number → plain digits: Arabic-Indic digits, Arabic comma/decimal marks and thousands separators are accepted. */
+function numIn(v){return String(v==null?'':v).replace(/[٠-٩]/g,function(c){return String(c.charCodeAt(0)-1632)}).replace(/[۰-۹]/g,function(c){return String(c.charCodeAt(0)-1776)}).replace(/٫/g,'.').replace(/[٬,\s]/g,'');}
+function inp(path,type,ph,extra){var v=getP(S.d,path);if(type==='number'){type='text';extra=(extra||'')+' inputmode="decimal" data-num="1" dir="ltr" autocomplete="off"';}return '<input type="'+(type||'text')+'" data-bind="'+path+'" value="'+esc(v)+'" placeholder="'+esc(ph||'')+'" '+(extra||'')+'>';}
 function ta(path,ph,extra){return '<textarea data-bind="'+path+'" placeholder="'+esc(ph||'')+'" '+(extra||'')+'>'+esc(getP(S.d,path))+'</textarea>';}
 function chips(path,opts,cls,multi){var v=getP(S.d,path);return opts.map(function(o){var on=multi?(v||[]).indexOf(o)>=0:v===o;return '<span class="chip '+(cls?cls(o):'')+(on?' on':'')+'" data-act="'+(multi?'mchip':'chip')+'" data-path="'+path+'" data-v="'+esc(o)+'">'+esc(o)+'</span>'}).join('');}
 
@@ -969,8 +971,10 @@ function mvGo(){var m=S.mv,ids=Object.keys(m.sel),isNew=m.to==='__new',o={projec
     m.sel={};m.to=r.mentorId;m.newName='';toast('تم النقل');return call('listProjects',{includeTest:S.includeTest}).then(function(p){S.projects=p;keepScroll(render);});});}
 
 /* ============================================================ events */
-document.addEventListener('input',function(e){var b=e.target.getAttribute('data-bind');if(b&&S.d){var v=e.target.value;setP(S.d,b,v);S.dirty=true;
-  if(/BeforeValue|AfterValue|kpiValues/.test(b)){clearTimeout(window._rr);window._rr=setTimeout(function(){keepScroll(render)},700);}}
+document.addEventListener('input',function(e){var b=e.target.getAttribute('data-bind');if(b&&S.d){var v=e.target.value;if(e.target.getAttribute('data-num'))v=numIn(v);setP(S.d,b,v);S.dirty=true;
+  // the totals/arrows next to the numbers are redrawn; the field being typed in keeps its focus and cursor
+  if(/BeforeValue|AfterValue|kpiValues/.test(b)){clearTimeout(window._rr);window._rr=setTimeout(function(){var ae=document.activeElement,fb=ae&&ae.getAttribute&&ae.getAttribute('data-bind'),ss=fb?ae.selectionStart:null;
+    keepScroll(render);if(fb){var x=document.querySelector('[data-bind="'+fb+'"]');if(x){x.focus({preventScroll:true});try{x.setSelectionRange(ss,ss)}catch(er){}}}},700);}}
   var a=e.target.getAttribute('data-act');if(a==='searchProjects'){S.q=e.target.value;clearTimeout(window._sq);window._sq=setTimeout(function(){keepScroll(render);var x=document.getElementById('pq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250);}
   if(a==='rq'){S.rec.q=e.target.value;clearTimeout(window._rq);window._rq=setTimeout(function(){keepScroll(render);var x=document.getElementById('rq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250);}
   if(a==='rmq'){S.rmf.q=e.target.value;clearTimeout(window._rmq);window._rmq=setTimeout(function(){keepScroll(render);var x=document.getElementById('rmq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},300);}
@@ -978,6 +982,7 @@ document.addEventListener('input',function(e){var b=e.target.getAttribute('data-
   if(a==='mvn'){S.mv.newName=e.target.value;clearTimeout(window._mvn);window._mvn=setTimeout(function(){keepScroll(render);var x=document.getElementById('mvn');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},300);}
   if(a==='jsearch'){S.jf.q=e.target.value;clearTimeout(window._jq);window._jq=setTimeout(function(){keepScroll(render);var x=document.getElementById('jq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},300);}});
 document.addEventListener('change',function(e){var t=e.target,a=t.getAttribute('data-act'),b=t.getAttribute('data-bind');
+  if(b&&S.d&&t.getAttribute('data-num')){var nv=numIn(t.value);setP(S.d,b,nv);if(t.value!==nv)t.value=nv;S.dirty=true;}
   if(b&&S.d){setP(S.d,b,t.value);S.dirty=true;if(t.tagName==='SELECT'||/Deadline|Date|planEnd/.test(b))keepScroll(render);}
   if(a==='mentor'){S.mentorId=t.value;if(window.ATHAR_API&&t.value)lsSet('athar_mentor',t.value);if(S.view==='dashboard')loadDash();else if(S.view==='projects')render();}
   if(a==='toggleTest'){S.includeTest=t.checked;if(S.view==='dashboard')loadDash();else if(S.view==='move')loadMove();else loadProjects();}

@@ -16,6 +16,7 @@ class Range {
         this.sh.data[ri][this.c - 1 + j] = x; } }
     return this;
   }
+  getDisplayValues() { return this.getValues().map(r => r.map(v => v === '' || v == null ? '' : String(v))); }
   setValue(x) { return this.setValues([[x]]); }
   setNumberFormat(f) { for (let j = 0; j < this.nc; j++) this.sh.fmt[this.c + j] = f; return this; }
   setFontWeight() { return this; } setBackground() { return this; } setFontColor() { return this; } setFontSize() { return this; }
@@ -245,6 +246,18 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   const pf = call('projectFiles', OLD);
   ok(pf.ok, 'old project code still found: ' + (pf.error || ''));
   ok(JSON.parse(global.__props.RENAME_ALIAS || '{}')[OLD] === NEW, 'alias map kept in the script properties');
+}
+{ // «احفظ وأرسل طلب طباعة»: a print request per saved session, listed for «السجلات», printed once
+  const sk = ctx.SCHEMA.DB_Sessions, saved = sheets.DB_Sessions.data.slice(2).filter(r => r[sk.indexOf('Status')] === 'محفوظة');
+  const sid = saved[0][0];
+  vm.runInContext('useSheets_(); addPrintRequest_(' + JSON.stringify(sid) + '); addPrintRequest_(' + JSON.stringify(saved[1][0]) + ')', ctx);
+  const l = call('printRequests');
+  ok(l.ok && l.data.pending.length === 2 && l.data.pending[0].sid === sid && l.data.pending[0].no && l.data.pending[0].owner, 'requests listed in order with owner and session number: ' + (l.error || JSON.stringify(l.data.pending[0])));
+  const id = l.data.pending[0].id;
+  ok(call('printClaim', id).data === true && call('printClaim', id).data === false, 'a request is taken once (two screens never print it twice)');
+  const l2 = call('printRequests');
+  ok(l2.data.pending.length === 1 && l2.data.done.length === 1 && l2.data.done[0].id === id, 'printed request moves to «printed today»');
+  ok(sheets['طلبات الطباعة'].data[0][0] === 'الرقم', 'kept in the «طلبات الطباعة» sheet');
 }
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

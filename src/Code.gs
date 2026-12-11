@@ -90,11 +90,13 @@ function api(fn, argsJson) {
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
-    ext.advLogin = apiAdvLogin; ext.advSetPassword = apiAdvSetPassword;
+    ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.advSetPassword = apiAdvSetPassword;
     if (WEB_REQUEST_ && advOnly_(fn, args) && !advOk_())
       throw Object.assign(AppError('الوضع المتقدم محمي بكلمة سر — حدّث الصفحة واستخدم الوضع البسيط، أو ادخل الوضع المتقدم بكلمة السر.'), { details: ['ADV_AUTH'] });
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
     if (fn === 'bootstrap' && data && typeof data === 'object') data.advOk = advOk_();
+    // «احفظ وأرسل طلب طباعة»: the saved session goes to the print list shown in «السجلات» (never blocks the save)
+    if (fn === 'finalize' && args[1] && args[1].printRequest) { try { addPrintRequest_(args[0]); } catch (e) { console.error('print request', e && e.stack); } }
     // keep the coordinator's sheets current: rebuilt after every saved session (a failure here never blocks the save)
     if (fn === 'finalize' || fn === 'reopenSession' || fn === 'movePage') { try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); } }
     return JSON.stringify({ ok: true, data: data });
@@ -368,4 +370,42 @@ function apiAdvSetPassword(pw) {
   if (String(pw || '').length < 6) throw AppError('كلمة السر 6 حروف على الأقل');
   PropertiesService.getScriptProperties().setProperty('ADV_PW_HASH', advHash_(pw));
   return advToken_();
+}
+
+/* ------------------------------------------------------------------ print requests (a saved session → «السجلات») */
+var PRINT_SHEET_ = 'طلبات الطباعة';
+var PRINT_COLS_ = ['الرقم', 'كود الجلسة', 'صاحب المشروع', 'رقم الجلسة', 'المنتور', 'وقت الطلب', 'طلبها', 'الحالة', 'وقت الطباعة', 'طبعها'];
+function printSheet_() {
+  var ss = getSpreadsheet_(), sh = ss.getSheetByName(PRINT_SHEET_);
+  if (!sh) { sh = ss.insertSheet(PRINT_SHEET_); sh.getRange(1, 1, 1, PRINT_COLS_.length).setValues([PRINT_COLS_]).setFontWeight('bold'); sh.setFrozenRows(1); try { sh.setRightToLeft(true); } catch (e) {} }
+  return sh;
+}
+function printLock_(fn) { var l = LockService.getScriptLock(); if (!l.tryLock(20000)) throw AppError('النظام مشغول؛ حاول مرة أخرى'); try { return fn(); } finally { l.releaseLock(); } }
+function addPrintRequest_(sid) {
+  var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sid; })[0]; if (!s) return;
+  var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === s.ProjectID; })[0] || {};
+  var m = DB.all('DB_Mentors').filter(function (x) { return x.MentorID === s.MentorID; })[0] || {};
+  printLock_(function () {
+    var sh = printSheet_(), n = sh.getLastRow();
+    sh.getRange(n + 1, 1, 1, PRINT_COLS_.length).setNumberFormat('@').setValues([['PR-' + pad_(n, 5), sid, str_(p.OwnerName || p.ProjectName), String(s.SessionNo), str_(m.MentorName), DB.now(), DB.user(), 'جديد', '', '']]);
+  });
+}
+function printRows_() {
+  var sh = printSheet_(), n = sh.getLastRow(); if (n < 2) return [];
+  return sh.getRange(2, 1, n - 1, PRINT_COLS_.length).getDisplayValues().map(function (r, i) {
+    return { row: i + 2, id: r[0], sid: r[1], owner: r[2], no: r[3], mentor: r[4], at: r[5], by: r[6], status: r[7], printedAt: r[8], printedBy: r[9] }; });
+}
+/** Waiting requests (oldest first) and the last ones printed today. */
+function apiPrintRequests() {
+  var rows = printRows_(), today = DB.today();
+  return { pending: rows.filter(function (r) { return r.status === 'جديد'; }),
+    done: rows.filter(function (r) { return r.status !== 'جديد' && r.printedAt.slice(0, 10) === today; }).slice(-15).reverse() };
+}
+/** Marks a request printed; returns false if someone else printed it first (two screens on «السجلات» never print it twice). */
+function apiPrintClaim(id) {
+  return printLock_(function () {
+    var r = printRows_().filter(function (x) { return x.id === id; })[0]; if (!r || r.status !== 'جديد') return false;
+    printSheet_().getRange(r.row, 8, 1, 3).setNumberFormat('@').setValues([['تمت الطباعة', DB.now(), DB.user()]]);
+    return true;
+  });
 }

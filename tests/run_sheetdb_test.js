@@ -42,7 +42,7 @@ const alerts = [];
 const ctx = {
   console, JSON, Math, Date, Object, Array, String, Number, RegExp, Error, isNaN,
   SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss, flush() {}, getUi: () => ({ alert: (a, b) => alerts.push(b), ButtonSet: { OK: 1, YES_NO: 2 }, Button: { YES: 'Y' } }) },
-  PropertiesService: { getScriptProperties: () => ({ setProperty(k, v) { (global.__props = global.__props || {})[k] = v; }, getProperty: (k) => (global.__props || {})[k] || (k === 'SPREADSHEET_ID' ? 'MOCK' : null) }) },
+  PropertiesService: { getScriptProperties: () => ({ setProperty(k, v) { (global.__props = global.__props || {})[k] = v; }, deleteProperty(k) { delete (global.__props || {})[k]; }, getProperty: (k) => (global.__props || {})[k] || (k === 'SPREADSHEET_ID' ? 'MOCK' : null) }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
   Session: { getActiveUser: () => ({ getEmail: () => 'mentor@athareg.com' }), getEffectiveUser: () => ({ getEmail: () => 'mentor@athareg.com' }), getScriptTimeZone: () => 'Africa/Cairo' },
   Utilities: { formatDate: (d, tz, f) => { const s = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); return f.includes('HH') ? s + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) : s; } },
@@ -61,7 +61,7 @@ const ctx = {
   ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ t, setMimeType() { return this; }, getContent() { return this.t; } }) }
 };
 vm.createContext(ctx);
-for (const f of ['Schema.gs', 'Core.gs', 'SheetDb.gs', 'TestData.gs', 'Assets.gs', 'Code.gs']) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f });
+for (const f of ['Schema.gs', 'Core.gs', 'SheetDb.gs', 'TestData.gs', 'Assets.gs', 'Code.gs', 'Rename.gs']) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f });
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  ✗', m); } };
 
 vm.runInContext('setupSystem()', ctx);
@@ -199,6 +199,35 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   const g = call('getDraft', draftRow[0]);
   ok(g.ok && g.data.draft && JSON.stringify(g.data.draft) === JSON.stringify(JSON.parse(before)) && g.data.session.DraftJSON === undefined, 'getDraft returns the saved page; session sent without the internal JSON');
   ctx.Sheets.Spreadsheets.Values.batchGet = orig;
+}
+{ // one-off rename of project codes (attendance sheet): every cell holding the old code follows, rounds set, nothing else touched
+  const pid = sheets.DB_Projects.data[2][0], OLD = 'R4G_AS301', NEW = 'R4G_AS2-55';
+  for (const t of ctx.DB_TABLES) (sheets[t].data || []).forEach((r, i) => { if (i < 2 || !r) return; r.forEach((v, j) => { if (typeof v === 'string' && v.indexOf(pid) >= 0) r[j] = v.split(pid).join(OLD); }); });
+  const snap = {}; for (const t of ctx.DB_TABLES) snap[t] = JSON.parse(JSON.stringify(sheets[t].data));
+  const bad = call('renameProjects', { token: 'x', map: { [OLD]: NEW } });
+  ok(!bad.ok, 'rename refused without the token');
+  const dry = call('renameProjects', { token: 'att-r02as-7f3c91', dryRun: true, map: { [OLD]: NEW }, rounds: { [OLD]: 'R5' } });
+  ok(dry.ok && dry.data.cells > 0 && JSON.stringify(snap.DB_Sessions) === JSON.stringify(sheets.DB_Sessions.data), 'dry run counts cells and writes nothing: ' + (dry.error || dry.data.cells));
+  const r = call('renameProjects', { token: 'att-r02as-7f3c91', map: { [OLD]: NEW }, rounds: { [OLD]: 'R5' } });
+  ok(r.ok && r.data.cells === dry.data.cells, 'rename runs: ' + (r.error || r.data.cells));
+  let left = 0, changedOther = 0;
+  for (const t of ctx.DB_TABLES) { const k = sheets[t].data[1] || [];
+    (sheets[t].data || []).forEach((row, i) => { if (i < 2 || !row) return; row.forEach((v, j) => {
+      if (typeof v === 'string' && v.indexOf(OLD) >= 0) left++;
+      const was = ((snap[t][i] || [])[j]);
+      if (t !== 'DB_SessionHistory' || i < snap[t].length) { const exp = typeof was === 'string' ? was.split(OLD).join(NEW) : was;
+        if (k[j] === 'Round' && (row[k.indexOf('ProjectID')] === NEW)) { if (v !== 'R5') changedOther++; }
+        else if (JSON.stringify(v) !== JSON.stringify(exp)) changedOther++; } }); }); }
+  ok(left === 0, 'no cell keeps the old code');
+  ok(changedOther === 0, 'every other cell (numbers, dates, other projects) exactly as it was');
+  const ses = sheets.DB_Sessions.data.slice(2).filter(x => x[1] === NEW);
+  ok(ses.length > 0 && ses.every(x => x[0].indexOf(NEW + '-S') === 0), 'sessions renamed «new code-S0n»');
+  vm.runInContext('useSheets_()', ctx);
+  const lp = call('listProjects', { includeTest: true });
+  const pr = lp.data.find(x => x.ProjectID === NEW);
+  ok(pr && pr.Round === 'R5' && pr.SessionsCount === ses.filter(x => x[9] === 'محفوظة').length, 'project listed with its sessions under the new code');
+  ok(call('integrity').ok, 'integrity check runs after rename');
+  ok(!call('renameProjects', { token: 'att-r02as-7f3c91', map: { [NEW]: OLD } }).ok, 'cannot run twice');
 }
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

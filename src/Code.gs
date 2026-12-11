@@ -83,7 +83,7 @@ function api(fn, argsJson) {
     var args = argsJson ? JSON.parse(argsJson) : [];
     var ext = { savePlanPdf: savePlanPdf_, loadTestData: loadTestData_, deleteTestData: deleteTestData_, webAppUrl: webAppUrl_,
       refreshCoordinator: function () { refreshCoordinatorSheets_(); return true; },
-      hostStats: hostStats_, uploadFile: apiUploadFile, projectFolderUrl: apiProjectFolderUrl, shareProjectFiles: shareProjectFiles_, fileData: apiFileData, tidyProjectFolders: tidyProjectFolders_,
+      hostStats: hostStats_, uploadFile: apiUploadFile, projectFolderUrl: apiProjectFolderUrl, shareProjectFiles: shareProjectFiles_, fileData: apiFileData, tidyProjectFolders: tidyProjectFolders_, renameProjects: apiRenameProjects,
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };

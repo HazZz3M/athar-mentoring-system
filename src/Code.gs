@@ -5,6 +5,7 @@
  */
 var DB = null;
 var REQUEST_USER_ = '';   // mentor chosen on the GitHub Pages app (no sign-in): used for «CreatedBy» and the history log
+var ADV_TOKEN_ = '';   // advanced-mode pass sent by the page (see advOk_)
 var WEB_REQUEST_ = false; // true inside doPost: never fall back to the script owner's account as «the user»
 var APP_TITLE = 'أثر — نظام المنتورينج ومتابعة الأداء';
 
@@ -51,6 +52,7 @@ function doPost(e) {
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) { body = {}; }
   WEB_REQUEST_ = true;
   REQUEST_USER_ = String(body.user || '').slice(0, 120);
+  ADV_TOKEN_ = String(body.adv || '').slice(0, 200);
   try { noteHost_(String(body.host || 'صفحة قديمة'), REQUEST_USER_); } catch (x) { /* counting visits never blocks a request */ }
   var out = body.fn ? api(String(body.fn), JSON.stringify(body.args || [])) : JSON.stringify({ ok: false, error: 'طلب غير صالح' });
   return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
@@ -88,7 +90,11 @@ function api(fn, argsJson) {
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
+    ext.advLogin = apiAdvLogin; ext.advSetPassword = apiAdvSetPassword;
+    if (WEB_REQUEST_ && advOnly_(fn, args) && !advOk_())
+      throw Object.assign(AppError('الوضع المتقدم محمي بكلمة سر — حدّث الصفحة واستخدم الوضع البسيط، أو ادخل الوضع المتقدم بكلمة السر.'), { details: ['ADV_AUTH'] });
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
+    if (fn === 'bootstrap' && data && typeof data === 'object') data.advOk = advOk_();
     // keep the coordinator's sheets current: rebuilt after every saved session (a failure here never blocks the save)
     if (fn === 'finalize' || fn === 'reopenSession' || fn === 'movePage') { try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); } }
     return JSON.stringify({ ok: true, data: data });
@@ -330,4 +336,36 @@ function moveProjectsFromDialog(projectIds, mentorId) {
   var r = apiMoveProjects(projectIds, mentorId);
   try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); }
   return r;
+}
+
+/* ------------------------------------------------------------------ advanced mode password */
+var ADV_DEFAULT_HASH_ = 'bb99054614e24abf17fd8b0374e47f03a63b1cc441b2a8e95847e9b0d0a478a1';
+function advHash_(pw) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'athar-adv|' + String(pw || ''), Utilities.Charset.UTF_8)
+    .map(function (b) { return ((b + 256) % 256).toString(16).replace(/^(.)$/, '0$1'); }).join('');
+}
+/** The pass the page keeps after the password was typed once: changes whenever the password changes. */
+function advToken_() {
+  var P = PropertiesService.getScriptProperties(), secret = P.getProperty('ADV_SECRET');
+  if (!secret) { secret = Utilities.getUuid() + Utilities.getUuid(); P.setProperty('ADV_SECRET', secret); }
+  return advHash_(secret + '|' + (P.getProperty('ADV_PW_HASH') || ADV_DEFAULT_HASH_));
+}
+function advOk_() { return !!ADV_TOKEN_ && ADV_TOKEN_ === advToken_(); }
+/** What only the advanced mode does: a full (non-simple) save, moving projects, mentors, test data, library and folders. */
+function advOnly_(fn, args) {
+  if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
+  return ['movePage', 'alignSessionMentors', 'createMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
+    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword'].indexOf(fn) >= 0;
+}
+function apiAdvLogin(pw) {
+  var want = PropertiesService.getScriptProperties().getProperty('ADV_PW_HASH') || ADV_DEFAULT_HASH_;
+  Utilities.sleep(400);
+  if (advHash_(pw) !== want) throw AppError('كلمة السر غير صحيحة');
+  return advToken_();
+}
+/** New password (asked from inside the advanced mode): every device must type it again. */
+function apiAdvSetPassword(pw) {
+  if (String(pw || '').length < 6) throw AppError('كلمة السر 6 حروف على الأقل');
+  PropertiesService.getScriptProperties().setProperty('ADV_PW_HASH', advHash_(pw));
+  return advToken_();
 }

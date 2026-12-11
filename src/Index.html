@@ -181,11 +181,11 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
 /* ============================================================ backend bridge */
 function call(fn){ var args=[].slice.call(arguments,1);
   return new Promise(function(res,rej){
-    var done=function(txt){ var r=typeof txt==='string'?JSON.parse(txt):txt; if(r.ok) res(r.data); else { var e=new Error(r.error); e.details=r.details; rej(e);} };
+    var done=function(txt){ var r=typeof txt==='string'?JSON.parse(txt):txt; if(r.ok) res(r.data); else { var e=new Error(r.error); e.details=r.details; if(r.details&&r.details[0]==='ADV_AUTH'){e.details=null;setTimeout(leaveAdv,0);} rej(e);} };
     if(window.google&&google.script&&google.script.run){ google.script.run.withSuccessHandler(done).withFailureHandler(function(e){rej(e)}).api(fn, JSON.stringify(args)); }
     else if(window.LocalAPI){ setTimeout(function(){ try{ done(window.LocalAPI(fn,args)); }catch(e){ rej(e);} },60); }
     else if(window.ATHAR_API){ // GitHub Pages: plain POST (text/plain = no CORS preflight) to the Apps Script web app
-      fetch(window.ATHAR_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,user:mentorLabel(),host:location.hostname})})
+      fetch(window.ATHAR_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,user:mentorLabel(),host:location.hostname,adv:lsGet('athar_adv')})})
         .then(function(r){return r.text()}).then(function(t){try{done(t)}catch(e){rej(new Error('رد غير متوقع من الخادم'))}},function(){rej(new Error('تعذر الاتصال بالخادم — تأكد من الإنترنت وأعد المحاولة'))}); }
     else rej(new Error('لا يوجد اتصال بالخادم'));
   });
@@ -220,6 +220,15 @@ function run(p,msg){busy(true,msg);return p.then(function(x){busy(false);return 
 function showErr(e){var d=e&&e.details;modal('<h3 style="color:var(--bad)">تعذر التنفيذ</h3>'+(d&&d.length?'<ul>'+d.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'<div style="white-space:pre-wrap">'+esc(e&&e.message||e)+'</div>')+'<div class="row" style="justify-content:flex-end"><button class="btn" data-act="closeModal">حسنًا</button></div>');}
 function modal(html){document.getElementById('overlay').innerHTML='<div class="modal" data-act="modalBg"><div class="card">'+html+'</div></div>';}
 function closeModal(){document.getElementById('overlay').innerHTML='';}
+/* advanced mode password: asked once per device; the server checks the pass on every advanced action */
+function advLoginBox(){modal('<h3>الوضع المتقدم</h3><div class="sm mut" style="margin-bottom:8px">الوضع المتقدم محمي بكلمة سر.</div><input id="advPw" type="password" class="inp" style="width:100%" placeholder="كلمة السر" autocomplete="current-password">'+
+  '<div id="advErr" class="sm" style="color:var(--bad);min-height:18px;margin-top:4px"></div><div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn sec" data-act="closeModal">إلغاء</button><button class="btn" data-act="advLogin">دخول</button></div>');
+  setTimeout(function(){var i=document.getElementById('advPw');if(i){i.focus();i.addEventListener('keydown',function(e){if(e.key==='Enter')advLogin();});}},50);}
+function advLogin(){var i=document.getElementById('advPw'),pw=i?i.value:'';if(!pw)return;var er=document.getElementById('advErr');if(er)er.textContent='جارٍ التحقق…';
+  call('advLogin',pw).then(function(tok){lsSet('athar_adv',tok);closeModal();window.__H.uiMode();},function(e){var er=document.getElementById('advErr');if(er)er.textContent=String(e&&e.message||e);});}
+/** The pass is missing or no longer valid (password changed): the draft being edited is saved, and the page goes back to the simple mode. */
+function leaveAdv(){lsSet('athar_adv','');if(S.mode!=='adv')return;var back=function(){S.mode='simple';lsSet('athar_mode','simple');S.ctx=null;S.d=null;S.plan=null;S.view='home';closeModal();refreshHome();toast('الوضع المتقدم يحتاج كلمة سر — رجعت للوضع البسيط، والمسودة محفوظة',5000);};
+  if((S.view==='ss'||S.view==='session')&&S.ctx&&S.dirty){var p=saveDraft(true);(p&&p.then?p.then(back,back):back());}else back();}
 function getP(o,path){return path.split('|').reduce(function(a,k){return a==null?undefined:a[k]},o);}
 function setP(o,path,v){var ks=path.split('|');var last=ks.pop();var t=ks.reduce(function(a,k){if(a[k]==null||typeof a[k]!=='object')a[k]={};return a[k]},o);t[last]=v;}
 function area(id){return (S.L.area[id]||{}).AreaName||id||'';}
@@ -266,7 +275,8 @@ function start(b){(function(){S.boot=b;S.L=indexLib(b.library);
     /* every visit starts with picking the name, so nobody keeps working under another mentor's name */
     var me=null;S.mentorId='';sel.value='';
     if(window.DEMO_MODE){S.includeTest=true;document.getElementById('testChk').checked=true;}
-    S.mode=lsGet('athar_mode')==='adv'?'adv':'simple';
+    // the advanced mode needs its password (typed once on this device); without it the page opens in the simple mode
+    S.mode=lsGet('athar_mode')==='adv'&&lsGet('athar_adv')&&b.advOk!==false?'adv':'simple';if(S.mode==='simple'){lsSet('athar_mode','simple');if(b.advOk===false)lsSet('athar_adv','');}
     if(S.mode==='simple'){S.projects=b.projects||[];S.view='home';render();return;}
     S.needPick=true;go('projects');})();
 }
@@ -994,7 +1004,8 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   jumpErr:function(){jumpTo(v)},appReload:function(){appReload()},
   home:function(){if(S.view==='ss'&&S.dirty)saveDraft(true);S.view='home';S.ctx=null;S.d=null;S.plan=null;refreshHome()},
   changeMentor:function(){S.mentorId='';lsSet('athar_mentor','');S.view='home';render()},
-  uiMode:function(){if(S.view==='ss'&&S.dirty)saveDraft(true);S.mode=S.mode==='simple'?'adv':'simple';lsSet('athar_mode',S.mode);S.ctx=null;S.d=null;S.plan=null;if(S.mode==='simple'){S.view='home';refreshHome();}else go('projects');},
+  advLogin:function(){advLogin()},
+  uiMode:function(){if(S.mode==='simple'&&!lsGet('athar_adv')){advLoginBox();return;}if((S.view==='ss'||S.view==='session')&&S.ctx&&S.dirty)saveDraft(true);S.mode=S.mode==='simple'?'adv':'simple';lsSet('athar_mode',S.mode);S.ctx=null;S.d=null;S.plan=null;if(S.mode==='simple'){S.view='home';refreshHome();}else go('projects');},
   ssStart:function(){ssStart(v,el.getAttribute('data-d'))},openSheet:function(){openSheet(v)},
   ssFinalize:ssFinalize,remTask:function(){S.d.newTasks=S.d.newTasks.filter(function(t){return t.TaskID!==v});S.dirty=true;keepScroll(render)},
   remRoutine:function(){S.d.newRoutines=S.d.newRoutines.filter(function(r){return r.RoutineID!==v});S.dirty=true;keepScroll(render)},

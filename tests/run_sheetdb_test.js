@@ -45,7 +45,8 @@ const ctx = {
   PropertiesService: { getScriptProperties: () => ({ setProperty(k, v) { (global.__props = global.__props || {})[k] = v; }, deleteProperty(k) { delete (global.__props || {})[k]; }, getProperty: (k) => (global.__props || {})[k] || (k === 'SPREADSHEET_ID' ? 'MOCK' : null) }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
   Session: { getActiveUser: () => ({ getEmail: () => 'mentor@athareg.com' }), getEffectiveUser: () => ({ getEmail: () => 'mentor@athareg.com' }), getScriptTimeZone: () => 'Africa/Cairo' },
-  Utilities: { formatDate: (d, tz, f) => { const s = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); return f.includes('HH') ? s + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) : s; } },
+  Utilities: { DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' }, sleep() {}, getUuid: () => require('crypto').randomUUID(),
+    computeDigest: (alg, str) => Array.from(require('crypto').createHash('sha256').update(str, 'utf8').digest()).map(b => b > 127 ? b - 256 : b), formatDate: (d, tz, f) => { const s = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); return f.includes('HH') ? s + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) : s; } },
   ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/mock' }) },
   Sheets: { Spreadsheets: { Values: { batchGet: (id, req) => { global.__batch = (global.__batch || 0) + 1;
     const ser = d => (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) / 86400000) + 25569;
@@ -148,7 +149,15 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   const post = (body) => JSON.parse(vm.runInContext('doPost(' + JSON.stringify({ postData: { contents: JSON.stringify(body) } }) + ').getContent()', ctx));
   const b = post({ fn: 'bootstrap', args: [], user: 'سارة (M-001)' });
   ok(b.ok && b.data.library.LIB_Actions.length === 68 && b.data.user === 'سارة (M-001)', 'doPost bootstrap returns the library; chosen mentor used as the user');
-  const m = post({ fn: 'createMentor', args: [{ MentorName: 'منتور من GitHub' }], user: 'سارة (M-001)' });
+  const m0 = post({ fn: 'createMentor', args: [{ MentorName: 'منتور من GitHub' }], user: 'سارة (M-001)' });
+  ok(!m0.ok && m0.details && m0.details[0] === 'ADV_AUTH', 'advanced actions refused from the web without the advanced-mode pass');
+  ok(!post({ fn: 'advLogin', args: ['wrong'] }).ok, 'wrong advanced-mode password refused');
+  const tok = post({ fn: 'advLogin', args: ['Athar@R4G'] });
+  ok(tok.ok && typeof tok.data === 'string' && tok.data.length === 64, 'right password gives the pass');
+  ok(post({ fn: 'bootstrap', args: [], adv: tok.data }).data.advOk === true && post({ fn: 'bootstrap', args: [] }).data.advOk === false, 'bootstrap tells the page whether its pass is valid');
+  const fin = post({ fn: 'finalize', args: ['X-S01', { mode: 'simple' }] });
+  ok(!(fin.details && fin.details[0] === 'ADV_AUTH'), 'a simple-mode save never needs the pass');
+  const m = post({ fn: 'createMentor', args: [{ MentorName: 'منتور من GitHub' }], user: 'سارة (M-001)', adv: tok.data });
   const pr = post({ fn: 'createProject', args: [{ ProjectName: 'مشروع ويب', OwnerName: 'و', BusinessType: 'تجارة', MentorID: m.data.MentorID }], user: 'سارة (M-001)' });
   const pk = ctx.SCHEMA.DB_Projects;
   ok(pr.ok && sheets.DB_Projects.data.some(r => r[pk.indexOf('ProjectID')] === pr.data.ProjectID && r[pk.indexOf('CreatedBy')] === 'سارة (M-001)'), 'doPost writes through the same locked API and records who did it');

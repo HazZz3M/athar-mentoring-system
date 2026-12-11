@@ -106,6 +106,8 @@ function stepsText_(taskId) {
 /* ------------------------------------------------------------------ bootstrap & projects */
 function apiBootstrap(opts) {
   var ver = DB.libVersion ? DB.libVersion() : '';
+  // the browser has this version but the server copy expired: rebuild it now (that also notices library edits made without the edit trigger)
+  if (opts && ver && opts.libVersion === ver && typeof libCacheHas_ === 'function' && !libCacheHas_(ver)) { resetLibCache_(); lib_(); ver = DB.libVersion(); }
   var library = null;
   if (!(opts && ver && opts.libVersion === ver)) {   // the browser already has this library version → skip ~350 KB (and reading it)
     var L = lib_();

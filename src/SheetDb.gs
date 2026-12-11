@@ -175,6 +175,11 @@ function SheetDb_() {
       }
     } catch (e) { console.warn('library batchGet failed', e && e.message); }
     list.forEach(function (t) { try { var c = load(t); out[t] = { keys: c.keys, rows: c.rows.map(function (o) { return c.keys.map(function (k) { return k ? o[k] : ''; }); }) }; } catch (e) { out[t] = { keys: [], rows: [] }; } });
+    // the library sheets changed without the edit trigger (pasted by a script, another file…): a new version, so every browser reloads it
+    try {
+      var P = PropertiesService.getScriptProperties(), fp = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(out), Utilities.Charset.UTF_8)), old = P.getProperty('LIB_FP');
+      if (old !== fp) { P.setProperty('LIB_FP', fp); if (old) { invalidateLibCache_(); key = 'athar_lib_' + libVersion_(); } }
+    } catch (e) { console.warn('library fingerprint', e && e.message); }
     libCachePut_(key, out);
     return out;
   }
@@ -250,6 +255,7 @@ function libVersion_() {
   if (!v) { v = String(Date.now()); props.setProperty('LIB_VERSION', v); }
   return v + '-t3';   // bump the suffix when the shape of the library changes, so server and browser caches reload
 }
+function libCacheHas_(ver) { try { return !!CacheService.getScriptCache().get('athar_lib_' + ver + ':n'); } catch (e) { return true; } }
 function invalidateLibCache_() { PropertiesService.getScriptProperties().setProperty('LIB_VERSION', String(Date.now())); }
 function libCacheGet_(key) {
   try {

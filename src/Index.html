@@ -419,7 +419,10 @@ setInterval(function(){if((S.view==='session'||S.view==='ss')&&S.dirty)saveDraft
 function checkUpdate(){if(!window.ATHAR_BUILD||S.updateShown)return;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(v){
   if(v&&v.build&&v.build!==window.ATHAR_BUILD&&!S.updateShown){S.updateShown=true;var b=document.createElement('div');b.className='updbar';b.setAttribute('data-act','appReload');
     b.innerHTML='<b>يتوفر تحديث جديد للموقع</b> — اضغط هنا للتحديث (سيتم حفظ المسودة أولًا)';document.body.appendChild(b);}}).catch(function(){});}
-setInterval(checkUpdate,120000);document.addEventListener('visibilitychange',function(){if(!document.hidden)checkUpdate()});setTimeout(checkUpdate,15000);
+setInterval(checkUpdate,120000);
+/* a library edited while the page is open (new tasks, problems…) reaches the page without reloading it */
+function libCheck(){var v=lsGet('athar_libv');if(!window.ATHAR_API||!v||!S.boot)return;call('bootstrap',{libVersion:v}).then(function(b){if(b&&b.library&&b.libVersion){lsSet('athar_lib',JSON.stringify(b.library));lsSet('athar_libv',b.libVersion);S.boot.library=b.library;S.L=indexLib(b.library);if(['home','projects','records'].indexOf(S.view)>=0)softRender();}},function(){});}
+setInterval(libCheck,900000);document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-(S.libChecked||0)>300000){S.libChecked=Date.now();libCheck();}});document.addEventListener('visibilitychange',function(){if(!document.hidden)checkUpdate()});setTimeout(checkUpdate,15000);
 function appReload(){var go=function(){location.reload()};if((S.view==='session'||S.view==='ss')&&S.ctx&&S.dirty){var p=saveDraft(true);(p&&p.then?p.then(go,go):go());}else go();}
 function vFoot(){return '<div class="foot"><button class="btn sec" data-act="prevStep" '+(S.step===1?'disabled':'')+'>السابق</button><button class="btn" data-act="nextStep" '+(S.step===10?'disabled':'')+'>التالي ←</button>'+
   '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'حُفظت المسودة '+esc(S.lastSaved.slice(11)):'المسودة تُحفظ تلقائيًا')+'</span><button class="btn sm sec" data-act="saveDraft">حفظ المسودة</button><button class="btn sm ghost" data-act="exitSession">خروج</button></div>';}

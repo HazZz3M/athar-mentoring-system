@@ -46,7 +46,7 @@ const ctx = {
   PropertiesService: { getScriptProperties: () => ({ setProperty(k, v) { (global.__props = global.__props || {})[k] = v; }, deleteProperty(k) { delete (global.__props || {})[k]; }, getProperty: (k) => (global.__props || {})[k] || (k === 'SPREADSHEET_ID' ? 'MOCK' : null) }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
   Session: { getActiveUser: () => ({ getEmail: () => 'mentor@athareg.com' }), getEffectiveUser: () => ({ getEmail: () => 'mentor@athareg.com' }), getScriptTimeZone: () => 'Africa/Cairo' },
-  Utilities: { DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' }, sleep() {}, getUuid: () => require('crypto').randomUUID(),
+  Utilities: { DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' }, sleep() {}, base64Encode: b => Buffer.from(b.map(x => x & 255)).toString('base64'), getUuid: () => require('crypto').randomUUID(),
     computeDigest: (alg, str) => Array.from(require('crypto').createHash('sha256').update(str, 'utf8').digest()).map(b => b > 127 ? b - 256 : b), formatDate: (d, tz, f) => { const s = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); return f.includes('HH') ? s + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) : s; } },
   ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/mock' }) },
   Sheets: { Spreadsheets: { Values: { batchGet: (id, req) => { global.__batch = (global.__batch || 0) + 1;
@@ -258,6 +258,18 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   const l2 = call('printRequests');
   ok(l2.data.pending.length === 1 && l2.data.done.length === 1 && l2.data.done[0].id === id, 'printed request moves to «printed today»');
   ok(sheets['طلبات الطباعة'].data[0][0] === 'الرقم', 'kept in the «طلبات الطباعة» sheet');
+}
+{ // tasks added to the library sheet without the edit trigger: noticed when the server copy is rebuilt → new version, browsers reload it
+  vm.runInContext('useSheets_()', ctx);
+  const b1 = call('bootstrap', { libVersion: 'none' }).data;
+  const sh = sheets.LIB_Actions, keys = sh.data[1], row = sh.data[2].slice(); row[0] = 'ZZ-A99'; row[keys.indexOf('TaskName')] = 'مهمة مضافة من غير المحرر'; sh.data.push(row);
+  global.__cache = {};   // server copy expired
+  vm.runInContext('useSheets_(); resetLibCache_()', ctx);
+  const b2 = call('bootstrap', { libVersion: b1.libVersion }).data;
+  ok(b2.libVersion !== b1.libVersion && b2.library && b2.library.LIB_Actions.some(a => a.TaskID === 'ZZ-A99'), 'new library version and the added task sent to a browser holding the old copy');
+  const b3 = call('bootstrap', { libVersion: b2.libVersion }).data;
+  ok(b3.libVersion === b2.libVersion && b3.library === null, 'then stable: nothing re-sent');
+  sh.data.pop(); global.__cache = {}; vm.runInContext('useSheets_(); resetLibCache_()', ctx); call('bootstrap', { libVersion: 'x' });
 }
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

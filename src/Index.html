@@ -146,7 +146,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
   html,body{overflow-x:clip}
   .toast{bottom:auto;top:calc(var(--toph) + 56px);font-size:14px;padding:7px 14px;max-width:86vw;text-align:center}
 }
-@media print{.top,.foot,.noprint{display:none!important}}
+@media print{.top,.foot,.noprint,#stimer{display:none!important}}
+#stimer{position:fixed;left:8px;top:calc(var(--toph) + 52px);z-index:13;pointer-events:none;font:700 13px/1 system-ui,sans-serif;padding:5px 10px;border-radius:999px;color:#fff;opacity:.82;box-shadow:0 2px 8px #0002;font-variant-numeric:tabular-nums;direction:ltr;transition:background .6s}
+#stimer.t0{background:#2e8b57}#stimer.t1{background:#e0a106}#stimer.t2{background:#c62828}
 .lastme{border:2px solid #b72b35!important}
 .updbar{position:fixed;left:10px;right:10px;bottom:84px;z-index:9999;background:#b72b35;color:#fff;padding:12px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;font-size:14px;text-align:center}
 </style>
@@ -282,7 +284,7 @@ function start(b){(function(){S.boot=b;S.L=indexLib(b.library);
 }
 function go(v){if(S.view==='session'&&v!=='session'&&S.dirty){saveDraft(true);}S.view=v;['projects','dashboard','move'].forEach(function(n){document.getElementById('nav-'+n).classList.toggle('on',n===v||(n==='projects'&&(v==='journey'||v==='session'||v==='plan')))});
   if(v==='projects')loadProjects();else if(v==='move')loadMove();else if(v==='dashboard')loadDash();else if(v==='records')loadRecords();else render();window.scrollTo(0,0);}
-function render(){var a=document.getElementById('app'),f=document.getElementById('foot');f.innerHTML='';
+function render(){var a=document.getElementById('app'),f=document.getElementById('foot');f.innerHTML='';setTimeout(timerTick,0);
   document.body.classList.toggle('simple',S.mode==='simple');var mb=document.getElementById('modeBtn');if(mb)mb.textContent=S.mode==='simple'?'وضع متقدم':'الوضع البسيط';
   var who=document.getElementById('whoami');if(who){var me=S.boot&&S.mentorId?S.boot.mentors.filter(function(m){return m.MentorID===S.mentorId})[0]:null;who.innerHTML=me?esc(me.MentorName)+' · <a href="#" data-act="changeMentor">تغيير</a>':'';}
   var tp=document.querySelector('.top');if(tp)document.documentElement.style.setProperty('--toph',tp.offsetHeight+'px');
@@ -743,6 +745,16 @@ function prPrint(id,auto){var x=(PR.list||[]).filter(function(y){return y.id===i
 function printNow(html){var touch=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;if(touch){printHtml(html);return;}
   var fr=document.createElement('iframe');fr.setAttribute('aria-hidden','true');fr.style.cssText='position:fixed;width:0;height:0;border:0;left:-9999px';document.body.appendChild(fr);
   fr.onload=function(){setTimeout(function(){try{fr.contentWindow.focus();fr.contentWindow.print();}catch(e){}setTimeout(function(){fr.remove()},120000);},400);};fr.srcdoc=html;}
+/* ============================================================ session timer: a small floating clock on the session page (shows only; never does anything)
+   green for the first half hour, amber in the second, red from one hour. Counted from when this session was opened on this device today. */
+function timerStart(sid){var k='athar_t_'+sid,v=+lsGet(k)||0,now=Date.now();if(!v||now-v>8*3600000||new Date(v).toDateString()!==new Date(now).toDateString()){v=now;lsSet(k,String(v));}return v;}
+function timerTick(){var el=document.getElementById('stimer'),on=(S.view==='ss'||S.view==='session')&&S.ctx&&S.ctx.session;
+  if(!on){if(el)el.style.display='none';return;}
+  if(!el){el=document.createElement('div');el.id='stimer';el.setAttribute('aria-hidden','true');document.body.appendChild(el);}
+  var sid=S.ctx.session.SessionID;if(S.tSid!==sid){S.tSid=sid;S.tStart=timerStart(sid);}
+  var m=Math.floor((Date.now()-S.tStart)/60000),h=Math.floor(m/60),mm=m%60;
+  el.textContent='⏱ '+h+':'+(mm<10?'0':'')+mm;el.className=m>=60?'t2':m>=30?'t1':'t0';el.title='الوقت في الجلسة';el.style.display='';}
+setInterval(timerTick,15000);
 function printHtml(html,fr){var touch=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;
   if(touch){var w=window.open('','_blank');if(w){w.document.open();w.document.write(html);w.document.close();setTimeout(function(){try{w.focus();w.print()}catch(e){}},600);return;}}
   if(fr){fr.contentWindow.focus();fr.contentWindow.print();}}

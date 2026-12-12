@@ -984,7 +984,7 @@ function ssChecks(){var d=S.d,c=S.ctx,e=[],E=function(m,a){e.push({m:m,a:a})};
   d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?(t.TaskName||'المهمة اليدوية'):((S.L.action[t.TaskID]||{}).TaskName||'');if(t.TaskID==='CUSTOM'&&!String(t.TaskName||'').trim())E('اكتب اسم المهمة اليدوية','nt_'+i);
     // the same library task still open from an earlier session (not marked «مكتملة»): it stays on the plan by itself
     if(t.TaskID!=='CUSTOM'&&openBy[t.TaskID])E('المهمة «'+nm+'» موجودة بالفعل من الجلسة السابقة ولم تكتمل، وستستمر في الخطة تلقائيًا: احذفها من المهام الجديدة (أو اجعل حالتها «مكتملة» إن كانت اكتملت)','nt_'+i);});
-  d.newRoutines.forEach(function(r,i){if(r.RoutineID==='CUSTOM'&&!String(r.RoutineName||'').trim())E('اكتب اسم الروتين اليدوي','nr_'+i)});
+  d.newRoutines.forEach(function(r,i){if(r.RoutineID==='CUSTOM'&&!String(r.RoutineName||'').trim())E('اكتب اسم الروتين اليدوي','nr_'+i);if(r.RoutineID==='CUSTOM'&&!r.FrequencyCode)E('اختر التكرار للروتين «'+String(r.RoutineName||'اليدوي').trim()+'» (يومي، أسبوعي…)','nr_'+i)});
   return e;}
 function nrLib(r){return r.RoutineID==='CUSTOM'?{RoutineName:r.RoutineName||'روتين جديد',FrequencyCode:r.FrequencyCode,FrequencyText:(FREQ_AR[r.FrequencyCode]||''),RoutineType:'روتين مخصص',Responsible:'صاحب المشروع'}:(S.L.routine[r.RoutineID]||{});}
 var FREQ_AR={DAILY:'يومي',WEEKLY:'أسبوعي',BIWEEKLY:'كل أسبوعين',MONTHLY:'شهري'};
@@ -1011,7 +1011,7 @@ function ssFinalize(){if((S.uploads||[]).some(function(u){return !u.err})){toast
 function errAnchor(m){var d=S.d,c=S.ctx,a='';if(!d||!c)return '';
   d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?t.TaskName:(S.L.action[t.TaskID]||{}).TaskName;if(!a&&nm&&m.indexOf('«'+nm+'»')>=0)a='nt_'+i;});
   c.openAssignments.forEach(function(x){if(!a&&x.TaskName&&m.indexOf('«'+x.TaskName+'»')>=0)a='rv_'+x.AssignmentID;});
-  d.newRoutines.forEach(function(r,i){var nm=nrLib(r).RoutineName;if(!a&&nm&&m.indexOf('«'+nm+'»')>=0)a='nr_'+i;});
+  d.newRoutines.forEach(function(r,i){var nm=String(r.RoutineID==='CUSTOM'?r.RoutineName||'':nrLib(r).RoutineName||'').trim();if(!a&&nm&&m.indexOf(nm)>=0)a='nr_'+i;});
   if(!a&&/الجلسة التالية/.test(m))a='ssErrBox';return a;}
 
 

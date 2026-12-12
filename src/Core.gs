@@ -414,6 +414,17 @@ function apiDiscardDraft(sessionId) {
   });
 }
 
+/** Advanced only: removes a saved session that was reopened (its save already undone by reopenSession), e.g. one entered on the wrong project. */
+function apiDropReopened(sessionId) {
+  return DB.withLock(function () {
+    var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
+    if (!s || s.Status !== C.SES_DRAFT || s.UndoJSON !== C.REOPENED) throw AppError('افتح الجلسة للتعديل أولًا');
+    DB.remove('DB_Sessions', 'SessionID', sessionId);
+    DB.insert('DB_SessionHistory', [log_(nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), s.ProjectID, sessionId, 'حذف جلسة مُدخلة على مشروع خطأ', 'Session', sessionId, 'جلسة رقم ' + s.SessionNo, s.DataType)]);
+    return { ok: true };
+  });
+}
+
 /* ------------------------------------------------------------------ suggestions used by the UI */
 function apiSuggest(problemId, causeIds) {
   var L = lib_();

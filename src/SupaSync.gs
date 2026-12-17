@@ -27,6 +27,7 @@ function apiSupaSetup(o) {
   o = o || {}; var P = PropertiesService.getScriptProperties();
   ['url', 'anon', 'key', 'edge'].forEach(function (k) { if (o[k]) P.setProperty('SUPA_' + k.toUpperCase(), String(o[k])); });
   if (o.mode) P.setProperty('SUPA_MODE', String(o.mode));
+  if (o.oldPages) P.setProperty('SUPA_OLD_PAGES', String(o.oldPages));   // block | forward
   var c = supaProps_(); return { url: c.url, mode: c.mode, edge: c.edge, hasKey: !!c.key };
 }
 

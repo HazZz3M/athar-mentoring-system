@@ -174,6 +174,8 @@ async function proxy(raw: string, body: any): Promise<string> {
       raw = JSON.stringify(body);
     } catch (e) { console.error("upload rows", e); }
   }
+  // the sync key marks the call as passed on by this server (the Apps Script stops old pages, not these)
+  try { body.key = SYNC_KEY; raw = JSON.stringify(body); } catch { /* keep raw */ }
   const r = await fetch(APPS_SCRIPT, { method: "POST", body: raw });
   return await r.text();
 }

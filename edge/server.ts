@@ -13,7 +13,7 @@ async function config() {
   cfgAt = Date.now();
 }
 // calls that need Google Drive or the Google Sheet itself: passed on to the Apps Script
-const PROXY = new Set(["uploadFile", "projectFolderUrl", "shareProjectFiles", "fileData", "tidyProjectFolders", "savePlanPdf", "refreshCoordinator", "renameProjects", "webAppUrl", "supaSetup", "supaImport", "supaSyncNow", "supaInstallTrigger"]);
+const PROXY = new Set(["reloadLibrary", "uploadFile", "projectFolderUrl", "shareProjectFiles", "fileData", "tidyProjectFolders", "savePlanPdf", "refreshCoordinator", "renameProjects", "webAppUrl", "supaSetup", "supaImport", "supaSyncNow", "supaInstallTrigger"]);
 const LOCK_KEY = 4247001;
 // every data table is read with each call (small without the saved pages); the library is kept between calls
 const ALL_TABLES = ['DB_Mentors', 'DB_Projects', 'DB_Sessions', 'DB_Diagnoses', 'DB_TaskAssignments', 'DB_TaskReviews', 'DB_RoutineAssignments', 'DB_RoutineOccurrences', 'DB_ProjectKPIs', 'DB_KPIValues', 'DB_Evidence', 'DB_SessionHistory', 'DB_ProjectProfiles', 'APP_PrintRequests', 'APP_MentorTaskEdits'];

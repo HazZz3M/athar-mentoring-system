@@ -68,6 +68,8 @@ function apiSupaImport(o) {
   var P = PropertiesService.getScriptProperties();
   SUPA_PROPS_.forEach(function (k) { var v = P.getProperty(k); if (v) supaRpc_('athar_kv_set', { p_key: c.key, p_name: k, p_val: v }); });
   supaRpc_('athar_kv_set', { p_key: c.key, p_name: 'LIB_VERSION', p_val: String(Date.now()) });
+  // the copy back to the sheets starts after this import (what was just imported is already in the sheets)
+  if (from + count >= tables.length) P.setProperty('SUPA_SYNC_TS', String(supaRpc_('athar_now', { p_key: c.key })));
   return { tables: done, next: from + count < tables.length ? from + count : null, seconds: Math.round((Date.now() - t0) / 1000) };
 }
 function supaSheetKeys_(t) {
@@ -113,15 +115,22 @@ function supaApply_(ss, t, changes) {
     if (t === 'APP_MentorTaskEdits') sh.getRange(head + 1, 1, last - head, 2).getDisplayValues().forEach(function (r, i) { at[r[0] + '|' + r[1]] = head + 1 + i; });
     else { var col = keys.indexOf(pkKey) + 1; sh.getRange(head + 1, col, last - head, 1).getDisplayValues().forEach(function (r, i) { if (r[0]) at[r[0]] = head + 1 + i; }); }
   }
-  var dels = [];
+  var dels = [], adds = [], addAt = {};
   changes.forEach(function (x) {
     var row = at[x.pk];
-    if (x.deleted) { if (row) dels.push(row); return; }
+    if (x.deleted) { if (row) dels.push(row); else if (addAt[x.pk] !== undefined) adds[addAt[x.pk]] = null; return; }
     var o = Object.assign({}, x.data || {}, x.heavy || {});
-    var vals = [keys.map(function (k) { return app ? String(o[k] === undefined || o[k] === null ? '' : o[k]) : supaToCell_(k, o[k]); })];
-    if (row) sh.getRange(row, 1, 1, keys.length).setValues(vals);
-    else { var n = Math.max(sh.getLastRow(), head) + 1; sh.getRange(n, 1, 1, keys.length).setValues(vals); at[x.pk] = n; }
+    var vals = keys.map(function (k) { return app ? String(o[k] === undefined || o[k] === null ? '' : o[k]) : supaToCell_(k, o[k]); });
+    if (row) sh.getRange(row, 1, 1, keys.length).setValues([vals]);
+    else if (addAt[x.pk] !== undefined) adds[addAt[x.pk]] = vals;
+    else { addAt[x.pk] = adds.length; adds.push(vals); }
   });
+  adds = adds.filter(function (r) { return r; });
+  if (adds.length) {   // new rows: one write at the end of the sheet
+    var n = Math.max(sh.getLastRow(), head) + 1, rg = sh.getRange(n, 1, adds.length, keys.length);
+    if (app) rg.setNumberFormat('@');
+    rg.setValues(adds);
+  }
   dels.sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
 }
 /** Every 5 minutes (catches up if a copy after a change was missed). Installed once by supaInstallTrigger. */

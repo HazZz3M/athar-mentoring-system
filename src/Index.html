@@ -1357,7 +1357,7 @@ function finalize(){var sid=S.ctx.session.SessionID,pid=S.ctx.project.ProjectID,
    opens (never mid-session): live.js on the new site sets ATHAR_NEW_LIVE; if it is missing or slow, the page opens here as usual. */
 var NEW_HOME='https://athareg.com/R4G-Mentoring/';
 (function(){var started=false,start=function(){if(!started){started=true;init();}};
-  if(!/github\.io$/.test(location.hostname)){start();return;}
+  if(!/github\.io$/.test(location.hostname)||window.ATHAR_NO_FORWARD){start();return;}
   var sc=document.createElement('script');sc.src=NEW_HOME+'live.js?t='+Date.now();
   sc.onload=function(){if(window.ATHAR_NEW_LIVE&&!started){started=true;location.replace(NEW_HOME+location.search+location.hash);}else start();};
   sc.onerror=start;setTimeout(start,4000);document.head.appendChild(sc);})();

@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const out = path.resolve(process.argv[2] || path.join(root, '_site'));
-const { apiUrl, redirectTo } = JSON.parse(fs.readFileSync(path.join(root, 'pages.config.json'), 'utf8'));
+const { apiUrl, redirectTo, forwardToNewHome } = JSON.parse(fs.readFileSync(path.join(root, 'pages.config.json'), 'utf8'));
 // redirectTo set: the GitHub site is only a forwarder to the app's new home (old links and bookmarks keep working)
 if (redirectTo) {
   const build = String(process.env.GITHUB_SHA || Date.now()).slice(0, 12);
@@ -22,7 +22,8 @@ if (redirectTo) {
 if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(apiUrl)) throw new Error('pages.config.json: apiUrl must be the Apps Script /exec URL');
 let html = fs.readFileSync(path.join(root, 'src', 'Index.html'), 'utf8');
 const build = String(process.env.GITHUB_SHA || Date.now()).slice(0, 12);
-const cfg = '<script>window.ATHAR_API = ' + JSON.stringify(apiUrl) + ';window.ATHAR_BUILD = ' + JSON.stringify(build) + ';</script>\n';
+// forwardToNewHome false: the GitHub copy stays here instead of sending visitors to athareg.com (e.g. while the new version is not uploaded there yet)
+const cfg = '<script>window.ATHAR_API = ' + JSON.stringify(apiUrl) + ';window.ATHAR_BUILD = ' + JSON.stringify(build) + ';' + (forwardToNewHome === false ? 'window.ATHAR_NO_FORWARD = true;' : '') + '</script>\n';
 const i = html.indexOf('<script>');
 if (i < 0) throw new Error('src/Index.html: no <script> found');
 html = html.slice(0, i) + cfg + html.slice(i);

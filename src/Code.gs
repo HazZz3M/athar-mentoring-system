@@ -63,7 +63,7 @@ function doPost(e) {
   // a page not updated yet (still calling this script) is stopped with a message, until the new version is uploaded
   // (calls passed on by the Supabase server carry the sync key and always go through)
   if (cs.mode === 'live' && PropertiesService.getScriptProperties().getProperty('SUPA_OLD_PAGES') === 'block' && !(cs.key && body.key === cs.key)) {
-    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'النسخة دي من الموقع قديمة ومتوقفة مؤقتًا — افتح الرابط الجديد: https://hazzz3m.github.io/athar-mentoring-system/', details: ['OLD_PAGE'] }))
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'النسخة دي من الموقع قديمة ومتوقفة مؤقتًا — افتح الرابط الجديد: https://hazzz3m.github.io/athar-mentoring-system/', details: ['النسخة دي من الموقع قديمة ومتوقفة مؤقتًا.', 'افتح الرابط الجديد: hazzz3m.github.io/athar-mentoring-system'] }))
       .setMimeType(ContentService.MimeType.JSON);
   }
   if (cs.mode === 'live' && cs.edge && SUPA_LOCAL_FNS_.indexOf(String(body.fn)) < 0) {

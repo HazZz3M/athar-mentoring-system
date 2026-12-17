@@ -25,14 +25,17 @@ function PgDb(state, opts) {
   }
   function heavyLoaded(t, r) { return state.heavyAll[t] || (r.heavy !== undefined && r.heavy !== null); }
   function copy(t, r) {
-    var o = {}, h = HEAVY[t] || [];
-    Object.keys(r.data).forEach(function (k) { o[k] = r.data[k]; });
-    h.forEach(function (k) {
-      if (heavyLoaded(t, r)) { o[k] = (r.heavy || {})[k]; if (o[k] === undefined) o[k] = ''; return; }
+    var o = {}, h = HEAVY[t] || [], ks = keysOf(t), hv = heavyLoaded(t, r);
+    function put(k) {
+      if (h.indexOf(k) < 0) { if (k in r.data) o[k] = r.data[k]; return; }
+      if (hv) { o[k] = (r.heavy || {})[k]; if (o[k] === undefined) o[k] = ''; return; }
       Object.defineProperty(o, k, { enumerable: true, configurable: true,
         get: function () { need({ heavy: t, pk: r.pk }); },
         set: function (v) { Object.defineProperty(o, k, { value: v, enumerable: true, configurable: true, writable: true }); } });
-    });
+    }
+    ks.forEach(put);   // the columns in sheet order (Postgres keeps JSON keys in its own order)
+    Object.keys(r.data).forEach(function (k) { if (!(k in o)) o[k] = r.data[k]; });
+    h.forEach(function (k) { if (!(k in o)) put(k); });
     return o;
   }
   function requireLock(op, t) { if (!state.locked) need({ lock: true }); if (lockDepth === 0) throw AppError('خطأ داخلي: محاولة ' + op + ' في ' + t + ' بدون قفل.'); }
@@ -41,7 +44,7 @@ function PgDb(state, opts) {
   var api = {
     state: state,
     all: function (t) { return tbl(t).rows.map(function (r) { return copy(t, r); }); },
-    lib: function (t) { var x = tbl(t); if (!x.plain) x.plain = x.rows.map(function (r) { return r.data; }); return x.plain; },
+    lib: function (t) { var x = tbl(t); if (!x.plain) x.plain = x.rows.map(function (r) { return copy(t, r); }); return x.plain; },
     libVersion: function () { return state.kv.LIB_VERSION || '1'; },
     insert: function (t, rows) {
       if (!rows.length) return;

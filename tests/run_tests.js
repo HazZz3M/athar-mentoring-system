@@ -184,5 +184,20 @@ const dv = run(`netDerive_({ Sector: 'تربية الدواجن وإنتاج ا�
 ok(dv.offers.indexOf('فراخ وطيور حية') >= 0 && dv.offers.indexOf('كتاكيت') < 0 && dv.offers.indexOf('بيض') < 0 && dv.needs.indexOf('أعلاف') >= 0 && dv.needs.indexOf('كتاكيت') >= 0, 'derived lists use the description, not the sector words');
 const sh = run(`apiSessionSheet(DB.all('DB_Sessions').filter(s => s.ProjectID === '${n1}' && s.Status === 'محفوظة').pop().SessionID)`);
 ok(sh.net && sh.net.length === 1 && sh.net[0].dir === 'توريد إلى', 'open opportunity printed on the plan');
+console.log('== Baseline survey import');
+const tplH = run(`apiBaselineTemplate()`).headers;
+ok(tplH.indexOf('198. إيرادات الشهر') >= 0 && !tplH.some(h => /البطاقة|العنوان|الزوج|دخل الأسرة|الادخار|تهديدات/.test(h)), 'template has the survey columns and none of the sensitive ones');
+const rowA = { '_id': '999', '105. الاسم ثلاثي': 'اختبار', 'كود المشروع': n3, '175. ما هو المجال': 'تربية الدواجن وإنتاج البيض والتفريخ', '177. اشرح': 'تربية فراخ وبيع البيض',
+  '198. <span style="display:none">month1_1-إيرادات</span>': '5000', '199. مصروفات': '3000', '192. قيمة البضاعة': '0', 'calculation_age': '40.7',
+  '203. من هم فئة زبائنك في المشروع؟/تجار': '1', '203. من هم فئة زبائنك في المشروع؟/أخرى': '1', '204. أخري': 'مطاعم', '208. طرق البيع في المشروع؟/البيع من خلال وسطاء/الجملة': '1', '111. أسم القرية': '0', '108. قري': 'البورة' };
+const rowB = { '105. الاسم ثلاثي': 'مش موجود', 'رقم التليفون': '01000000000' };
+const dry = run(`apiImportBaseline({ dryRun: true, rows: ${JSON.stringify([rowA, rowB])} })`);
+ok(dry.matched.length === 1 && dry.matched[0].projectId === n3 && dry.matched[0].how === 'الكود' && dry.unmatched.length === 1 && dry.unmatched[0].row === 3, 'preview: matched by code, unknown phone listed');
+ok(run(`DB.all('DB_ProjectBaseline').filter(b => b.ProjectID === '${n3}')[0].SurveyID || ''`) === '', 'preview writes nothing');
+const imp = run(`apiImportBaseline({ rows: ${JSON.stringify([rowA, rowB])} })`);
+const b3 = run(`DB.all('DB_ProjectBaseline').filter(b => b.ProjectID === '${n3}')[0]`);
+ok(imp.saved === 1 && b3.SurveyID === '999' && b3.MonthProfit === 2000 && b3.StockValue === 0 && b3.Age === 40 && b3.Village === 'البورة', 'imported: numbers, age, village');
+ok(b3.CustomerTypes === 'تجار، أخرى: مطاعم' && b3.SalesChannels === 'وسطاء/جملة' && b3.ChainRoleSuggested === 'منتج', 'imported: multi-choice answers and suggested role');
+ok(b3.Offers === 'ملابس ومفروشات', 'confirmed networking lists kept');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

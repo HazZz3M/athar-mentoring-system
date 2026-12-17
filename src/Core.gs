@@ -563,6 +563,111 @@ function apiUpdateNetLink(o) {
   });
 }
 
+/* ------------------------------------------------------------------ baseline survey: Excel template and import (advanced mode) */
+/** Column names as in the survey export (KoboToolbox). Sensitive questions (ID number, address, spouse, household income, savings, threats) are left out on purpose. */
+C.BASE_TEMPLATE = ['_id', '105. الاسم ثلاثي', 'رقم التليفون', 'كود المشروع', '107. المركز', '108. قري مركز أسيوط', '109. قري مركز أبنوب', '110. أسم المركز', '111. أسم القرية',
+  '113. النوع', '114. تاريخ الميلاد', 'calculation_age', '116. المؤهل التعليمي/ درجة التعليم', '118. الحالة الاجتماعية',
+  '175. ما هو المجال التي ينتمي إليها مشروعك (ما هو طبيعة مشروعك)', '177. اشرح مشروعك، وضح منتجاتك وخدماتك التي تقدمها من خلال المشروع', '178. مصدر رأس مال مشروعك الحالي',
+  '184. تاريخ بدء مشروعك', '185. مكان المشروع', '190. ما هي قيمة الأصول في مشروعك (الآلات والمعدات، عدد الرؤوس وقيمتهم)', '191. هل لديك بضاعة الآن؟', '192. قيمة البضاعة الحالية بسعر التكلفة؟',
+  '193. هل تقوم بتسجيل حسابات المشروع؟', '194. في حالة الإجابة بنعم، ما هي الآلية المستخدمة؟', '195. اذكر ما هي الطريقة الاخري', '196. في حالة الإجابة لا، لماذا؟', '197. ما التحديات التي تواجهك في التسجيل؟',
+  '198. إيرادات الشهر', '199. مصروفات الشهر', '200. كم عدد العاملين بالمشروع؟', '201. ما هي صلتك بهم؟',
+  '203. من هم فئة زبائنك في المشروع؟/زبائن عاديين تجزئة', '203. من هم فئة زبائنك في المشروع؟/أصحاب محال', '203. من هم فئة زبائنك في المشروع؟/تجار', '203. من هم فئة زبائنك في المشروع؟/شركات',
+  '203. من هم فئة زبائنك في المشروع؟/مزارعين', '203. من هم فئة زبائنك في المشروع؟/أخرى', '204. أخري: اذكر الزبائن الاخريين',
+  '205. على القائم بالمقابلة تحديدهم إلى/B2C "من المشروع الى العميل مباشرة"', '205. على القائم بالمقابلة تحديدهم إلى/B2B "من مشروع الى مشروع"', '205. على القائم بالمقابلة تحديدهم إلى/B2G "من مشروع الى جهة حكومية"',
+  '206. كيف تسوق لمنتجاتك؟/إعلانات ورقية', '206. كيف تسوق لمنتجاتك؟/بطريقة شفوية في المجالس وبين الجيران', '206. كيف تسوق لمنتجاتك؟/عن طريق مجموعة واتس آب', '206. كيف تسوق لمنتجاتك؟/عن طريق استخدام الفيس بوك',
+  '206. كيف تسوق لمنتجاتك؟/لا أفعل', '206. كيف تسوق لمنتجاتك؟/أخرى', '207. أخرى اذكرها',
+  '208. طرق البيع في المشروع؟/البيع المباشر من المنزل', '208. طرق البيع في المشروع؟/البيع المباشر من محل', '208. طرق البيع في المشروع؟/البيع من خلال وسطاء/الجملة', '208. طرق البيع في المشروع؟/البيع الرقمي الإلكتروني',
+  '208. طرق البيع في المشروع؟/أخرى', '209. أخري تذكر',
+  '210. من هم الموردين/شركات أو موردين رسميين', '210. من هم الموردين/أحد التجار غير الرسميين', '210. من هم الموردين/أسواق أسبوعية معينة', '210. من هم الموردين/أخرى', '211. أخري: اذكرهم', '212. كم عدد الموردين؟',
+  '216. ما هي التدريبات/خدمات/توجيه وإرشاد التي تحتاجها؟',
+  '219. ما هو اتجاه تطوير المشروع الذي تريده؟/انتاج منتجات جديدة', '219. ما هو اتجاه تطوير المشروع الذي تريده؟/التوجه إلى سوق جديد', '219. ما هو اتجاه تطوير المشروع الذي تريده؟/زيادة الانتاج من نفس المنتجات الحالية',
+  '219. ما هو اتجاه تطوير المشروع الذي تريده؟/أخرى', '219. ما هو اتجاه تطوير المشروع الذي تريده؟/لا أعرف', '220. أخري: وضوحها', '225. إسم القائم بالمقابلة'];
+C.BASE_SINGLE = { '107': 'District', '113': 'Gender', '116': 'Education', '118': 'MaritalStatus', '175': 'Sector', '177': 'Description', '178': 'CapitalSource', '184': 'ProjectAge', '185': 'ProjectPlace',
+  '190': 'AssetsValue', '191': 'HasStock', '192': 'StockValue', '193': 'KeepsRecords', '196': 'NoRecordsReason', '197': 'RecordsChallenges', '198': 'MonthRevenue', '199': 'MonthExpenses',
+  '200': 'Workers', '201': 'WorkersRelation', '212': 'SuppliersCount', '216': 'TrainingNeeds', '225': 'Interviewer' };
+C.BASE_MULTI = { '203': ['CustomerTypes', '204'], '205': ['MarketTypes', ''], '206': ['MarketingChannels', '207'], '208': ['SalesChannels', '209'], '210': ['SupplierTypes', '211'], '219': ['GrowthDirection', '220'] };
+C.BASE_OPT_LABEL = { 'زبائن عاديين تجزئة': 'تجزئة (زبائن عاديين)', 'بطريقة شفوية في المجالس وبين الجيران': 'شفوي بين الجيران', 'عن طريق مجموعة واتس آب': 'واتساب', 'عن طريق استخدام الفيس بوك': 'فيسبوك',
+  'لا أفعل': 'لا يسوّق', 'البيع المباشر من المنزل': 'من المنزل', 'البيع المباشر من محل': 'من محل', 'البيع من خلال وسطاء/الجملة': 'وسطاء/جملة', 'البيع الرقمي الإلكتروني': 'إلكتروني',
+  'شركات أو موردين رسميين': 'شركات/موردين رسميين', 'أحد التجار غير الرسميين': 'تجار غير رسميين', 'أسواق أسبوعية معينة': 'أسواق أسبوعية', 'انتاج منتجات جديدة': 'منتجات جديدة',
+  'التوجه إلى سوق جديد': 'سوق جديد', 'زيادة الانتاج من نفس المنتجات الحالية': 'زيادة الإنتاج الحالي', 'لا أعرف': 'لا يعرف' };
+function apiBaselineTemplate() { return { headers: C.BASE_TEMPLATE }; }
+/** Role guess from the project description (the mentor confirms it later). */
+function netRoleSuggest_(desc) {
+  var d = str_(desc);
+  var tr = /إعادة بيع|اعادة بيع|شراء و ?بيع|بيع و ?شراء|بشتري.{0,25}(و ?ب?ابيع|و ?بيبيع|و ?نبيع)|اشتري.{0,25}و ?ابيع|تجار[هة] |موزع|توزيع على|بلم |بجمع .{0,20}من/.test(d);
+  var pr = /تربي|انتاج|إنتاج|خياط|تفصيل|تصنيع|خلط|فقاس|تسمين|حلب|ألبان|البان|بيض|مفروشات|تطريز/.test(d.replace(/تجار[هة] [^،.]*/g, ''));
+  return tr && pr ? 'منتج وتاجر' : tr ? 'تاجر أو موزّع' : 'منتج';
+}
+/** One survey row ({column name: value}) → baseline fields. Columns are found by their question number, so a raw survey export works too. */
+function baseRowValues_(row) {
+  var clean = function (v) { v = str_(v); return v === '0' || v === '#N/A' || v === '#REF!' ? '' : v; };
+  var one = {}, opts = {}, v = {};
+  Object.keys(row).forEach(function (h) {
+    var key = str_(h), m = /^(\d+)\./.exec(key), val = row[h];
+    if (!m) { one[key] = val; return; }
+    var n = m[1], cut = key.indexOf('/');
+    if (C.BASE_MULTI[n] && cut > 0) { if (String(val).trim() === '1') (opts[n] = opts[n] || []).push(key.slice(cut + 1).trim()); }
+    else one[n] = val;
+  });
+  Object.keys(C.BASE_SINGLE).forEach(function (n) { if (!(n in one)) return; var k = C.BASE_SINGLE[n]; v[k] = NUMBER_FIELDS.indexOf(k) >= 0 && str_(one[n]) === '0' ? 0 : clean(one[n]); });
+  var village = ['111', '108', '109'].map(function (n) { return clean(one[n]); }).filter(String)[0];
+  if (village) v.Village = village;
+  if (!v.District && clean(one['110'])) v.District = clean(one['110']);
+  if (clean(one['194'])) v.RecordsMethod = clean(one['194']) === 'أخرى' && clean(one['195']) ? clean(one['195']) : clean(one['194']);
+  var age = num_(clean(one.calculation_age)), bd = clean(one['114']);
+  if (age === null && bd) { var t = num_(bd) !== null ? Date.UTC(1899, 11, 30) + num_(bd) * 86400000 : dParse_(bd); if (t) age = (dParse_(DB.today()) - t) / (365.25 * 86400000); }
+  if (age !== null) v.Age = Math.floor(age);
+  Object.keys(C.BASE_MULTI).forEach(function (n) {
+    var spec = C.BASE_MULTI[n], list = (opts[n] || []).map(function (o) { return n === '205' ? o.split(/\s/)[0] : (C.BASE_OPT_LABEL[o] || (/^أخرى/.test(o) ? 'أخرى' : o)); });
+    var other = spec[1] ? clean(one[spec[1]]) : '';
+    if (other) list = list.filter(function (x) { return x !== 'أخرى'; }).concat(['أخرى: ' + other]);
+    if (opts[n] || other) v[spec[0]] = list.join('، ');
+  });
+  ['AssetsValue', 'StockValue', 'MonthRevenue', 'MonthExpenses', 'Workers', 'SuppliersCount'].forEach(function (k) { if (k in v) { var x = num_(v[k]); v[k] = x === null ? '' : x; } });
+  var rv = num_(v.MonthRevenue), ex = num_(v.MonthExpenses);
+  if (rv !== null && ex !== null) v.MonthProfit = rv - ex;
+  if (v.Description !== undefined) v.ChainRoleSuggested = netRoleSuggest_(v.Description);
+  return { values: v, surveyId: clean(one._id), name: clean(one['105']), phone: str_(one['رقم التليفون'] || one['التليفون'] || one['الهاتف']), code: str_(one['كود المشروع']) };
+}
+/** Advanced mode: imports survey rows into the projects' profiles. dryRun → only the preview. Confirmed roles and networking lists are never overwritten. */
+function apiImportBaseline(o) {
+  o = o || {};
+  var rows = o.rows || [];
+  if (!rows.length) throw AppError('الملف فاضي');
+  if (rows.length > 2000) throw AppError('الملف كبير جدًا — قسّمه لملفات أصغر');
+  var digits = function (x) { var d = str_(x).replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
+  var go = function () {
+    var P = DB.all('DB_Projects'), byId = index_(P, 'ProjectID'), byPhone = {}, B = index_(DB.all('DB_ProjectBaseline'), 'ProjectID');
+    P.forEach(function (p) { var d = digits(p.Phone); if (d) byPhone[d] = byPhone[d] ? 'MANY' : p; });
+    var matched = [], unmatched = [], seen = {};
+    rows.forEach(function (r, i) {
+      var x = baseRowValues_(r), p = null, how = '';
+      if (x.code && byId[x.code]) { p = byId[x.code]; how = 'الكود'; }
+      else if (digits(x.phone) && byPhone[digits(x.phone)] && byPhone[digits(x.phone)] !== 'MANY') { p = byPhone[digits(x.phone)]; how = 'التليفون'; }
+      if (!p) { if (x.name || x.phone || x.code) unmatched.push({ row: i + 2, name: x.name, phone: x.phone, code: x.code,
+        reason: x.code ? 'الكود مش موجود' : digits(x.phone) && byPhone[digits(x.phone)] === 'MANY' ? 'التليفون متكرر في أكتر من مشروع' : digits(x.phone) ? 'التليفون مش موجود في المشروعات' : 'مفيش تليفون ولا كود' }); return; }
+      matched.push({ row: i + 2, projectId: p.ProjectID, owner: p.OwnerName, name: x.name, how: how, update: !!B[p.ProjectID], dup: !!seen[p.ProjectID], x: x });
+      seen[p.ProjectID] = 1;
+    });
+    var res = { matched: matched.map(function (m) { return { row: m.row, projectId: m.projectId, owner: m.owner, name: m.name, how: m.how, update: m.update, dup: m.dup }; }), unmatched: unmatched };
+    if (o.dryRun) return res;
+    var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), now = DB.now(), done = 0;
+    var last = {}; matched.forEach(function (m) { last[m.projectId] = m; });   // the same project twice in the file → the last row wins
+    Object.keys(last).forEach(function (pid) {
+      var m = last[pid], p = byId[pid], b = DB.all('DB_ProjectBaseline').filter(function (z) { return z.ProjectID === pid; })[0], patch = {};
+      Object.keys(m.x.values).forEach(function (k) { patch[k] = m.x.values[k]; });
+      if (m.x.surveyId) patch.SurveyID = m.x.surveyId; else if (!b || !b.SurveyID) patch.SurveyID = 'ملف مرفوع';
+      if (b) DB.update('DB_ProjectBaseline', 'BaselineID', b.BaselineID, patch);
+      else { var row = { BaselineID: pid, ProjectID: pid, DataType: p.DataType, CreatedAt: now }; Object.keys(patch).forEach(function (k) { row[k] = patch[k]; }); DB.insert('DB_ProjectBaseline', [row]); }
+      DB.insert('DB_SessionHistory', [log_(lg, pid, '', 'استيراد بيانات الاستبيان', 'Baseline', pid, 'من ملف — صف ' + m.row, p.DataType)]);
+      done++;
+    });
+    res.saved = done;
+    return res;
+  };
+  return o.dryRun ? go() : DB.withLock(go);
+}
+
 function apiStartSession(projectId, mentorId, sessionDate) {
   return DB.withLock(function () {
     var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === projectId; })[0];
@@ -1804,7 +1909,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

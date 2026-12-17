@@ -307,7 +307,7 @@ function fetchProjects(){var p=call('listProjects',{includeTest:S.includeTest});
 function loadProjects(){var had=S.projects.length;if(had){render();if(S.needPick){S.needPick=false;pickMentorModal();}}
   fetchProjects().then(function(){if(had)softRender();else{render();if(S.needPick){S.needPick=false;pickMentorModal();}}},function(){});}
 function vProjects(){var q=S.q.trim();var list=S.projects.filter(function(p){return (!S.mentorId||p.MentorID===S.mentorId)&&(!q||(p.ProjectName+' '+p.OwnerName+' '+p.BusinessType+' '+p.Governorate+' '+p.ProjectID).indexOf(q)>=0)});
-  var h='<div class="row"><h2 class="grow">المشروعات ('+list.length+')</h2><button class="btn" data-act="newProject">+ مشروع جديد</button></div>';
+  var h='<div class="row"><h2 class="grow">المشروعات ('+list.length+')</h2><button class="btn sec" data-act="baseImport">'+ico('file')+' بيانات الاستبيان (تمبلت / رفع)</button><button class="btn" data-act="newProject">+ مشروع جديد</button></div>';
   h+='<input type="text" placeholder="ابحث باسم المشروع أو صاحبه أو النشاط أو المحافظة…" value="'+esc(S.q)+'" data-act="searchProjects" id="pq">';
   if(!list.length)h+='<div class="card mut">لا توجد مشروعات'+(S.mentorId?' لهذا المنتور':'')+'. '+(S.includeTest?'':'فعّل «عرض البيانات التجريبية» لرؤية مشروعات الاختبار.')+'</div>';
   h+='<div class="grid g3" style="margin-top:10px">'+list.map(function(p){return '<div class="card pcard" data-act="openProject" data-v="'+esc(p.ProjectID)+'" style="margin:0">'+
@@ -499,6 +499,38 @@ function vSPSessions(){var j=S.journey,saved=j.sessions.filter(function(s){retur
       (s.BusinessResultNote?'<div class="kv"><b>اللي اتغيّر:</b> '+esc(s.BusinessResultNote)+'</div>':'')+
       (s.MentorSummary?'<div class="kv"><b>رأي المنتور:</b> '+esc(s.MentorSummary)+'</div>':'')+
       (ts.length?'<div class="kv"><b>المهام:</b></div><ul class="steps sm" style="margin:2px 0">'+ts.map(function(a){var st=a.CurrentStatus||'جديدة';return '<li>'+esc(a.TaskName)+' <span class="tag '+(CHIP_CLS[st]||'gray')+'">'+esc(st)+'</span></li>'}).join('')+'</ul>':'')+'</div>'}).join('');}
+/* ============================================================ ADVANCED: survey data template (download) and import (upload) */
+function needXlsx(){return window.XLSX?Promise.resolve():new Promise(function(res,rej){var x=document.createElement('script');x.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';x.onload=res;x.onerror=function(){rej(new Error('تعذر تحميل أداة قراءة ملفات Excel — تأكد من الإنترنت'))};document.head.appendChild(x);});}
+function baseImportBox(){S.bimp=null;modal('<h3 style="margin-top:0">بيانات الاستبيان (خط الأساس)</h3>'+
+  '<div class="sm" style="margin-bottom:8px">نزّل التمبلت، واملاه بنفس أسماء أعمدة الاستبيان (أو الصق فيه تصدير الاستبيان كما هو)، وارفعه. كل صف بيتربط بمشروعه بـ<b>كود المشروع</b> لو مكتوب، وإلا بـ<b>رقم التليفون</b>.</div>'+
+  '<div class="sm mut" style="margin-bottom:10px">الأسئلة الحساسة (الرقم القومي، العنوان، الزوج/الزوجة، دخل الأسرة، المدخرات، التهديدات) مش موجودة في التمبلت، ولو موجودة في الملف بتتجاهل. دور المشروع المؤكد وقوائم التشبيك المؤكدة مش بتتغير.</div>'+
+  '<div class="row"><button class="btn sec" data-act="baseTpl">'+ico('file')+' تنزيل التمبلت</button><label class="btn">'+ico('clip')+' رفع الملف<input type="file" id="baseFile" accept=".xlsx,.xls,.csv" hidden></label><span class="grow"></span><button class="btn ghost" data-act="closeModal">إغلاق</button></div>'+
+  '<div id="bimpOut" style="margin-top:10px"></div>');}
+function baseTpl(){run(Promise.all([needXlsx(),call('baselineTemplate')]),'تجهيز التمبلت…').then(function(r){var H=r[1].headers,wb=XLSX.utils.book_new();
+  var ws=XLSX.utils.aoa_to_sheet([H]);ws['!cols']=H.map(function(h){return {wch:Math.min(40,Math.max(12,String(h).length/2))}});XLSX.utils.book_append_sheet(wb,ws,'البيانات');
+  var help=[['تعليمات'],['صف لكل صاحب مشروع. أسماء الأعمدة لازم تفضل زي ما هي.'],['«كود المشروع» (مثل R4G_AS2-12) أو «رقم التليفون» لازم واحد منهم على الأقل علشان الصف يتربط بمشروعه.'],
+    ['أعمدة الاختيارات المتعددة (اللي فيها «/» في اسمها): اكتب 1 لو الاختيار ينطبق و0 لو لأ.'],['الأرقام (الإيرادات والمصروفات والأصول…) بالجنيه ومن غير كتابة.'],['تاريخ الميلاد أو السن (calculation_age) — واحد منهم يكفي.'],
+    ['ينفع تلصق تصدير الاستبيان كما هو: الأعمدة الزيادة بتتجاهل.']];
+  var w2=XLSX.utils.aoa_to_sheet(help);w2['!cols']=[{wch:110}];XLSX.utils.book_append_sheet(wb,w2,'تعليمات');wb.Workbook={Views:[{RTL:true}]};
+  XLSX.writeFile(wb,'athar_baseline_template.xlsx');});}
+function baseRead(f){if(!f)return;var out=document.getElementById('bimpOut');if(out)out.innerHTML='<div class="mut">جارٍ قراءة الملف…</div>';
+  needXlsx().then(function(){return f.arrayBuffer()}).then(function(buf){var wb=XLSX.read(buf,{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]];
+    var rows=XLSX.utils.sheet_to_json(ws,{defval:'',raw:true}).filter(function(r){return Object.keys(r).some(function(k){return String(r[k]).trim()})});
+    rows.forEach(function(r){if(r['رقم التليفون'])return;Object.keys(r).forEach(function(k){if(/^__EMPTY/.test(k)&&!r['رقم التليفون']&&String(r[k]).replace(/\D/g,'').length>=10)r['رقم التليفون']=String(r[k]);});
+      Object.keys(r).forEach(function(k){if(/^__EMPTY/.test(k))delete r[k]});});
+    // only the questions the profile uses are sent (the ID number, address, income… never leave the device); names shortened to «رقم.» or «رقم./الاختيار»
+    var keep=/^(105|107|108|109|110|111|113|114|116|118|175|177|178|184|185|190|191|192|193|194|195|196|197|198|199|200|201|203|204|205|206|207|208|209|210|211|212|216|219|220|225)$/;
+    rows=rows.map(function(r){var o={};Object.keys(r).forEach(function(k){var t=String(k).trim(),m=/^(\d+)\./.exec(t);
+      if(m){if(!keep.test(m[1]))return;var c=t.indexOf('/');o[m[1]+'.'+(c>0&&/^(203|205|206|208|210|219)$/.test(m[1])?'/'+t.slice(c+1).trim():'')]=r[k];}
+      else if(t==='_id'||t==='calculation_age'||t==='رقم التليفون'||t==='كود المشروع')o[t]=r[k];});return o;});
+    S.bimp={rows:rows};return call('importBaseline',{dryRun:true,rows:rows});}).then(function(p){S.bimp.preview=p;baseShow();},function(e){if(out)out.innerHTML='<div class="box bad">'+esc(String(e&&e.message||e))+'</div>';});}
+function baseShow(){var p=S.bimp.preview,out=document.getElementById('bimpOut');if(!out)return;var upd=p.matched.filter(function(m){return m.update&&!m.dup}).length,nw=p.matched.filter(function(m){return !m.update&&!m.dup}).length,dup=p.matched.filter(function(m){return m.dup}).length;
+  var h='<div class="tiles">'+tile(S.bimp.rows.length,'صف في الملف')+tile(nw,'مشروع جديد البيانات','ok')+tile(upd,'هيتحدّث','warn')+tile(p.unmatched.length,'مش مربوط',p.unmatched.length?'bad':'')+'</div>';
+  if(dup)h+='<div class="sm mut" style="margin-top:6px">'+dup+' صف متكرر لنفس المشروع — آخر صف هو اللي هيتحفظ.</div>';
+  if(p.unmatched.length)h+='<div class="box warn sm" style="margin-top:8px"><b>صفوف مش هتتحفظ:</b><ul style="margin:4px 0">'+p.unmatched.slice(0,30).map(function(u){return '<li>صف '+u.row+': '+esc(u.name||u.phone||u.code||'—')+' — '+esc(u.reason)+'</li>'}).join('')+(p.unmatched.length>30?'<li>…و'+(p.unmatched.length-30)+' غيرهم</li>':'')+'</ul>لو دول مشروعات جديدة، اعملهم من «+ مشروع جديد» الأول وارفع الملف تاني.</div>';
+  if(upd)h+='<div class="sm" style="margin-top:6px">المشروعات اللي ليها بيانات قبل كده: بيانات الاستبيان بتاعتها هتتبدل باللي في الملف.</div>';
+  h+='<div class="row" style="justify-content:flex-end;margin-top:10px">'+(p.matched.length?'<button class="btn" data-act="baseDo">حفظ '+(nw+upd)+' مشروع</button>':'')+'</div>';out.innerHTML=h;}
+function baseDo(){var b=S.bimp;if(!b)return;run(call('importBaseline',{rows:b.rows}),'حفظ بيانات الاستبيان…').then(function(r){closeModal();S.bimp=null;toast('اتحفظت بيانات '+r.saved+' مشروع',4000);});}
 function vRoutinesTab(){var rs=S.journey.routines;if(!rs.length)return '<div class="card mut">لا توجد روتينات مسندة.</div>';
   return '<div class="tbl"><table class="t"><tr><th>الروتين</th><th>النوع</th><th>التكرار</th><th>البدء</th><th>الحالة</th><th>الالتزام</th><th>آخر 30 مرة</th><th>ملاحظة</th></tr>'+rs.map(function(r){
     return '<tr><td>'+'<b>'+esc(r.RoutineName)+'</b>'+(r.stable?' <span class="tag ok">ثابت '+ico('check')+'</span>':'')+'<div class="sm mut">'+esc(r.Purpose)+'</div></td><td><span class="tag acc">'+esc(r.RoutineType)+'</span>'+(r.StrategyName?'<div class="sm">'+esc(r.StrategyName)+'</div>':'')+'</td><td>'+esc(r.FrequencyText)+'</td><td>'+esc(r.StartDate)+'</td><td><span class="tag '+(r.Status==='نشط'?'ok':'gray')+'">'+esc(r.Status)+'</span></td><td>'+r.done+'/'+r.planned+' <b>'+pct(r.rate)+'</b><div class="bar"><i style="width:'+(r.rate||0)+'%"></i></div></td><td><div class="dots">'+r.occurrences.slice(-30).map(occDot).join('')+'</div></td><td class="sm">'+esc(r.CustomNote)+'</td></tr>'}).join('')+'</table></div><div class="sm mut">● أخضر = تم، برتقالي = جزئي، أحمر = لم يتم، منقط = غير مستحق/إجازة. كل مرة مستحقة لها سجل تنفيذ منفصل.</div>';}
@@ -1353,6 +1385,7 @@ document.addEventListener('change',function(e){var t=e.target,a=t.getAttribute('
   if(a==='mentor'){S.mentorId=t.value;if(window.ATHAR_API&&t.value)lsSet('athar_mentor',t.value);if(S.view==='dashboard')loadDash();else if(S.view==='projects')render();}
   if(a==='toggleTest'){S.includeTest=t.checked;if(S.view==='dashboard')loadDash();else if(S.view==='move')loadMove();else loadProjects();}
   if(a==='chainRole'){setChainRole(t.value);}
+  if(t.id==='baseFile'){baseRead(t.files&&t.files[0]);}
   if(a==='netX'&&S.netUI&&S.netUI.ext){S.netUI.ext[t.getAttribute('data-k')]=t.value;}
   if(a==='netF'&&S.netUI){var k=t.getAttribute('data-k');S.netUI[k]=t.type==='checkbox'?t.checked:t.value;S.netUI.more=false;keepScroll(render);}
   if(a==='netNote'&&S.net){netApply(call('updateNetLink',{linkId:t.getAttribute('data-id'),note:t.value,projectId:S.net.projectId,sessionId:S.ctx?S.ctx.session.SessionID:'',by:netWho()}),'حفظ الملاحظة…');}
@@ -1397,6 +1430,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
     if(!String(x.name).trim()){toast('اكتب اسم الطرف الخارجي');return;}if(!String(x.item).trim()){toast('اكتب المنتج أو الخدمة');return;}
     var c=S.ctx&&S.ctx.project&&S.ctx.project.ProjectID===N.projectId?S.ctx:null;
     netApply(call('addNetLink',{projectId:N.projectId,ext:{name:x.name,phone:x.phone,type:x.type,place:x.place},extSupplies:!!x.sup,item:x.item,note:x.note,sessionId:c?c.session.SessionID:'',mentorId:c?c.session.MentorID:'',by:netWho()}),'حفظ الفرصة…').then(function(){S.netUI.ext=null;keepScroll(render);toast('اتسجلت الفرصة الخارجية')})},
+  baseImport:baseImportBox,baseTpl:baseTpl,baseDo:baseDo,
   netMore:function(){S.netUI.more=!S.netUI.more;keepScroll(render)},
   sProfile:function(){sProfile(v)},spTab:function(){S.sptab=v;render()},
   jtab:function(){S.jtab=v;if(v==='files'&&S.journey&&!S.journey.files){S.journey.files='…';loadProjFiles(S.journey.project.ProjectID).then(function(f){if(S.journey){S.journey.files=f;keepScroll(render);}},function(){if(S.journey)S.journey.files=null;});}render()},projFiles:function(){projFilesModal(v)},toggle:function(){S.openCards[v]=!S.openCards[v];keepScroll(render)},

@@ -473,10 +473,10 @@ function vSProf(){var j=S.journey,p=j.project,saved=j.sessions.filter(function(s
   var h='<div class="shead"><button class="btn ghost" data-act="home">→ رجوع</button><div class="grow"><div class="own">'+esc(p.OwnerName||p.ProjectName)+'</div>'+
     '<div class="meta2">'+[p.OwnerName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate,p.MentorName?'المنتور: '+p.MentorName:'',saved.length+' جلسات محفوظة'].filter(Boolean).map(esc).join(' · ')+'</div></div></div>';
   h+='<div class="row" style="margin:6px 0 10px">'+[['profile','👤 البروفايل'],['sessions','🗂 الجلسات'],['net','🤝 فرص التشبيك']].map(function(x){return '<span class="chip'+(S.sptab===x[0]?' on':'')+'" data-act="spTab" data-v="'+x[0]+'">'+x[1]+'</span>'}).join('')+'</div>';
-  if(S.sptab==='sessions')return h+vSSessions();
+  if(S.sptab==='sessions')return h+vSPSessions();
   if(S.sptab==='net')return h+vNetTab();
   return h+vProfileTab();}
-function vSSessions(){var j=S.journey,saved=j.sessions.filter(function(s){return s.Status==='محفوظة'}).slice().reverse();
+function vSPSessions(){var j=S.journey,saved=j.sessions.filter(function(s){return s.Status==='محفوظة'}).slice().reverse();
   if(!saved.length)return '<div class="card mut">لم تُحفظ أي جلسة بعد.</div>';
   var h='';var ks=(j.kpis||[]).filter(function(k){return (k.values||[]).length});
   if(ks.length)h+='<div class="card"><h3 style="margin-top:0">أرقام المشروع</h3>'+ks.map(function(k){return '<div class="kv"><b>'+esc(k.KPIName)+':</b> '+k.values.map(function(v){return 'ج'+esc(v.SessionNo)+': '+esc(isNaN(Number(v.Value))?v.Value:fmtN(v.Value))}).join(' ← ')+'</div>'}).join('')+'</div>';

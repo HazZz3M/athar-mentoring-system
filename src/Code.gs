@@ -15,7 +15,7 @@ function useSheets_() { DB = SheetDb_(); resetLibCache_(); return DB; }
 
 /* ---------------- menu ---------------- */
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('🟢 أثر — المنتورينج')
+  SpreadsheetApp.getUi().createMenu('أثر — المنتورينج')
     .addItem('فتح مساحة عمل المنتور', 'openApp')
     .addItem('تحديث شيت متابعة المشروعات', 'menuRefreshCoordinator')
     .addItem('نقل مشروعات لمنتور آخر…', 'menuMoveProjects')
@@ -275,7 +275,7 @@ function setupSystem() {
   var report = [];
   LIB_TABLES.forEach(function (t) {
     var sh = ss.getSheetByName(t);
-    if (!sh) report.push('⚠ ورقة المكتبة مفقودة: ' + t + ' (استورد ملف Athar_Mentoring_System.xlsx كاملًا)');
+    if (!sh) report.push('تنبيه: ورقة المكتبة مفقودة: ' + t + ' (استورد ملف Athar_Mentoring_System.xlsx كاملًا)');
     else report.push('✓ ' + t + ': ' + Math.max(0, sh.getLastRow() - 2) + ' صف');
   });
   DB_TABLES.forEach(function (t) {
@@ -286,11 +286,11 @@ function setupSystem() {
       sh.getRange(1, 1, 1, keys.length).setValues([labels]).setFontWeight('bold').setBackground('#145a63').setFontColor('#ffffff');
       sh.getRange(2, 1, 1, keys.length).setValues([keys]).setFontColor('#8a9599').setFontSize(8);
       sh.setFrozenRows(2); sh.setRightToLeft(true);
-      report.push('➕ أنشئت ورقة ' + t);
+      report.push('+ أنشئت ورقة ' + t);
     } else {
       var have = sh.getRange(2, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(String);
       keys.forEach(function (k, i) {
-        if (have.indexOf(k) < 0) { var col = sh.getLastColumn() + 1; sh.getRange(1, col).setValue(labels[i]); sh.getRange(2, col).setValue(k); report.push('➕ عمود جديد ' + k + ' في ' + t); }
+        if (have.indexOf(k) < 0) { var col = sh.getLastColumn() + 1; sh.getRange(1, col).setValue(labels[i]); sh.getRange(2, col).setValue(k); report.push('+ عمود جديد ' + k + ' في ' + t); }
       });
       report.push('✓ ' + t + ': ' + Math.max(0, sh.getLastRow() - 2) + ' سجل');
     }
@@ -306,7 +306,7 @@ function setupSystem() {
   if (!DB.all('DB_Mentors').filter(function (m) { return m.DataType !== C.TEST; }).length) {
     var me = Session.getActiveUser().getEmail();
     apiCreateMentor({ MentorName: me ? me.split('@')[0] : 'المنتور 1', Email: me });
-    report.push('➕ أضيف منتور افتراضي (عدّل الاسم من ورقة DB_Mentors)');
+    report.push('+ أضيف منتور افتراضي (عدّل الاسم من ورقة DB_Mentors)');
   }
   SpreadsheetApp.getUi().alert('إعداد النظام', report.join('\n'), SpreadsheetApp.getUi().ButtonSet.OK);
 }

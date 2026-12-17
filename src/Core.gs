@@ -1312,14 +1312,14 @@ function apiPlanHtml(sessionId) {
     'table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{border:1px solid #d5e3e5;padding:5px 7px;text-align:right;vertical-align:top}th{background:#f2f7f8}' +
     '@media print{body{padding:0}h2{break-after:avoid}.noprint{display:none}}</style></head><body><div class="wrap">');
   o.push('<h1>خطة العمل للأسبوع</h1><div class="muted">برنامج أثر لتسريع الأعمال — Athar Business Accelerator</div>');
-  if (h.DataType === C.TEST) o.push('<div class="test">⚠ بيانات تجريبية للاختبار — ليست مشروعًا حقيقيًا</div>');
+  if (h.DataType === C.TEST) o.push('<div class="test">تنبيه: بيانات تجريبية للاختبار — ليست مشروعًا حقيقيًا</div>');
   o.push('<div class="meta"><div><b>المشروع:</b> ' + esc_(h.ProjectName) + '</div><div><b>صاحب المشروع:</b> ' + esc_(h.OwnerName) + '</div><div><b>المنتور:</b> ' + esc_(h.MentorName) +
     '</div><div><b>الدورة:</b> ' + esc_(h.Round) + '</div><div><b>رقم الجلسة:</b> ' + h.SessionNo + '</div><div><b>الفترة:</b> ' + esc_(h.PlanStart) + ' ← ' + esc_(h.PlanEnd) + '</div></div>');
-  o.push('<h2>🎯 محور التركيز في هذه الفترة</h2><div class="card"><div class="kv"><b>المشكلة:</b> ' + esc_(f.Problem) + ' <span class="tag">' + esc_(f.Area) + '</span></div>');
+  o.push('<h2>محور التركيز في هذه الفترة</h2><div class="card"><div class="kv"><b>المشكلة:</b> ' + esc_(f.Problem) + ' <span class="tag">' + esc_(f.Area) + '</span></div>');
   if (f.Causes.length) o.push('<div class="kv"><b>السبب:</b> ' + f.Causes.map(function (c) { return esc_(c.text) + ' <span class="muted">(' + esc_(c.cls) + ')</span>'; }).join('؛ ') + '</div>');
   o.push('<div class="kv"><b>طريقة العمل:</b> ' + esc_(f.Strategy) + (f.Supporting ? ' + ' + esc_(f.Supporting) : '') + '</div><div class="kv"><b>هدفها:</b> ' + esc_(f.StrategyAim) +
     '</div><div class="kv"><b>التحسن المتوقع:</b> ' + esc_(f.Expected) + '</div></div>');
-  o.push('<h2>✅ المهام الجديدة (' + P.newTasks.length + ')</h2>');
+  o.push('<h2>المهام الجديدة (' + P.newTasks.length + ')</h2>');
   if (!P.newTasks.length) o.push('<div class="muted">لا توجد مهام جديدة هذا الأسبوع؛ التركيز على استكمال المهام المستمرة والروتينات.</div>');
   P.newTasks.forEach(function (t, i) {
     o.push('<div class="card"><h3>' + (i + 1) + '. ' + esc_(t.TaskName) + (t.Origin && t.Origin.indexOf('مقسّمة') === 0 ? '<span class="tag">جزء من مهمة سابقة</span>' : '') + '</h3>');
@@ -1332,17 +1332,17 @@ function apiPlanHtml(sessionId) {
     o.push('<div class="kv"><b>المُخرَج المطلوب:</b> ' + esc_(t.Deliverable) + '</div><div class="kv"><b>الدليل المطلوب في الجلسة القادمة:</b> ' + esc_(t.Evidence) + '</div>');
     if (t.Target) o.push('<div class="kv"><b>الرقم المستهدف:</b> ' + esc_(t.Target) + '</div>');
     if (t.Alternative) o.push('<div class="kv"><b>في حال محدودية الإمكانيات:</b> ' + esc_(t.Alternative) + '</div>');
-    if (t.Cautions) o.push('<div class="muted">⚠ ' + esc_(t.Cautions) + '</div>');
+    if (t.Cautions) o.push('<div class="muted">تنبيه: ' + esc_(t.Cautions) + '</div>');
     o.push('</div>');
   });
-  o.push('<h2>🔁 مهام سابقة مستمرة (' + P.continuing.length + ')</h2>');
+  o.push('<h2>مهام سابقة مستمرة (' + P.continuing.length + ')</h2>');
   if (!P.continuing.length) o.push('<div class="muted">لا توجد مهام سابقة مستمرة.</div>');
   else o.push('<table><tr><th>المهمة الأصلية</th><th>من جلسة</th><th>الحالة السابقة</th><th>القرار</th><th>الموعد الجديد</th><th>التعديل المطلوب</th></tr>' +
     P.continuing.map(function (c) { return '<tr><td>' + esc_(c.TaskName) + '</td><td>' + c.AssignedSessionNo + '</td><td>' + esc_(c.PreviousStatus) + '</td><td>' + esc_(c.Decision) +
       '</td><td>' + esc_(c.Deadline) + '</td><td>' + esc_(c.Adjustment) + '</td></tr>'; }).join('') + '</table>');
   var groupNames = { DAILY: 'كل يوم', WEEKLY: 'كل أسبوع', BIWEEKLY: 'كل أسبوعين', MONTHLY: 'كل شهر', PERIODIC: 'عند الحاجة / عند الحدث' };
   var rc = 0; Object.keys(P.routines).forEach(function (k) { rc += P.routines[k].length; });
-  o.push('<h2>📅 الروتين المستمر (' + rc + ')</h2>');
+  o.push('<h2>الروتين المستمر (' + rc + ')</h2>');
   ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'PERIODIC'].forEach(function (k) {
     if (!P.routines[k].length) return;
     o.push('<div class="kv" style="margin-top:8px"><b>' + groupNames[k] + ':</b></div>');
@@ -1356,8 +1356,8 @@ function apiPlanHtml(sessionId) {
       o.push('</div>');
     });
   });
-  if (P.paused.length) o.push('<h2>⏸ مهام موقوفة مؤقتًا</h2><div class="muted">' + P.paused.map(function (c) { return esc_(c.TaskName); }).join('، ') + '</div>');
-  o.push('<h2>📌 الجلسة القادمة</h2><div class="card"><div class="kv"><b>الموعد:</b> ' + esc_(P.nextSession) + '</div><div class="kv">يُرجى إحضار الأدلة المطلوبة (صور، الدفتر، لقطات شاشة) وأرقام الأسبوع لمراجعة كل مهمة معًا.</div>' +
+  if (P.paused.length) o.push('<h2>مهام موقوفة مؤقتًا</h2><div class="muted">' + P.paused.map(function (c) { return esc_(c.TaskName); }).join('، ') + '</div>');
+  o.push('<h2>الجلسة القادمة</h2><div class="card"><div class="kv"><b>الموعد:</b> ' + esc_(P.nextSession) + '</div><div class="kv">يُرجى إحضار الأدلة المطلوبة (صور، الدفتر، لقطات شاشة) وأرقام الأسبوع لمراجعة كل مهمة معًا.</div>' +
     (P.mentorSummary ? '<div class="kv"><b>رأي المنتور في المشروع:</b> ' + esc_(P.mentorSummary) + '</div>' : '') + '</div>');
   o.push('<p class="muted">تم إنشاء الخطة من نظام أثر لإدارة المنتورينج — ' + esc_(DB.today()) + '</p></div></body></html>');
   return o.join('');
@@ -1367,21 +1367,21 @@ function apiPlanText(sessionId) {
   var P = apiGetPlan(sessionId), h = P.header, f = P.focus, o = [];
   o.push('*خطة الأسبوع — ' + h.ProjectName + '*');
   o.push('جلسة رقم ' + h.SessionNo + ' | من ' + h.PlanStart + ' لـ ' + h.PlanEnd);
-  o.push('🎯 التركيز: ' + f.Problem + ' — بطريقة: ' + f.Strategy);
+  o.push('التركيز: ' + f.Problem + ' — بطريقة: ' + f.Strategy);
   o.push('');
-  o.push('*✅ المهام الجديدة:*');
+  o.push('*المهام الجديدة:*');
   P.newTasks.forEach(function (t, i) {
     o.push((i + 1) + ') *' + t.TaskName + '* — الموعد النهائي ' + t.Deadline);
     if (t.Summary) o.push('   ' + t.Summary);
     o.push('   المطلوب: ' + t.Deliverable);
     o.push('   الدليل: ' + t.Evidence);
   });
-  if (P.continuing.length) { o.push(''); o.push('*🔁 مهام مستمرة:*'); P.continuing.forEach(function (c) { o.push('• ' + c.TaskName + ' — ' + c.Decision + ' — ' + c.Deadline + (c.Adjustment ? ' (' + c.Adjustment + ')' : '')); }); }
+  if (P.continuing.length) { o.push(''); o.push('*مهام مستمرة:*'); P.continuing.forEach(function (c) { o.push('• ' + c.TaskName + ' — ' + c.Decision + ' — ' + c.Deadline + (c.Adjustment ? ' (' + c.Adjustment + ')' : '')); }); }
   var names = { DAILY: 'كل يوم', WEEKLY: 'كل أسبوع', BIWEEKLY: 'كل أسبوعين', MONTHLY: 'كل شهر', PERIODIC: 'عند الحاجة' };
   var any = false;
-  ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'PERIODIC'].forEach(function (k) { if (P.routines[k].length) { if (!any) { o.push(''); o.push('*📅 الروتين:*'); any = true; }
+  ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'PERIODIC'].forEach(function (k) { if (P.routines[k].length) { if (!any) { o.push(''); o.push('*الروتين:*'); any = true; }
     o.push(names[k] + ': ' + P.routines[k].map(function (r) { return r.RoutineName; }).join('، ')); } });
-  o.push(''); o.push('📌 الجلسة القادمة: ' + P.nextSession + ' — يُرجى إحضار الأدلة والأرقام.');
+  o.push(''); o.push('*الجلسة القادمة:* ' + P.nextSession + ' — يُرجى إحضار الأدلة والأرقام.');
   return o.join('\n');
 }
 

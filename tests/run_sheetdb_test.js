@@ -329,6 +329,13 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   const sh = webp({ fn: 'nudgeSession', args: [{ sid: 'X-S01', silent: true }], adv: tok });
   const p3 = webp({ fn: 'sessionPing', args: [{ sid: 'X-S01', start: Date.now() }] });
   ok(sh.ok && p3.data.nudge.silent === true && p3.data.nudge.msg === '', 'shake only: no message');
+  // a phone whose date is 4 days off: the time is counted on the server's clock, not 96 hours
+  webp({ fn: 'sessionPing', args: [{ sid: 'Y-S01', mentor: 'عز', start: Date.now() - 96 * 3600000 }] });
+  let y = webp({ fn: 'openSessionsNow', args: [], adv: tok }).data.filter(x => x.sid === 'Y-S01')[0];
+  ok(y && y.now - y.start < 60000, 'old page with a wrong clock: counted from when it was first seen');
+  webp({ fn: 'sessionPing', args: [{ sid: 'Z-S01', mentor: 'عز', start: Date.now() + 96 * 3600000, elapsed: 20 * 60000 }] });
+  y = webp({ fn: 'openSessionsNow', args: [], adv: tok }).data.filter(x => x.sid === 'Z-S01')[0];
+  ok(y && Math.abs(y.now - y.start - 20 * 60000) < 60000, 'new page sends the time spent: 20 minutes whatever its clock says');
 }
 console.log(`SheetDb RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -450,7 +450,11 @@ function hbIndex_() { try { return JSON.parse(hbCache_().get('hb_index') || '{}'
 function apiSessionPing(o) {
   o = o || {}; var sid = str_(o.sid); if (!sid) return {};
   var now = Date.now(), c = hbCache_(), idx = hbIndex_();
-  idx[sid] = { m: str_(o.mentor).slice(0, 80), o: str_(o.owner).slice(0, 80), n: str_(o.no), start: +o.start || now, last: now };
+  // the start is worked out on the server's clock: a phone with a wrong date or time must not show 96 hours
+  var prev = idx[sid], H12 = 12 * 3600000, st;
+  if (o.elapsed !== undefined && +o.elapsed >= 0) st = now - Math.min(+o.elapsed, H12);
+  else { st = +o.start || now; if (st > now + 60000 || now - st > H12) st = prev ? prev.start : now; }
+  idx[sid] = { m: str_(o.mentor).slice(0, 80), o: str_(o.owner).slice(0, 80), n: str_(o.no), start: st, last: now };
   Object.keys(idx).forEach(function (k) { if (now - idx[k].last > 3 * 60000) delete idx[k]; });
   try { c.put('hb_index', JSON.stringify(idx), 3600); } catch (e) { /* cache full: skip */ }
   var nd = c.get('nudge_' + sid);

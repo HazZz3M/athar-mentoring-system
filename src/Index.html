@@ -805,7 +805,7 @@ function timerTick(){var el=document.getElementById('stimer'),on=(S.view==='ss'|
 setInterval(timerTick,1000);
 /* ============================================================ the open session tells the server it is open (every 30 s) and gets any time alert from the coordinator */
 function pingSession(){if((!window.ATHAR_API&&!window.LocalAPI)||!(S.view==='ss'||S.view==='session')||!S.ctx||!S.ctx.session)return;var c=S.ctx,s=c.session,me=(S.boot.mentors.filter(function(m){return m.MentorID===s.MentorID})[0]||{}).MentorName||'';
-  call('sessionPing',{sid:s.SessionID,mentor:me,owner:(c.project&&(c.project.OwnerName||c.project.ProjectName))||'',no:s.SessionNo,start:S.tStart||Date.now()}).then(function(r){
+  call('sessionPing',{sid:s.SessionID,mentor:me,owner:(c.project&&(c.project.OwnerName||c.project.ProjectName))||'',no:s.SessionNo,start:S.tStart||Date.now(),elapsed:Math.max(0,Date.now()-(S.tStart||Date.now()))}).then(function(r){
     var n=r&&r.nudge;if(!n||lsGet('athar_nudge_'+s.SessionID)===n.id)return;lsSet('athar_nudge_'+s.SessionID,n.id);showNudge(n);},function(){});}
 setInterval(pingSession,30000);
 function showNudge(n){S.shakeUntil=Date.now()+15000;timerTick();

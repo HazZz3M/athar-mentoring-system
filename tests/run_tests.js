@@ -149,5 +149,26 @@ ok(sb.MonthProfit === 2000 && sb.Sector === 'دواجن' && sb.ChainRole === 'م
 let bad2 = ''; try { run(`apiSaveBaseline({ projectId: '${pA}', values: { Workers: 'كتير' } })`); } catch (e) { bad2 = e.message; }
 ok(/غير رقمية/.test(bad2), 'non-number refused');
 ok(run(`apiGetJourney('${pA}')`).baselineFields.some(f => f[0] === 'MonthRevenue' && f[2] === true), 'editor field list sent with the journey');
+console.log('== Networking');
+const [n1, n2, n3] = projects.map(p => p.ProjectID);
+run(`apiSaveNetItems({ projectId: '${n1}', offers: ['أعلاف'], needs: ['بيض'], by: 'اختبار' })`);
+run(`apiSaveNetItems({ projectId: '${n2}', offers: ['بيض'], needs: ['أعلاف', 'كتاكيت'] })`);
+run(`apiSaveNetItems({ projectId: '${n3}', offers: ['ملابس ومفروشات'], needs: ['أقمشة وخامات خياطة'] })`);
+let nm = run(`apiNetMatches('${n1}')`);
+ok(nm.confirmed && nm.offers[0] === 'أعلاف' && nm.matches.length === 1 && nm.matches[0].ProjectID === n2, 'complementary projects match, unrelated one does not');
+ok(nm.matches[0].give[0] === 'أعلاف' && nm.matches[0].take[0] === 'بيض', 'both directions reported');
+nm = run(`apiAddNetLink({ projectId: '${n1}', supplierId: '${n1}', buyerId: '${n2}', item: 'أعلاف', by: 'اختبار' })`);
+run(`apiAddNetLink({ projectId: '${n1}', supplierId: '${n1}', buyerId: '${n2}', item: 'أعلاف' })`);
+ok(nm.links.length === 1 && run(`DB.all('DB_NetLinks').length`) === 1 && nm.links[0].iSupply === true, 'opportunity recorded once');
+const n2m = run(`apiNetMatches('${n2}')`);
+ok(n2m.links.length === 1 && n2m.links[0].iSupply === false && n2m.links[0].OtherID === n1, 'the other project sees it too');
+nm = run(`apiUpdateNetLink({ linkId: '${nm.links[0].LinkID}', status: 'تم التواصل', note: '50 شيكارة', projectId: '${n1}' })`);
+ok(nm.links[0].Status === 'تم التواصل' && nm.links[0].Note === '50 شيكارة', 'status and note updated');
+let bad3 = ''; try { run(`apiUpdateNetLink({ linkId: '${nm.links[0].LinkID}', status: 'xx' })`); } catch (e) { bad3 = e.message; }
+ok(/حالة غير معروفة/.test(bad3), 'unknown status refused');
+const dv = run(`netDerive_({ Sector: 'تربية الدواجن وإنتاج البيض والتفريخ', Description: 'تربية فراخ بيضاء تسمين وبيعها' }, {})`);
+ok(dv.offers.indexOf('فراخ وطيور حية') >= 0 && dv.offers.indexOf('كتاكيت') < 0 && dv.offers.indexOf('بيض') < 0 && dv.needs.indexOf('أعلاف') >= 0 && dv.needs.indexOf('كتاكيت') >= 0, 'derived lists use the description, not the sector words');
+const sh = run(`apiSessionSheet(DB.all('DB_Sessions').filter(s => s.ProjectID === '${n1}' && s.Status === 'محفوظة').pop().SessionID)`);
+ok(sh.net && sh.net.length === 1 && sh.net[0].dir === 'توريد إلى', 'open opportunity printed on the plan');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

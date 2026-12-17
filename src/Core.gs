@@ -409,6 +409,129 @@ function apiSaveBaseline(o) {
   });
 }
 
+/* ------------------------------------------------------------------ networking between projects (who can supply whom) */
+C.NET_MARKET = 'شراء الإنتاج وتوزيعه';
+C.NET_ITEMS = ['أعلاف', 'ذرة وحبوب وخامات أعلاف', 'كتاكيت', 'فراخ وطيور حية', 'بيض', 'حمام وزغاليل', 'أرانب', 'ألبان ومنتجاتها', 'مواشي وأغنام',
+  'سماد عضوي (سبلة)', 'ملابس ومفروشات', 'خياطة وتفصيل', 'أقمشة وخامات خياطة', 'أدوية وخدمات بيطرية', C.NET_MARKET];
+C.NET_STATUSES = ['مقترحة', 'تم التواصل', 'اتفاق مبدئي', 'تعامل فعلي', 'غير مناسبة'];
+function netSplit_(s) { return uniq_(str_(s).split(/[،,;؛\n]+/).map(function (x) { return x.trim(); }).filter(String)); }
+/** First guess of what a project offers / needs, from its field, description and role. The mentor confirms or edits it. */
+function netDerive_(b, p) {
+  var sec = normAr_((b && b.Sector) || (p && p.BusinessType)), desc = normAr_([b && b.Description, p && p.Description].join(' '));
+  var has = function (re) { return re.test(desc); }, off = [], need = [], add = function (a, x) { if (a.indexOf(x) < 0) a.push(x); };
+  // the field comes from the survey's sector; the description only adds details (or decides when the sector is missing)
+  var poultry = /دواجن|طيور/.test(sec), feed = /اعلاف/.test(sec), live = /حيوانات|البان|مواشي/.test(sec), sew = /خياط|منسوجات|مفروشات/.test(sec);
+  if (!poultry && !feed && !live && !sew) {
+    poultry = has(/دواجن|فراخ|طيور|رومي|حمام|سمان|كتاكيت|كتكوت|بيض(?!اء|ا(\s|$))/); feed = has(/(بيع|تجاره|تصنيع|مصنع)\s*(ال)?(اعلاف|علف)/);
+    live = has(/مواشي|ماشيه|البان|جاموس|بقر|عجول|اغنام|خراف|ماعز/); sew = has(/خياط|تفصيل|مفروشات|منسوجات|ملابس|تطريز/);
+  }
+  if (!feed && has(/(بيع|تجاره|توزيع)\s*(ال)?(اعلاف|علف|ردة|رده)/)) feed = true;
+  var role = str_(b && (b.ChainRole || b.ChainRoleSuggested)), trader = role === 'تاجر أو موزّع';
+  if (poultry) {
+    var hatch = has(/تفريخ|فقاس|فقاسه|ماكينه تفريخ/);
+    if (has(/بيض(?!اء|ا(\s|$))/)) add(off, 'بيض');   // «بيضاء» (white broilers) is not eggs
+    if (hatch) add(off, 'كتاكيت');
+    if (has(/حمام|زغاليل/)) add(off, 'حمام وزغاليل');
+    if (has(/ارانب/)) add(off, 'أرانب');
+    if (has(/تسمين|فراخ|بط|رومي|بلدي|ساسو|طيور|دواجن|اوز|سمان/) || !off.length) add(off, 'فراخ وطيور حية');
+    add(need, 'أعلاف'); if (!hatch) add(need, 'كتاكيت'); add(need, 'أدوية وخدمات بيطرية');
+  }
+  if (feed) { add(off, 'أعلاف'); if (has(/حبوب|غلال|ذره/) && /تاجر/.test(role)) add(off, 'ذرة وحبوب وخامات أعلاف'); if (has(/تصنيع|خلط|مطحن|ماكين|فرم/)) add(need, 'ذرة وحبوب وخامات أعلاف'); }
+  if (live) {
+    if (has(/لبن|البان|جبن|حلب|زبد|قشطه|سمن/)) add(off, 'ألبان ومنتجاتها');
+    if (has(/تسمين|عجول|مواشي|اغنام|ماعز|خراف|عجل|راس|روس/) || off.indexOf('ألبان ومنتجاتها') < 0) add(off, 'مواشي وأغنام');
+    add(off, 'سماد عضوي (سبلة)'); add(need, 'أعلاف'); add(need, 'أدوية وخدمات بيطرية');
+  }
+  if (sew) { add(off, 'ملابس ومفروشات'); add(off, 'خياطة وتفصيل'); add(need, 'أقمشة وخامات خياطة'); }
+  if (/تاجر/.test(role)) {   // a trader buys the goods it sells, and buys other producers' output
+    if (trader) off.forEach(function (x) { if (x !== 'سماد عضوي (سبلة)' && x !== 'خياطة وتفصيل') add(need, x); });
+    add(off, C.NET_MARKET);
+  } else if (off.length) add(need, C.NET_MARKET);
+  if (!trader) need = need.filter(function (x) { return off.indexOf(x) < 0 || x === C.NET_MARKET; });
+  return { offers: off, needs: need };
+}
+function netLists_(b, p) {
+  if (b && (str_(b.NetAt) || str_(b.Offers) || str_(b.Needs))) return { offers: netSplit_(b.Offers), needs: netSplit_(b.Needs), confirmed: true };
+  var d = netDerive_(b, p); d.confirmed = false; return d;
+}
+/** Everything the networking section needs for one project: its lists, the projects that match, and the recorded opportunities. */
+function apiNetMatches(projectId) {
+  var P = DB.all('DB_Projects'), byId = index_(P, 'ProjectID'), me = byId[projectId];
+  if (!me) throw AppError('المشروع غير موجود');
+  var B = index_(DB.all('DB_ProjectBaseline'), 'ProjectID'), mentors = index_(DB.all('DB_Mentors'), 'MentorID');
+  var mine = netLists_(B[projectId], me), myB = B[projectId] || {};
+  var place = function (p) { var b = B[p.ProjectID] || {}; return { village: normAr_(b.Village || p.Location), district: normAr_(b.District || p.Governorate) }; };
+  var mp = place(me), matches = [];
+  P.forEach(function (q) {
+    if (q.ProjectID === projectId || (q.DataType === C.TEST) !== (me.DataType === C.TEST)) return;
+    var qb = B[q.ProjectID] || {}, ql = netLists_(qb, q);
+    var give = mine.offers.filter(function (x) { return ql.needs.indexOf(x) >= 0; }), take = ql.offers.filter(function (x) { return mine.needs.indexOf(x) >= 0; });
+    if (!give.length && !take.length) return;
+    var qp = place(q), sameV = mp.village && qp.village === mp.village, sameD = mp.district && qp.district === mp.district;
+    matches.push({ ProjectID: q.ProjectID, OwnerName: q.OwnerName, ProjectName: q.ProjectName, Phone: q.Phone, Sector: qb.Sector || q.BusinessType,
+      Village: qb.Village || q.Location, MentorName: (mentors[q.MentorID] || {}).MentorName || '', ChainRole: qb.ChainRole || qb.ChainRoleSuggested || '',
+      give: give, take: take, sameVillage: !!sameV, confirmed: ql.confirmed,
+      score: 10 * (give.length + take.length) + (sameV ? 8 : sameD ? 3 : 0) + (ql.confirmed ? 2 : 0) + (give.concat(take).some(function (x) { return x !== C.NET_MARKET; }) ? 5 : 0) });
+  });
+  matches.sort(function (a, b) { return b.score - a.score || String(a.OwnerName).localeCompare(String(b.OwnerName)); });
+  var links = DB.all('DB_NetLinks').filter(function (l) { return l.SupplierID === projectId || l.BuyerID === projectId; }).map(function (l) {
+    var other = byId[l.SupplierID === projectId ? l.BuyerID : l.SupplierID] || {};
+    var o = {}; Object.keys(l).forEach(function (k) { o[k] = l[k]; });
+    o.iSupply = l.SupplierID === projectId; o.OtherID = other.ProjectID || ''; o.OtherOwner = other.OwnerName || ''; o.OtherProject = other.ProjectName || ''; o.OtherPhone = other.Phone || '';
+    o.OtherMentor = (mentors[other.MentorID] || {}).MentorName || ''; return o; })
+    .sort(function (a, b) { return String(b.CreatedAt).localeCompare(String(a.CreatedAt)); });
+  return { projectId: projectId, offers: mine.offers, needs: mine.needs, confirmed: mine.confirmed, by: str_(myB.NetBy), at: str_(myB.NetAt),
+    village: myB.Village || me.Location || '', items: C.NET_ITEMS, market: C.NET_MARKET, statuses: C.NET_STATUSES, matches: matches.slice(0, 60), total: matches.length, links: links };
+}
+function apiSaveNetItems(o) {
+  o = o || {};
+  return DB.withLock(function () {
+    var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === o.projectId; })[0];
+    if (!p) throw AppError('المشروع غير موجود');
+    var off = netSplit_((o.offers || []).join('،')), need = netSplit_((o.needs || []).join('،'));
+    var patch = { Offers: off.join('، '), Needs: need.join('، '), NetBy: str_(o.by) || DB.user(), NetAt: DB.now() };
+    var b = DB.all('DB_ProjectBaseline').filter(function (x) { return x.ProjectID === p.ProjectID; })[0];
+    if (b) DB.update('DB_ProjectBaseline', 'BaselineID', b.BaselineID, patch);
+    else { var row = { BaselineID: p.ProjectID, ProjectID: p.ProjectID, DataType: p.DataType, CreatedAt: DB.now() }; Object.keys(patch).forEach(function (k) { row[k] = patch[k]; }); DB.insert('DB_ProjectBaseline', [row]); }
+    var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
+    DB.insert('DB_SessionHistory', [log_(lg, p.ProjectID, str_(o.sessionId), 'تحديث قوائم التشبيك', 'Baseline', p.ProjectID, 'بيقدّم: ' + patch.Offers + ' | محتاج: ' + patch.Needs, p.DataType)]);
+    return apiNetMatches(p.ProjectID);
+  });
+}
+/** Records an opportunity: supplierId supplies buyerId with item. The same open pair+item is never recorded twice. */
+function apiAddNetLink(o) {
+  o = o || {};
+  return DB.withLock(function () {
+    var P = index_(DB.all('DB_Projects'), 'ProjectID'), s = P[o.supplierId], b = P[o.buyerId], me = P[o.projectId];
+    if (!s || !b || !me || s === b) throw AppError('المشروع غير موجود');
+    var item = str_(o.item); if (!item) throw AppError('حدد المنتج أو الخدمة');
+    var dup = DB.all('DB_NetLinks').filter(function (l) { return l.SupplierID === s.ProjectID && l.BuyerID === b.ProjectID && l.Item === item && l.Status !== 'غير مناسبة'; })[0];
+    if (dup) return apiNetMatches(me.ProjectID);
+    var now = DB.now(), by = str_(o.by) || DB.user();
+    var row = { LinkID: nextId_('DB_NetLinks', 'LinkID', 'NL-', 5)(), SupplierID: s.ProjectID, BuyerID: b.ProjectID, Item: item, Status: C.NET_STATUSES[0], Note: str_(o.note),
+      RecordedFor: me.ProjectID, SessionID: str_(o.sessionId), MentorID: str_(o.mentorId) || me.MentorID, CreatedBy: by, CreatedAt: now, UpdatedBy: by, UpdatedAt: now, DataType: me.DataType };
+    DB.insert('DB_NetLinks', [row]);
+    var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
+    DB.insert('DB_SessionHistory', [log_(lg, me.ProjectID, row.SessionID, 'تسجيل فرصة تشبيك', 'NetLink', row.LinkID, s.ProjectID + ' ← ' + item + ' → ' + b.ProjectID, me.DataType)]);
+    return apiNetMatches(me.ProjectID);
+  });
+}
+function apiUpdateNetLink(o) {
+  o = o || {};
+  if (o.status !== undefined && C.NET_STATUSES.indexOf(str_(o.status)) < 0) throw AppError('حالة غير معروفة');
+  return DB.withLock(function () {
+    var l = DB.all('DB_NetLinks').filter(function (x) { return x.LinkID === o.linkId; })[0];
+    if (!l) throw AppError('الفرصة غير موجودة');
+    var patch = { UpdatedBy: str_(o.by) || DB.user(), UpdatedAt: DB.now() };
+    if (o.status !== undefined) patch.Status = str_(o.status);
+    if (o.note !== undefined) patch.Note = str_(o.note);
+    DB.update('DB_NetLinks', 'LinkID', l.LinkID, patch);
+    var pid = str_(o.projectId) || l.RecordedFor, lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
+    DB.insert('DB_SessionHistory', [log_(lg, pid, str_(o.sessionId), 'تحديث فرصة تشبيك', 'NetLink', l.LinkID, (patch.Status || l.Status) + (o.note !== undefined ? ' — ' + patch.Note : ''), l.DataType)]);
+    return apiNetMatches(pid);
+  });
+}
+
 function apiStartSession(projectId, mentorId, sessionDate) {
   return DB.withLock(function () {
     var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === projectId; })[0];
@@ -1298,7 +1421,15 @@ function apiSessionSheet(sessionId) {
       return { name: r.RoutineName, freq: lr.FrequencyText || freqText_(r.FrequencyCode), when: str_(r.WhenWhere), note: str_(r.CustomNote),
         steps: (L.rsteps[r.RoutineID] || []).map(function (x) { return { title: str_(x.StepTitle), text: str_(x.Instruction) }; }) }; });
   return { project: str_(p.OwnerName) || str_(p.ProjectName), projectName: str_(p.OwnerName) && str_(p.ProjectName) ? str_(p.ProjectName) : '',
-    mentor: mentor.MentorName || '', sessionNo: s.SessionNo, sessionDate: s.SessionDate, nextSession: s.PlanEnd, tasks: tasks, routines: routines };
+    mentor: mentor.MentorName || '', sessionNo: s.SessionNo, sessionDate: s.SessionDate, nextSession: s.PlanEnd, tasks: tasks, routines: routines, net: netForSheet_(s) };
+}
+/** Open opportunities of the project, for the printed plan (those recorded up to this session). */
+function netForSheet_(s) {
+  var P = index_(DB.all('DB_Projects'), 'ProjectID'), cut = str_(s.SavedAt || s.UpdatedAt) || '9';
+  return DB.all('DB_NetLinks').filter(function (l) { return (l.SupplierID === s.ProjectID || l.BuyerID === s.ProjectID) && l.Status !== 'غير مناسبة' && l.Status !== 'تعامل فعلي' &&
+      (l.SessionID === s.SessionID || String(l.CreatedAt) <= cut); })
+    .map(function (l) { var mine = l.SupplierID === s.ProjectID, o = P[mine ? l.BuyerID : l.SupplierID] || {};
+      return { item: l.Item, dir: mine ? 'توريد إلى' : 'شراء من', other: str_(o.OwnerName) || str_(o.ProjectName), phone: str_(o.Phone), status: l.Status, note: str_(l.Note) }; });
 }
 
 function dt_(d) { return '<bdi dir="ltr">' + esc_(d) + '</bdi>'; }
@@ -1368,6 +1499,11 @@ function sheetBody_(d) {
       SHEET_DAYS_.map(function () { return '<td class="d">' + cb + '</td>'; }).join('') + '</tr>');
   });
   o.push('</tbody></table>');
+  if (!blank && d.net && d.net.length) {
+    o.push('<div class="sec"><span class="pill">فرص التشبيك</span><span class="note">مشروعات من البرنامج ممكن تتعامل معاها.</span></div>');
+    o.push('<table class="g"><thead><tr><th>الفرصة</th><th>المشروع</th><th style="width:30mm">التليفون</th><th style="width:24mm">الحالة</th></tr></thead><tbody>' + d.net.map(function (x) {
+      return '<tr><td><b>' + esc_(x.dir) + '</b> — ' + esc_(x.item) + (x.note ? '<div style="color:#666;font-size:8.8pt">' + esc_(x.note) + '</div>' : '') + '</td><td>' + esc_(x.other) + '</td><td>' + dt_(x.phone) + '</td><td>' + esc_(x.status) + '</td></tr>'; }).join('') + '</tbody></table>');
+  }
   o.push('<div class="ft">' + (A.art ? '<img src="' + A.art + '" alt="">' : '<span></span>') +
     '<div class="nx"></div></div>');
   o.push('</div>');
@@ -1636,7 +1772,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

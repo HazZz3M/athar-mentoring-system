@@ -550,6 +550,13 @@ function coachPickBox(id){var c=(S.coachNames||[]).filter(function(x){return x.C
   modal('<h3 style="margin-top:0">'+esc(c.CoachName||'')+'</h3><input type="hidden" id="coId" value="'+esc(id)+'"><label class="f">كلمة السر</label><input id="coPw" type="password" class="inp" style="width:100%" autocomplete="current-password"><div id="coErr" class="sm" style="color:var(--bad);min-height:18px;margin-top:4px"></div>'+
     '<div class="row" style="justify-content:flex-end"><button class="btn ghost" data-act="closeModal">إلغاء</button><button class="btn" data-act="coachLogin">دخول</button></div>');
   setTimeout(function(){var i=document.getElementById('coPw');if(i){i.focus();i.addEventListener('keydown',function(e){if(e.key==='Enter')coachLogin();});}},50);}
+function coachEnter(id,pw){run(call('coachLogin',id,pw),'دخول…').then(function(r){lsSet('athar_coach',r.token);lsSet('athar_coach_last',id);closeModal();S.mentorId='';document.body.classList.add('coachm');loadCoach();});}
+function coachPwBox(){var has=S.coach&&S.coach.HasPassword;modal('<h3 style="margin-top:0">'+(has?'تغيير كلمة السر':'عمل كلمة سر')+'</h3><div class="sm mut" style="margin-bottom:8px">'+(has?'':'حسابك دلوقتي بيفتح من غير كلمة سر. ')+'بعد الحفظ، الدخول باسمك هيطلب كلمة السر دي.</div>'+
+  '<label class="f">كلمة السر الجديدة</label><input id="cpw1" type="password" class="inp" style="width:100%" autocomplete="new-password"><label class="f">اكتبها تاني</label><input id="cpw2" type="password" class="inp" style="width:100%" autocomplete="new-password">'+
+  '<div id="cpwErr" class="sm" style="color:var(--bad);min-height:18px;margin-top:4px"></div><div class="row" style="justify-content:flex-end"><button class="btn ghost" data-act="closeModal">إلغاء</button><button class="btn" data-act="coachPwSave">حفظ</button></div>');}
+function coachPwSave(){var a=(document.getElementById('cpw1')||{}).value||'',b=(document.getElementById('cpw2')||{}).value||'',er=document.getElementById('cpwErr');
+  if(a.length<4){if(er)er.textContent='كلمة السر لازم ٤ حروف أو أرقام على الأقل';return;}if(a!==b){if(er)er.textContent='الكلمتين مش زي بعض';return;}
+  run(call('coachSetPassword',a),'حفظ كلمة السر…').then(function(r){lsSet('athar_coach',r.token);if(S.coach)S.coach.HasPassword=true;closeModal();toast('اتحفظت كلمة السر');render();});}
 function coachLogin(){var id=(document.getElementById('coId')||{}).value,pw=(document.getElementById('coPw')||{}).value;if(!pw)return;var er=document.getElementById('coErr');if(er)er.textContent='جارٍ التحقق…';
   call('coachLogin',id,pw).then(function(r){lsSet('athar_coach',r.token);lsSet('athar_coach_last',id);closeModal();S.mentorId='';document.body.classList.add('coachm');loadCoach();},function(e){if(er)er.textContent=String(e&&e.message||e);});}
 function coachLogout(){lsSet('athar_coach','');S.welcomeRole='coach';S.coachNames=null;S.coach=null;S.ch=null;document.body.classList.remove('coachm');S.view='home';render();}
@@ -558,7 +565,7 @@ function loadCoach(){S.view='coach';S.cq=S.cq||'';S.cm=S.cm||'';var had=!!S.ch;i
 function vCoachHome(){var H=S.ch;if(!H)return '<div class="card">جارٍ التحميل…</div>';var q=normAr(S.cq||'');
   var list=H.projects.filter(function(p){return (!S.cm||p.MentorID===S.cm)&&(!q||normAr(p.OwnerName+' '+p.ProjectName+' '+p.Location).indexOf(q)>=0)})
     .sort(function(a,b){return String(a.LastVisitDate||'').localeCompare(String(b.LastVisitDate||''))||String(a.OwnerName).localeCompare(String(b.OwnerName),'ar')});
-  var h='<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">مشروعات المنتورز اللي بتتابعهم ('+H.projects.length+')</h2><div class="sm mut">الأقدم في الزيارة الأول. تقارير المنتورز للقراية بس، وزياراتك بتتسجل منفصلة.</div></div><button class="btn sm ghost" data-act="coachLogout">خروج</button></div>'+
+  var h='<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">مشروعات المنتورز اللي بتتابعهم ('+H.projects.length+')</h2><div class="sm mut">الأقدم في الزيارة الأول. تقارير المنتورز للقراية بس، وزياراتك بتتسجل منفصلة.</div></div><button class="btn sm sec" data-act="coachPw">'+(H.coach.HasPassword?'تغيير كلمة السر':'عمل كلمة سر')+'</button><button class="btn sm ghost" data-act="coachLogout">خروج</button></div>'+
     '<div style="margin-top:8px"><span class="chip'+(!S.cm?' on':'')+'" data-act="coachM" data-v="">كل المنتورز</span>'+H.mentors.map(function(m){return '<span class="chip'+(S.cm===m.MentorID?' on':'')+'" data-act="coachM" data-v="'+esc(m.MentorID)+'">'+esc(m.MentorName)+'</span>'}).join('')+'</div>'+
     '<input type="text" data-act="coachQ" value="'+esc(S.cq||'')+'" placeholder="ابحث باسم صاحب المشروع أو القرية" style="margin-top:8px"></div>';
   if(!H.mentors.length)return h+'<div class="card mut">مفيش منتورز متحددين ليك لسه — كلم المنسق.</div>';
@@ -621,7 +628,7 @@ function coachesRender(){var L=S.coaches||[],ms=S.boot.mentors.filter(function(m
       (e.CoachID?'<label class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="coA"'+(e.Active==='لا'?'':' checked')+'> نشط</label>':'')+
       '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-act="coCancel">رجوع</button><button class="btn" data-act="coSave">حفظ</button></div>';}
   else if(S.coProj)h=vCoProj();
-  else{h+=(L.length?L.map(function(c){var mm=String(c.MentorIDs||'').split(',').filter(Boolean);return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(c.CoachName)+(c.Active==='لا'?' <span class="tag gray">موقوف</span>':'')+(c.HasPassword?'':' <span class="tag warn">من غير كلمة سر</span>')+'</b>'+
+  else{h+=(L.length?L.map(function(c){var mm=String(c.MentorIDs||'').split(',').filter(Boolean);return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(c.CoachName)+(c.Active==='لا'?' <span class="tag gray">موقوف</span>':'')+(c.HasPassword?' <span class="tag ok">بكلمة سر</span>':' <span class="tag gray">بيدخل من غير كلمة سر</span>')+'</b>'+
       '<button class="btn sm sec" data-act="coProj" data-v="'+esc(c.CoachID)+'">'+ico('list')+' المشاريع ('+(c.ProjectIDs||[]).length+')</button><button class="btn sm sec" data-act="coOpen" data-v="'+esc(c.CoachID)+'">'+ico('edit')+' تعديل</button></div>'+
       (mm.length?'<div class="sm mut">بيتابع كل مشاريع: '+mm.map(function(id){return esc((mn[id]||{}).MentorName||id)}).join('، ')+'</div>':'')+'</div>'}).join(''):'<div class="mut">مفيش كوتشز لسه.</div>')+
       '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-act="closeModal">إغلاق</button><button class="btn" data-act="coOpen" data-v="">+ كوتش جديد</button></div>';}
@@ -1641,7 +1648,8 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   rmx:function(){el.closest('.rmrow').classList.toggle('open')},
   jumpErr:function(){jumpTo(v)},appReload:function(){appReload()},
   home:function(){if(S.view==='ss'&&S.dirty)saveDraft(true);S.view='home';S.ctx=null;S.d=null;S.plan=null;refreshHome()},
-  welcomeRole:function(){S.welcomeRole=v;if(v==='coach')S.coachNames=null;render()},coachPick:function(){coachPickBox(v)},
+  welcomeRole:function(){S.welcomeRole=v;if(v==='coach')S.coachNames=null;render()},coachPick:function(){var c=(S.coachNames||[]).filter(function(x){return x.CoachID===v})[0]||{};if(c.HasPassword)coachPickBox(v);else coachEnter(v,'');},
+  coachPw:coachPwBox,coachPwSave:coachPwSave,
   changeMentor:function(){S.welcomeRole='mentor';S.mentorId='';lsSet('athar_mentor','');S.view='home';render()},
   advLogin:function(){advLogin()},
   uiMode:function(){if(S.mode==='simple'&&!lsGet('athar_adv')){advLoginBox();return;}if((S.view==='ss'||S.view==='session')&&S.ctx&&S.dirty)saveDraft(true);S.mode=S.mode==='simple'?'adv':'simple';lsSet('athar_mode',S.mode);S.ctx=null;S.d=null;S.plan=null;if(S.mode==='simple'){S.view='home';refreshHome();}else go('projects');},

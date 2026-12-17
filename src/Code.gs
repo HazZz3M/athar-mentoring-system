@@ -114,7 +114,7 @@ function api(fn, argsJson) {
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
     ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger; ext.supaWho = function () { var o = { effective: '', scopes: '' }; try { o.effective = Session.getEffectiveUser().getEmail(); } catch (e) { o.effective = 'ERR ' + e.message; } try { o.auth = String(ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus()); } catch (e) { o.auth = 'ERR ' + e.message; } return o; };
-    ext.coachLogin = apiCoachLogin; ext.baselineSheetRows = baselineSheetRows_;
+    ext.coachLogin = apiCoachLogin; ext.coachSetPassword = apiCoachSetPassword; ext.baselineSheetRows = baselineSheetRows_;
     COACH_ = coachFromToken_();
     if (['coachHome', 'coachProject', 'coachSaveVisit'].indexOf(fn) >= 0 && !COACH_)
       throw Object.assign(AppError('سجّل الدخول ككوتش من تاني.'), { details: ['COACH_AUTH'] });
@@ -396,12 +396,23 @@ function coachFromToken_() {
   var t = String(COACH_TOKEN_ || ''), id = t.split('.')[0];
   if (!id) return null;
   var c = coachById_(id);
-  return c && c.Active !== C.NO && c.PwHash && coachToken_(c) === t ? c : null;
+  return c && c.Active !== C.NO && coachToken_(c) === t ? c : null;
+}
+/** The signed-in coach sets or changes his own password; the page gets a new pass. */
+function apiCoachSetPassword(pw) {
+  var c = coachFromToken_();
+  if (!c) throw Object.assign(AppError('سجّل الدخول ككوتش من تاني.'), { details: ['COACH_AUTH'] });
+  if (str_(pw).length < 4) throw AppError('كلمة السر لازم ٤ حروف أو أرقام على الأقل');
+  var h = coachHash_(pw);
+  DB.withLock(function () { DB.update('DB_Coaches', 'CoachID', c.CoachID, { PwHash: h, UpdatedAt: DB.now() }); });
+  c.PwHash = h;
+  return { token: coachToken_(c) };
 }
 function apiCoachLogin(coachId, pw) {
   var c = coachById_(str_(coachId));
   Utilities.sleep(400);
-  if (!c || c.Active === C.NO || !c.PwHash || coachHash_(pw) !== c.PwHash) throw AppError('الاسم أو كلمة السر غير صحيحة');
+  // no password yet → the coach enters with the name only (and can set one from inside)
+  if (!c || c.Active === C.NO || (str_(c.PwHash) && coachHash_(pw) !== c.PwHash)) throw AppError('الاسم أو كلمة السر غير صحيحة');
   return { token: coachToken_(c), coach: coachPublic_(c) };
 }
 /** «استيراد بيانات الاستبيان» tab of the database sheet → rows for apiImportBaseline (same columns as the template). */

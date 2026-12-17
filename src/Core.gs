@@ -690,7 +690,7 @@ function coachProjects_(c) { return DB.all('DB_Projects').filter(function (p) { 
 function coachCan_(c, projectId) { return DB.all('DB_Projects').some(function (p) { return p.ProjectID === projectId && coachHas_(c, p); }); }
 function coachPublic_(c) { return { CoachID: c.CoachID, CoachName: c.CoachName, Phone: c.Phone, Email: c.Email, MentorIDs: c.MentorIDs, Active: c.Active, HasPassword: !!str_(c.PwHash) }; }
 /** The names on the coaches' sign-in screen. */
-function apiCoachNames() { return DB.all('DB_Coaches').filter(function (c) { return c.Active !== C.NO; }).map(function (c) { return { CoachID: c.CoachID, CoachName: c.CoachName }; }); }
+function apiCoachNames() { return DB.all('DB_Coaches').filter(function (c) { return c.Active !== C.NO; }).map(function (c) { return { CoachID: c.CoachID, CoachName: c.CoachName, HasPassword: !!str_(c.PwHash) }; }); }
 /** Coach home: the projects of the mentors this coach follows, with the latest mentor session and coach visit. */
 function apiCoachHome() {
   var c = COACH_; if (!c) throw AppError('سجّل الدخول ككوتش');

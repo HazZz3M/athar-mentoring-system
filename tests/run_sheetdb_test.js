@@ -177,6 +177,12 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   const cv = post({ fn: 'coachSaveVisit', args: [{ projectId: pr.data.ProjectID, summary: 'زيارة ميدانية', numbers: [] }], coach: ct });
   ok(cv.ok && cv.data.length === 1 && cv.data[0].CoachName === 'كوتش تجربة', 'field visit saved');
   ok(!post({ fn: 'coachProject', args: ['NOT-MINE'], coach: ct }).ok, 'a project outside his mentors is refused');
+  const co2 = post({ fn: 'saveCoach', args: [{ CoachName: 'كوتش بدون كلمة سر', MentorIDs: [m.data.MentorID] }], adv: tok.data }).data.filter(c => c.CoachName === 'كوتش بدون كلمة سر')[0];
+  const t2 = post({ fn: 'coachLogin', args: [co2.CoachID, ''] });
+  ok(t2.ok && post({ fn: 'coachHome', args: [], coach: t2.data.token }).ok, 'a coach without a password enters with the name only');
+  const t3 = post({ fn: 'coachSetPassword', args: ['5678'], coach: t2.data.token });
+  ok(t3.ok && !post({ fn: 'coachHome', args: [], coach: t2.data.token }).ok && post({ fn: 'coachHome', args: [], coach: t3.data.token }).ok, 'setting a password: old pass stops, new pass works');
+  ok(!post({ fn: 'coachLogin', args: [co2.CoachID, ''] }).ok && post({ fn: 'coachLogin', args: [co2.CoachID, '5678'] }).ok, 'after that the password is needed');
   ok(post({ fn: 'nope', args: [] }).ok === false && post({}).ok === false, 'unknown or empty requests are refused');
   const anon = post({ fn: 'bootstrap', args: [] });
   ok(anon.data.user !== 'mentor@athareg.com', 'a web visitor who has not picked a name is never taken for the script owner (got ' + anon.data.user + ')');

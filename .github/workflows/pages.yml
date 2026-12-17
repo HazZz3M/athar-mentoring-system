@@ -3,7 +3,7 @@ name: Publish mentors' app (GitHub Pages)
 on:
   push:
     branches: [main]
-    paths: ["src/Index.html", "pages.config.json", "tools/build_pages.js", ".github/workflows/pages.yml"]
+    paths: ["src/**", "edge/**", "pages.config.json", "tools/build_pages.js", "tools/build_edge.js", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: 20
       - name: Build page from src/Index.html
-        run: node tools/build_pages.js _site
+        run: node tools/build_pages.js _site && node tools/build_edge.js _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

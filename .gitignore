@@ -7,3 +7,4 @@ tests/db_after_tests.json
 tests/plan_sample.html
 node_modules/
 _site/
+edge/engine.mjs

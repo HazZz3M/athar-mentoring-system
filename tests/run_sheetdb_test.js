@@ -63,7 +63,7 @@ const ctx = {
   ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ t, setMimeType() { return this; }, getContent() { return this.t; } }) }
 };
 vm.createContext(ctx);
-for (const f of ['Schema.gs', 'Core.gs', 'SheetDb.gs', 'TestData.gs', 'Assets.gs', 'Code.gs', 'Rename.gs']) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f });
+for (const f of ['Schema.gs', 'Core.gs', 'SheetDb.gs', 'TestData.gs', 'Assets.gs', 'Code.gs', 'Rename.gs', 'SupaSync.gs']) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f });
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  ✗', m); } };
 
 vm.runInContext('setupSystem()', ctx);

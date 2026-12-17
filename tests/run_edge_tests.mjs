@@ -1,0 +1,121 @@
+/* The Supabase server's engine (edge/engine.mjs) driven the way edge/server.ts drives it — load what is needed, run,
+   load more and run again, write in one go — against an in-memory store, compared step by step with the plain
+   in-memory adapter used by the other tests. Usage: node tools/build_edge.js && node tests/run_edge_tests.mjs */
+import fs from 'fs'; import path from 'path'; import vm from 'vm'; import { createHash, randomUUID } from 'crypto';
+import { fileURLToPath } from 'url';
+const here = path.dirname(fileURLToPath(import.meta.url)), SRC = path.join(here, '..', 'src');
+const { ENGINE_SRC } = await import(path.join(here, '..', 'edge', 'engine.mjs'));
+const lib = JSON.parse(fs.readFileSync(path.join(here, 'library.json'), 'utf8'));
+const CLOCK = () => new Date('2026-11-16T08:00:00Z');   // 10:00 in Cairo
+console.error = () => {};   // the API logs every refused call
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  ✗ FAIL:', m); } };
+
+// ---- the reference: the same files on the plain in-memory adapter
+const X = { console, JSON, Math, Date, Object, Array, String, Number, RegExp, Error, isNaN, Intl };
+vm.createContext(X);
+for (const f of ['Schema.gs', 'Core.gs', 'TestData.gs', 'Assets.gs']) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), X, { filename: f });
+vm.runInContext(fs.readFileSync(path.join(here, 'MemoryDb.js'), 'utf8'), X);
+X.DB = X.MemoryDb(JSON.parse(JSON.stringify(lib)), { clock: () => new Date(CLOCK().getTime() + 2 * 3600000), user: 'منار' });   // MemoryDb prints UTC; the edge prints Cairo time
+const ref = (fn, args) => { const m = { bootstrap: 'apiBootstrap', createMentor: 'apiCreateMentor', createProject: 'apiCreateProject', startSession: 'apiStartSession', saveDraft: 'apiSaveDraft',
+  getDraft: 'apiGetDraft', finalize: 'apiFinalizeSession', reopenSession: 'apiReopenSession', discardDraft: 'apiDiscardDraft', listProjects: 'apiListProjects', listSessions: 'apiListSessions', journey: 'apiGetJourney' }[fn];
+  X.__args = args; return JSON.parse(JSON.stringify(vm.runInContext(m + '.apply(null, __args)', X))); };
+
+// ---- the edge engine on an in-memory "Postgres"
+const HOST = { sha256Bytes: s => Array.from(createHash('sha256').update(s, 'utf8').digest()), uuid: () => randomUUID(), b64: x => Buffer.from(String(x)).toString('base64'), clock: CLOCK };
+const engine = new Function('HOST_', ENGINE_SRC + '\nreturn { runApi: runApi_, SCHEMA: SCHEMA, LIB_TABLES: LIB_TABLES };')(HOST);
+const store = {}, kv = { LIB_VERSION: '7' }; let ord = 0, runs = 0, writesTotal = 0;
+const put = (t, pk, data, heavy) => { (store[t] ||= new Map()).set(pk, { pk, data, heavy, ord: ++ord, deleted: false }); };
+for (const t of Object.keys(lib)) lib[t].forEach((r, i) => put(t, String(Object.values(r)[0] || i) + (t === 'LIB_ActionSteps' || t === 'LIB_RoutineSteps' || t === 'LIB_Lists' ? '#' + i : ''), { ...r }, null));
+const HEAVY = ['DraftJSON', 'UndoJSON'];
+const loadT = (t, heavyAll, pks) => ({ keys: engine.SCHEMA[t] || [], rows: [...(store[t] || new Map()).values()].filter(r => !r.deleted).sort((a, b) => a.ord - b.ord)
+  .map(r => ({ pk: r.pk, data: { ...r.data }, heavy: (heavyAll || (pks || []).includes(r.pk)) ? { ...(r.heavy || {}) } : null })) });
+const plans = {}; const ALLT = ['DB_Mentors', 'DB_Projects', 'DB_Sessions', 'DB_Diagnoses', 'DB_TaskAssignments', 'DB_TaskReviews', 'DB_RoutineAssignments', 'DB_RoutineOccurrences', 'DB_ProjectKPIs', 'DB_KPIValues', 'DB_Evidence', 'DB_SessionHistory', 'DB_ProjectProfiles', 'APP_PrintRequests', 'APP_MentorTaskEdits'];
+function edge(fn, args, user = 'منار', adv = '') {
+  const plan = plans[fn] ||= { tables: new Set(ALLT), heavy: false, lock: false }; const heavyPks = {}; let locked = plan.lock;
+  for (let i = 0; i < 12; i++) {
+    runs++;
+    const tables = {}; for (const t of engine.LIB_TABLES) tables[t] = loadT(t);
+    for (const t of plan.tables) if (!t.startsWith('LIB_')) tables[t] = loadT(t, plan.heavy && t === 'DB_Sessions', heavyPks[t]);
+    const state = { tables, kv: { ...kv }, kvWrites: {}, writes: [], needs: [], locked, heavyAll: plan.heavy ? { DB_Sessions: true } : {}, lib: null, after: {} };
+    const out = engine.runApi(state, { fn, args, user, adv, host: 'test' });
+    if (!state.needs.length) {
+      if (state.writes.length && !locked) throw new Error('write without lock in ' + fn);
+      for (const w of state.writes) {
+        writesTotal++;
+        if (w.op === 'ins') put(w.t, w.pk, { ...w.data }, Object.keys(w.heavy || {}).length ? { ...w.heavy } : null);
+        else if (w.op === 'upd') { const r = store[w.t].get(w.pk); Object.assign(r.data, w.data); if (Object.keys(w.heavy || {}).length) r.heavy = { ...(r.heavy || {}), ...w.heavy }; }
+        else if (w.op === 'del') store[w.t].get(w.pk).deleted = true;
+      }
+      for (const [k, v] of Object.entries(state.kvWrites)) { if (v.val === null) delete kv[k]; else kv[k] = v.val; }
+      return JSON.parse(out);
+    }
+    if (process.env.EDGE_DEBUG) console.log('   need', fn, JSON.stringify(state.needs));
+    for (const n of state.needs) {
+      if (n.table) plan.tables.add(n.table);
+      if (n.lock) { locked = true; plan.lock = true; }
+      if (n.heavy) { (heavyPks[n.heavy] ||= []).push(n.pk); if (heavyPks[n.heavy].length > 3) plan.heavy = true; }
+    }
+  }
+  throw new Error('no convergence ' + fn);
+}
+const strip = o => JSON.parse(JSON.stringify(o, (k, v) => (k === '_row' ? undefined : v)));
+const same = (a, b, m) => { const A = JSON.stringify(strip(a)), B = JSON.stringify(strip(b)); ok(A === B, m + (A === B ? '' : '\n    edge: ' + A.slice(0, 400) + '\n    ref:  ' + B.slice(0, 400))); };
+
+console.log('== Advanced login on the edge');
+const bad = edge('advLogin', ['xx']); ok(!bad.ok && /كلمة السر/.test(bad.error), 'wrong password refused');
+const tok = edge('advLogin', ['Athar@R4G']).data; ok(typeof tok === 'string' && tok.length === 64, 'right password gives the advanced pass');
+ok(!edge('createMentor', [{ MentorName: 'منار محمود' }]).ok, 'creating a mentor needs the advanced pass');
+
+console.log('== The same calls give the same answers as the plain adapter');
+const m1 = edge('createMentor', [{ MentorName: 'منار محمود' }], 'منار', tok); const r1 = ref('createMentor', [{ MentorName: 'منار محمود' }]);
+same(m1.data, r1, 'createMentor');
+const PJ = { ProjectName: 'دواجن', OwnerName: 'سهير حسين', BusinessType: 'دواجن', MentorID: r1.MentorID, Governorate: 'أسيوط', Location: 'البورة', Round: 'R1', StartDate: '2026-10-01' };
+const p1 = edge('createProject', [PJ]); const rp = ref('createProject', [PJ]); same(p1.data, rp, 'createProject');
+const PJ2 = Object.assign({}, PJ, { OwnerName: 'امانى محمد' }); same(edge('createProject', [PJ2]).data, ref('createProject', [PJ2]), 'second project');
+same(edge('listProjects', [{}]).data, ref('listProjects', [{}]), 'listProjects');
+const s1 = edge('startSession', [rp.ProjectID, '', '2026-10-05']); const rs = ref('startSession', [rp.ProjectID, '', '2026-10-05']); same(s1.data, rs, 'startSession');
+const sid = rs.session.SessionID;
+const D = { step: 2, note: 'مسودة', kpiValues: {}, x: 'ن'.repeat(3000) };
+same(edge('saveDraft', [sid, D]).data, ref('saveDraft', [sid, D]), 'saveDraft (big saved page kept apart)');
+same(edge('getDraft', [sid]).data, ref('getDraft', [sid]), 'getDraft brings the saved page back');
+const L = lib;
+const acts = L.LIB_Actions.filter(a => a.ProblemID === 'P-FN01').slice(0, 2), daily = L.LIB_Routines.find(r => r.FrequencyCode === 'DAILY');
+const PF = { Product: 'دواجن', Market: 'الجيران', Marketing: 'واتساب', Operations: 'هي', Finance: 'غير معروف', Team: 'هي', Legal: 'لا', Growth: 'نعم' };
+const P1 = { profile: PF, mode: 'simple', businessResultNote: 'لا يوجد', planEnd: '2026-10-12', diagnosis: { ProblemID: 'P-FN01' }, newTasks: acts.map(a => ({ TaskID: a.TaskID, Deadline: '2026-10-11' })),
+  newRoutines: [{ RoutineID: daily.RoutineID }], kpiValues: [{ KPIID: 'GR01', Value: 5 }], reviews: [], routineReviews: [], draftJSON: JSON.stringify({ note: 'p1' }), printRequest: true };
+same(edge('finalize', [sid, P1]).data, ref('finalize', [sid, P1]), 'finalize session 1');
+const pr = edge('printRequests', []); ok(pr.ok && pr.data.pending.length === 1 && pr.data.pending[0].sid === sid, 'save + print request: listed in «السجلات»');
+ok(edge('printClaim', [pr.data.pending[0].id]).data === true && edge('printClaim', [pr.data.pending[0].id]).data === false, 'a print request is claimed once');
+same(edge('journey', [rp.ProjectID]).data, ref('journey', [rp.ProjectID]), 'journey after session 1');
+const s2 = edge('startSession', [rp.ProjectID, '', '2026-10-12']); const rs2 = ref('startSession', [rp.ProjectID, '', '2026-10-12']); same(s2.data, rs2, 'startSession 2 (open tasks and routines)');
+const sid2 = rs2.session.SessionID;
+const P2 = { profile: PF, mode: 'simple', businessResultNote: 'زادت الطلبات', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة 2' }], newRoutines: [], stopKPIs: ['GR01'],
+  kpiValues: [{ KPIID: 'IN01', Value: 'تم السجل' }], reviews: rs2.openAssignments.map((a, i) => ({ AssignmentID: a.AssignmentID, Status: i ? 'لم تبدأ' : 'مكتملة' })),
+  routineReviews: rs2.routines.map(r => ({ RAID: r.RAID, Decision: 'استمرار', occurrences: r.slots.map(o => ({ ...o, Status: 'تم' })) })), draftJSON: JSON.stringify({ note: 'p2' }) };
+same(edge('finalize', [sid2, P2]).data, ref('finalize', [sid2, P2]), 'finalize session 2 (reviews, routine days, stopped number)');
+same(edge('listSessions', [{}]).data, ref('listSessions', [{}]), 'records list');
+same(edge('reopenSession', [sid2]).data, ref('reopenSession', [sid2]), 'reopen session 2');
+same(edge('getDraft', [sid2]).data, ref('getDraft', [sid2]), 'reopened draft = the page as it was');
+same(edge('journey', [rp.ProjectID]).data, ref('journey', [rp.ProjectID]), 'reopen undid everything session 2 wrote');
+same(edge('finalize', [sid2, P2]).data, ref('finalize', [sid2, P2]), 'saved again');
+const s3 = edge('startSession', [rp.ProjectID, '', '2026-10-19']); ref('startSession', [rp.ProjectID, '', '2026-10-19']);
+same(edge('discardDraft', [s3.data.session.SessionID]).data, ref('discardDraft', [s3.data.session.SessionID]), 'empty draft thrown away');
+same(edge('listProjects', [{}]).data, ref('listProjects', [{}]), 'project list at the end');
+const b = edge('bootstrap', [{}]); ok(b.ok && b.data.library && b.data.library.LIB_Actions.length === L.LIB_Actions.length && b.data.advOk === false, 'bootstrap sends the library');
+ok(edge('bootstrap', [{ libVersion: '7' }]).data.library === null, 'library not sent again when the page has this version');
+
+console.log('== Heartbeat and time alert (cache in kv)');
+edge('sessionPing', [{ sid: sid2, mentor: 'منار', owner: 'سهير', no: 2, elapsed: 600000 }]);
+const open = edge('openSessionsNow', [], 'حازم', tok).data; ok(open.length === 1 && open[0].sid === sid2 && Math.abs(open[0].now - open[0].start - 600000) < 5000, 'open session listed with its time');
+edge('nudgeSession', [{ sid: sid2, silent: true }], 'حازم', tok); ok(edge('sessionPing', [{ sid: sid2, elapsed: 1 }]).data.nudge.silent === true, 'the alert reaches the page');
+
+console.log('== Mentor task edits');
+const te = edge('saveMentorTaskEdit', [{ mentorId: r1.MentorID, taskId: acts[0].TaskID, name: 'اسمي', steps: [{ title: 'أ', text: 'ب' }] }]);
+ok(te.ok && te.data[acts[0].TaskID].name === 'اسمي', 'saved'); ok(edge('mentorTaskEdits', [r1.MentorID]).data[acts[0].TaskID].steps[0].text === 'ب', 'read back');
+ok(Object.keys(edge('saveMentorTaskEdit', [{ mentorId: r1.MentorID, taskId: acts[0].TaskID, reset: true }]).data).length === 0, 'reset removes it');
+
+console.log('== Second call of the same kind runs once (what it needs is remembered)');
+let before = runs; edge('listProjects', [{}]); ok(runs - before === 1, 'listProjects ran once');
+before = runs; edge('getDraft', [sid2]); ok(runs - before <= 2, 'getDraft ran at most twice (' + (runs - before) + ')');
+console.log(`\nEDGE RESULT: ${pass} passed, ${fail} failed  (runs ${runs}, writes ${writesTotal})`);
+process.exit(fail ? 1 : 0);

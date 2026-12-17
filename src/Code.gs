@@ -7,6 +7,8 @@ var DB = null;
 var REQUEST_USER_ = '';   // mentor chosen on the GitHub Pages app (no sign-in): used for «CreatedBy» and the history log
 var ADV_TOKEN_ = '';   // advanced-mode pass sent by the page (see advOk_)
 var WEB_REQUEST_ = false; // true inside doPost: never fall back to the script owner's account as «the user»
+// what the Apps Script still does itself after the switch (Google Drive and the sheets)
+var SUPA_LOCAL_FNS_ = ['uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
 var APP_TITLE = 'أثر — نظام المنتورينج ومتابعة الأداء';
 
 function useSheets_() { DB = SheetDb_(); resetLibCache_(); return DB; }
@@ -50,6 +52,18 @@ function doGet(e) {
 function doPost(e) {
   var body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) { body = {}; }
+  // Supabase server → «copy the changes into the sheets»
+  if (body.fn === 'supaSync') {
+    var c0 = supaProps_(), res = { ok: false };
+    if (c0.key && body.key === c0.key) { try { useSheets_(); res = { ok: true, data: supaSync_() }; } catch (x) { res = { ok: false, error: String(x && x.message || x) }; } }
+    return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
+  }
+  // once Supabase is live, a page still pointing here (not updated yet) is served by the Supabase server
+  var cs = supaProps_();
+  if (cs.mode === 'live' && cs.edge && SUPA_LOCAL_FNS_.indexOf(String(body.fn)) < 0) {
+    var fw = UrlFetchApp.fetch(cs.edge, { method: 'post', contentType: 'text/plain', payload: e.postData.contents, muteHttpExceptions: true });
+    return ContentService.createTextOutput(fw.getContentText()).setMimeType(ContentService.MimeType.JSON);
+  }
   WEB_REQUEST_ = true;
   REQUEST_USER_ = String(body.user || '').slice(0, 120);
   ADV_TOKEN_ = String(body.adv || '').slice(0, 200);
@@ -90,7 +104,7 @@ function api(fn, argsJson) {
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
-    ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened;
+    ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger;
     if (WEB_REQUEST_ && advOnly_(fn, args) && !advOk_())
       throw Object.assign(AppError('الوضع المتقدم محمي بكلمة سر — حدّث الصفحة واستخدم الوضع البسيط، أو ادخل الوضع المتقدم بكلمة السر.'), { details: ['ADV_AUTH'] });
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
@@ -204,12 +218,12 @@ function tidyProjectFolders_() {
  */
 function apiUploadFile(o) {
   o = o || {};
-  var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === o.projectId; })[0];
+  var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === o.projectId; })[0] || (o._project && o._project.ProjectID === o.projectId ? o._project : null);
   if (!p) throw AppError('المشروع غير موجود');
   var bytes = Utilities.base64Decode(String(o.data || ''));
   if (!bytes.length) throw AppError('الملف فارغ');
   if (bytes.length > FILES_MAX_MB * 1024 * 1024) throw AppError('حجم الملف أكبر من ' + FILES_MAX_MB + ' ميجابايت');
-  var s = o.sessionId ? DB.all('DB_Sessions').filter(function (x) { return x.SessionID === o.sessionId; })[0] : null;
+  var s = o.sessionId ? DB.all('DB_Sessions').filter(function (x) { return x.SessionID === o.sessionId; })[0] || (o._session && o._session.SessionID === o.sessionId ? o._session : null) : null;
   var orig = str_(o.name).replace(/[\\/]/g, '-').slice(0, 120) || 'ملف';
   var name = [s ? 'جلسة ' + s.SessionNo : '', Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'), str_(o.label).slice(0, 60), orig]
     .filter(function (x) { return x; }).join(' — ');
@@ -357,7 +371,7 @@ function advOk_() { return !!ADV_TOKEN_ && ADV_TOKEN_ === advToken_(); }
 function advOnly_(fn, args) {
   if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
   return ['movePage', 'alignSessionMentors', 'createMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
-    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened'].indexOf(fn) >= 0;
+    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger'].indexOf(fn) >= 0;
 }
 function apiAdvLogin(pw) {
   var want = PropertiesService.getScriptProperties().getProperty('ADV_PW_HASH') || ADV_DEFAULT_HASH_;

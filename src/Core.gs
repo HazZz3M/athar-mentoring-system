@@ -35,6 +35,8 @@ C.PROFILE = [
   ['Team', 'الإدارة والفريق', 'من يتخذ القرار؟ ومن يساعد في العمل؟'],
   ['Legal', 'القانوني والتراخيص', 'هل يوجد سجل تجاري أو تراخيص؟ وما الناقص؟'],
   ['Growth', 'النمو والشراكات', 'هل توجد شراكات أو فرص توسع قريبة؟']];
+/** The project's place in the value chain (used to link producers with traders). */
+C.CHAIN_ROLES = ['منتج', 'تاجر أو موزّع', 'منتج وتاجر', 'مقدم خدمة'];
 C.PROFILE_KEYS = C.PROFILE.map(function (a) { return a[0]; });
 C.CLOSING_DECISIONS = [C.DEC_DONE, C.DEC_CANCEL, C.DEC_SPLIT];
 C.ORIGIN_EDITED = 'جديدة (معدّلة من المنتور)';
@@ -288,7 +290,9 @@ function apiGetJourney(projectId) {
   };
   p.MentorName = (mentors[p.MentorID] || {}).MentorName || '';
   stats.stableRoutines = ras.filter(function (r) { return r.stable && r.Status === C.RS_ACTIVE; }).length;
-  return { project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, stats: stats, evidence: evid };
+  var base = DB.all('DB_ProjectBaseline').filter(function (b) { return b.ProjectID === projectId; })[0] || null;
+  return { project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, stats: stats, evidence: evid,
+    baseline: base, profileNow: latestProfile_(projectId), profileAspects: C.PROFILE, chainRoles: C.CHAIN_ROLES };
 }
 
 /* ------------------------------------------------------------------ session start / draft */
@@ -352,6 +356,24 @@ function latestProfile_(projectId) {
   var o = { SessionNo: r.SessionNo, SessionID: r.SessionID, values: {} };
   C.PROFILE_KEYS.forEach(function (k) { o.values[k] = str_(r[k]); });
   return o;
+}
+
+/** Confirms (or changes) the project's role in the value chain. One baseline row per project; created if the survey had none. */
+function apiSetChainRole(o) {
+  o = o || {};
+  var role = str_(o.role);
+  if (role && C.CHAIN_ROLES.indexOf(role) < 0) throw AppError('دور غير معروف');
+  return DB.withLock(function () {
+    var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === o.projectId; })[0];
+    if (!p) throw AppError('المشروع غير موجود');
+    var b = DB.all('DB_ProjectBaseline').filter(function (x) { return x.ProjectID === p.ProjectID; })[0];
+    var by = str_(o.by) || DB.user(), now = DB.now();
+    if (b) DB.update('DB_ProjectBaseline', 'BaselineID', b.BaselineID, { ChainRole: role, ChainRoleBy: role ? by : '', ChainRoleAt: role ? now : '' });
+    else DB.insert('DB_ProjectBaseline', [{ BaselineID: p.ProjectID, ProjectID: p.ProjectID, ChainRole: role, ChainRoleBy: role ? by : '', ChainRoleAt: role ? now : '', DataType: p.DataType, CreatedAt: now }]);
+    var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
+    DB.insert('DB_SessionHistory', [log_(lg, p.ProjectID, '', 'تحديد دور المشروع', 'Baseline', p.ProjectID, role || '(مسح)', p.DataType)]);
+    return DB.all('DB_ProjectBaseline').filter(function (x) { return x.ProjectID === p.ProjectID; })[0];
+  });
 }
 
 function apiStartSession(projectId, mentorId, sessionDate) {
@@ -1581,7 +1603,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

@@ -136,5 +136,13 @@ const ids = new Set(); let dup = false; T.DB_TaskReviews.forEach(r => { if (ids.
 ok(!dup, 'review IDs unique');
 
 fs.writeFileSync(path.join(__dirname, 'db_after_tests.json'), JSON.stringify(Object.fromEntries(Object.entries(T).filter(([k]) => k.startsWith('DB_'))), null, 0));
+console.log('== Baseline / chain role');
+ok(run(`apiGetJourney('${pA}')`).baseline === null, 'no baseline before the survey import');
+const br = run(`apiSetChainRole({ projectId: '${pA}', role: 'منتج وتاجر', by: 'اختبار' })`);
+ok(br && br.ChainRole === 'منتج وتاجر' && br.ChainRoleBy === 'اختبار', 'chain role saved (row created when missing)');
+run(`apiSetChainRole({ projectId: '${pA}', role: 'منتج' })`);
+ok(run(`apiGetJourney('${pA}')`).baseline.ChainRole === 'منتج' && run(`DB.all('DB_ProjectBaseline').length`) === 1, 'changing the role updates the same row');
+let bad = ''; try { run(`apiSetChainRole({ projectId: '${pA}', role: 'xx' })`); } catch (e) { bad = e.message; }
+ok(/دور غير معروف/.test(bad), 'unknown role refused');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

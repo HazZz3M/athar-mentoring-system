@@ -346,8 +346,8 @@ function vJourney(){var j=S.journey,p=j.project,st=j.stats;var draft=j.sessions.
   h+='<div class="tiles">'+tile(st.sessions,'جلسات محفوظة')+tile(st.assigned,'مهام أسندت')+tile(st.completed,'أنجزت','ok')+tile(st.partial,'جزئية','warn')+tile(st.notDone,'لم تنفذ/متعثرة','bad')+
     tile(st.inProgress,'قيد التنفيذ')+tile(st.carried,'رُحلت','warn')+tile(st.open,'مفتوحة الآن')+tile(st.routinesActive,'روتينات نشطة')+tile(rr===null?'—':rr+'%','الالتزام بالروتين');
   h+='</div>';
-  h+='<div class="row" style="margin:12px 0 4px">'+['journey|رحلة المشروع في المنتورينج','routines|الروتينات المستمرة','kpis|مؤشرات الأداء','files|الملفات'].map(function(x){var a=x.split('|');return '<span class="chip '+(S.jtab===a[0]?'on':'')+'" data-act="jtab" data-v="'+a[0]+'">'+a[1]+'</span>'}).join('')+'</div>';
-  if(S.jtab==='journey')h+=vJourneyTab();else if(S.jtab==='routines')h+=vRoutinesTab();else if(S.jtab==='files')h+=vFilesTab();else h+=vKpiTab();
+  h+='<div class="row" style="margin:12px 0 4px">'+['journey|رحلة المشروع في المنتورينج','profile|بروفايل المشروع','routines|الروتينات المستمرة','kpis|مؤشرات الأداء','files|الملفات'].map(function(x){var a=x.split('|');return '<span class="chip '+(S.jtab===a[0]?'on':'')+'" data-act="jtab" data-v="'+a[0]+'">'+a[1]+'</span>'}).join('')+'</div>';
+  if(S.jtab==='journey')h+=vJourneyTab();else if(S.jtab==='routines')h+=vRoutinesTab();else if(S.jtab==='files')h+=vFilesTab();else if(S.jtab==='profile')h+=vProfileTab();else h+=vKpiTab();
   return h;}
 function tile(n,l,c,key){return '<div class="tile '+(c||'')+(key?' click':'')+'"'+(key?' data-act="dashDet" data-v="'+key+'" title="اضغط لعرض التفاصيل"':'')+'><div class="n">'+(typeof n==='number'?fmtN(n):esc(n))+'</div><div class="l">'+esc(l)+'</div></div>';}
 function journeyRows(){var j=S.journey,f=S.jf,q=f.q.trim();var rows=[];
@@ -387,6 +387,33 @@ function jRow(x){if(x.kind==='routine'){var r=x.r;return '<tr><td><b>'+esc(r.Rou
     '<div style="margin-top:6px"><b>التعليمات كما أُسندت:</b><div style="white-space:pre-wrap" class="sm">'+esc(a.StepsSnapshot||a.CustomInstructions)+'</div></div>'+(a.CustomInstructions?'<div><b>تخصيص المنتور:</b> '+esc(a.CustomInstructions)+'</div>':'')+(a.OffStrategyReason?'<div><b>مبرر الإسناد:</b> '+esc(a.OffStrategyReason)+'</div>':'')+'</div></td></tr>';
   return h;}
 function occDot(o){var c={'تم':'d','جزئي':'p','لم يتم':'m','غير مستحق/إجازة':'n'}[o.Status]||'';return '<span class="dot '+c+'" title="'+esc(o.PeriodLabel+' — '+o.Status)+'"></span>';}
+/* ============================================================ project profile (baseline survey + current description) */
+function vProfileTab(){var j=S.journey,b=j.baseline||{},has=!!b.SurveyID;var v=function(x){x=x===null||x===undefined?'':String(x).trim();return x&&x!=='0'?x:''};
+  var kv=function(l,x){x=v(x);return x?'<div class="kv"><b>'+l+':</b> '+esc(x)+'</div>':''};
+  var role=v(b.ChainRole),sug=v(b.ChainRoleSuggested);
+  var h='<div class="card"><h3 style="margin-top:0">دور المشروع في السلسلة</h3><div class="row"><select data-act="chainRole" style="max-width:260px"><option value="">— لم يُحدد —</option>'+
+    (j.chainRoles||[]).map(function(r){return '<option'+(r===role?' selected':'')+'>'+esc(r)+'</option>'}).join('')+'</select>'+
+    (role?'<span class="tag ok">مؤكد'+(v(b.ChainRoleBy)?' — '+esc(b.ChainRoleBy):'')+'</span>':sug?'<span class="tag warn">المقترح من الاستبيان: '+esc(sug)+' — اختره للتأكيد</span>':'')+'</div>'+
+    '<div class="sm mut" style="margin-top:4px">بيُستخدم لربط المنتجين بالتجار بين مشروعات البرنامج.</div></div>';
+  if(!has)return h+'<div class="card mut">لا توجد بيانات استبيان خط الأساس لهذا المشروع.</div>'+vProfileNow();
+  var soc=[v(b.Gender),v(b.Age)?Math.floor(+b.Age)+' سنة':'',v(b.Education),v(b.MaritalStatus),[v(b.District),v(b.Village)].filter(Boolean).join(' — ')].filter(Boolean);
+  h+='<div class="sm mut" style="margin:0 2px 8px">👤 '+soc.map(esc).join(' · ')+'</div>';
+  var rev=num(b.MonthRevenue),exp=num(b.MonthExpenses),pr=num(b.MonthProfit);if(pr===null&&rev!==null&&exp!==null)pr=rev-exp;
+  var mg=rev?Math.round(pr/rev*100):null,n=function(x){x=num(x);return x===null?'—':fmtN(x)};
+  h+='<div class="card"><h3 style="margin-top:0">الأرقام وقت الاستبيان <span class="sm mut">(شهر مرجعي واحد — بالجنيه)</span></h3><div class="tiles">'+
+    tile(n(rev),'الإيرادات')+tile(n(exp),'المصروفات')+tile(n(pr),'صافي الربح',pr===null?'':pr>0?'ok':pr<0?'bad':'warn')+tile(mg===null?'—':mg+'%','هامش الربح')+
+    tile(n(b.AssetsValue),'قيمة الأصول')+tile(v(b.HasStock)==='نعم'?n(b.StockValue):'لا يوجد','البضاعة (بالتكلفة)')+tile(n(b.Workers),'عدد العاملين')+tile(n(b.SuppliersCount),'عدد الموردين')+'</div>'+
+    '<div class="sm mut" style="margin-top:6px">قيمة الأساس لمؤشرات الأداء يسجلها المنتور في الجلسة؛ الأرقام دي للمرجع.</div></div>';
+  h+='<div class="grid g2"><div class="card"><h3 style="margin-top:0">المشروع</h3>'+kv('المجال',b.Sector)+kv('الوصف والمنتجات',b.Description)+kv('عمر المشروع',b.ProjectAge)+kv('مكان المشروع',b.ProjectPlace)+kv('مصدر رأس المال',b.CapitalSource)+
+    kv('العاملون',b.WorkersRelation)+kv('يسجل الحسابات؟',b.KeepsRecords)+kv('طريقة التسجيل',b.RecordsMethod)+kv('سبب عدم التسجيل',b.NoRecordsReason)+kv('تحديات التسجيل',b.RecordsChallenges)+'</div>'+
+    '<div class="card"><h3 style="margin-top:0">السوق والموردون</h3>'+kv('الزبائن',b.CustomerTypes)+kv('نوع السوق',b.MarketTypes)+kv('طرق البيع',b.SalesChannels)+kv('التسويق',b.MarketingChannels)+kv('الموردون',b.SupplierTypes)+
+    '<h3>الاحتياجات</h3>'+kv('التدريبات المطلوبة',b.TrainingNeeds)+kv('اتجاه التطوير',b.GrowthDirection)+'</div></div>';
+  h+='<div class="sm mut" style="margin:4px 2px 10px">المصدر: استبيان خط الأساس'+(v(b.Interviewer)?' — القائم بالمقابلة: '+esc(b.Interviewer):'')+'</div>';
+  return h+vProfileNow();}
+function vProfileNow(){var j=S.journey,pn=j.profileNow;if(!pn)return '<div class="card mut">الوصف الحالي للمشروع بيتكتب في أول جلسة.</div>';
+  return '<div class="card"><h3 style="margin-top:0">الوصف الحالي (من الجلسة '+esc(pn.SessionNo)+')</h3>'+(j.profileAspects||[]).map(function(a){var x=(pn.values||{})[a[0]];return x?'<div class="kv"><b>'+esc(a[1])+':</b> '+esc(x)+'</div>':''}).join('')+'</div>';}
+function setChainRole(val){var j=S.journey,pid=j.project.ProjectID,m=(S.boot&&S.boot.mentors||[]).filter(function(x){return x.MentorID===S.mentorId})[0];
+  run(call('setChainRole',{projectId:pid,role:val,by:m?m.MentorName:'المنسق'}),'حفظ دور المشروع…').then(function(b){if(S.journey&&S.journey.project.ProjectID===pid){S.journey.baseline=b;toast(val?'تم تحديد الدور: '+val:'تم مسح الدور');keepScroll(render);}});}
 function vRoutinesTab(){var rs=S.journey.routines;if(!rs.length)return '<div class="card mut">لا توجد روتينات مسندة.</div>';
   return '<div class="tbl"><table class="t"><tr><th>الروتين</th><th>النوع</th><th>التكرار</th><th>البدء</th><th>الحالة</th><th>الالتزام</th><th>آخر 30 مرة</th><th>ملاحظة</th></tr>'+rs.map(function(r){
     return '<tr><td>'+'<b>'+esc(r.RoutineName)+'</b>'+(r.stable?' <span class="tag ok">ثابت ✓</span>':'')+'<div class="sm mut">'+esc(r.Purpose)+'</div></td><td><span class="tag acc">'+esc(r.RoutineType)+'</span>'+(r.StrategyName?'<div class="sm">'+esc(r.StrategyName)+'</div>':'')+'</td><td>'+esc(r.FrequencyText)+'</td><td>'+esc(r.StartDate)+'</td><td><span class="tag '+(r.Status==='نشط'?'ok':'gray')+'">'+esc(r.Status)+'</span></td><td>'+r.done+'/'+r.planned+' <b>'+pct(r.rate)+'</b><div class="bar"><i style="width:'+(r.rate||0)+'%"></i></div></td><td><div class="dots">'+r.occurrences.slice(-30).map(occDot).join('')+'</div></td><td class="sm">'+esc(r.CustomNote)+'</td></tr>'}).join('')+'</table></div><div class="sm mut">● أخضر = تم، برتقالي = جزئي، أحمر = لم يتم، منقط = غير مستحق/إجازة. كل مرة مستحقة لها سجل تنفيذ منفصل.</div>';}
@@ -1238,6 +1265,7 @@ document.addEventListener('change',function(e){var t=e.target,a=t.getAttribute('
   if(b&&S.d){setP(S.d,b,t.value);S.dirty=true;if(t.tagName==='SELECT'||/Deadline|Date|planEnd/.test(b))keepScroll(render);}
   if(a==='mentor'){S.mentorId=t.value;if(window.ATHAR_API&&t.value)lsSet('athar_mentor',t.value);if(S.view==='dashboard')loadDash();else if(S.view==='projects')render();}
   if(a==='toggleTest'){S.includeTest=t.checked;if(S.view==='dashboard')loadDash();else if(S.view==='move')loadMove();else loadProjects();}
+  if(a==='chainRole'){setChainRole(t.value);}
   if(a==='jf'){S.jf[t.getAttribute('data-k')]=t.value;var all=t.value?1:0;if(all)S.journey.sessions.forEach(function(s){S.openCards['ses_'+s.SessionID]=1});render();}
   if(a==='df'||a==='dfi'){S.df[t.getAttribute('data-k')]=t.value;if(a==='df')loadDash();}
   if(a==='rmf'){S.rmf[t.getAttribute('data-k')]=t.value;keepScroll(render);}

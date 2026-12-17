@@ -414,6 +414,8 @@ C.NET_MARKET = 'شراء الإنتاج وتوزيعه';
 C.NET_ITEMS = ['أعلاف', 'ذرة وحبوب وخامات أعلاف', 'كتاكيت', 'فراخ وطيور حية', 'بيض', 'حمام وزغاليل', 'أرانب', 'ألبان ومنتجاتها', 'مواشي وأغنام',
   'سماد عضوي (سبلة)', 'ملابس ومفروشات', 'خياطة وتفصيل', 'أقمشة وخامات خياطة', 'أدوية وخدمات بيطرية', C.NET_MARKET];
 C.NET_STATUSES = ['مقترحة', 'تم التواصل', 'اتفاق مبدئي', 'تعامل فعلي', 'غير مناسبة'];
+/** Egyptian mobile numbers lose their leading 0 when a sheet stores them as numbers. */
+function phone_(v) { var d = str_(v).replace(/\D/g, ''); return d.length === 10 && d.charAt(0) === '1' ? '0' + d : str_(v); }
 function netSplit_(s) { return uniq_(str_(s).split(/[،,;؛\n]+/).map(function (x) { return x.trim(); }).filter(String)); }
 /** First guess of what a project offers / needs, from its field, description and role. The mentor confirms or edits it. */
 function netDerive_(b, p) {
@@ -468,7 +470,7 @@ function apiNetMatches(projectId) {
     var give = mine.offers.filter(function (x) { return ql.needs.indexOf(x) >= 0; }), take = ql.offers.filter(function (x) { return mine.needs.indexOf(x) >= 0; });
     if (!give.length && !take.length) return;
     var qp = place(q), sameV = mp.village && qp.village === mp.village, sameD = mp.district && qp.district === mp.district;
-    matches.push({ ProjectID: q.ProjectID, OwnerName: q.OwnerName, ProjectName: q.ProjectName, Phone: q.Phone, Sector: qb.Sector || q.BusinessType,
+    matches.push({ ProjectID: q.ProjectID, OwnerName: q.OwnerName, ProjectName: q.ProjectName, Phone: phone_(q.Phone), Sector: qb.Sector || q.BusinessType,
       Village: qb.Village || q.Location, MentorName: (mentors[q.MentorID] || {}).MentorName || '', ChainRole: qb.ChainRole || qb.ChainRoleSuggested || '',
       give: give, take: take, sameVillage: !!sameV, confirmed: ql.confirmed,
       score: 10 * (give.length + take.length) + (sameV ? 8 : sameD ? 3 : 0) + (ql.confirmed ? 2 : 0) + (give.concat(take).some(function (x) { return x !== C.NET_MARKET; }) ? 5 : 0) });
@@ -477,7 +479,7 @@ function apiNetMatches(projectId) {
   var links = DB.all('DB_NetLinks').filter(function (l) { return l.SupplierID === projectId || l.BuyerID === projectId; }).map(function (l) {
     var other = byId[l.SupplierID === projectId ? l.BuyerID : l.SupplierID] || {};
     var o = {}; Object.keys(l).forEach(function (k) { o[k] = l[k]; });
-    o.iSupply = l.SupplierID === projectId; o.OtherID = other.ProjectID || ''; o.OtherOwner = other.OwnerName || ''; o.OtherProject = other.ProjectName || ''; o.OtherPhone = other.Phone || '';
+    o.iSupply = l.SupplierID === projectId; o.OtherID = other.ProjectID || ''; o.OtherOwner = other.OwnerName || ''; o.OtherProject = other.ProjectName || ''; o.OtherPhone = phone_(other.Phone);
     o.OtherMentor = (mentors[other.MentorID] || {}).MentorName || ''; return o; })
     .sort(function (a, b) { return String(b.CreatedAt).localeCompare(String(a.CreatedAt)); });
   return { projectId: projectId, offers: mine.offers, needs: mine.needs, confirmed: mine.confirmed, by: str_(myB.NetBy), at: str_(myB.NetAt),
@@ -1429,7 +1431,7 @@ function netForSheet_(s) {
   return DB.all('DB_NetLinks').filter(function (l) { return (l.SupplierID === s.ProjectID || l.BuyerID === s.ProjectID) && l.Status !== 'غير مناسبة' && l.Status !== 'تعامل فعلي' &&
       (l.SessionID === s.SessionID || String(l.CreatedAt) <= cut); })
     .map(function (l) { var mine = l.SupplierID === s.ProjectID, o = P[mine ? l.BuyerID : l.SupplierID] || {};
-      return { item: l.Item, dir: mine ? 'توريد إلى' : 'شراء من', other: str_(o.OwnerName) || str_(o.ProjectName), phone: str_(o.Phone), status: l.Status, note: str_(l.Note) }; });
+      return { item: l.Item, dir: mine ? 'توريد إلى' : 'شراء من', other: str_(o.OwnerName) || str_(o.ProjectName), phone: phone_(o.Phone), status: l.Status, note: str_(l.Note) }; });
 }
 
 function dt_(d) { return '<bdi dir="ltr">' + esc_(d) + '</bdi>'; }

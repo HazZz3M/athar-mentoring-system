@@ -131,3 +131,12 @@ function apiSupaInstallTrigger() {
   ScriptApp.newTrigger('supaSyncTimer').timeBased().everyMinutes(5).create();
   return true;
 }
+
+/** Run from the Apps Script editor (Run ▶): copies every table to Supabase, under the editor's own permissions. */
+function supaImportAll() {
+  useSheets_();
+  var from = 0, out = [];
+  while (from !== null) { var r = apiSupaImport({ from: from, count: 40, force: true }); out = out.concat(r.tables); from = r.next; }
+  console.log(JSON.stringify(out));
+  return out;
+}

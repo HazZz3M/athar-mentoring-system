@@ -104,7 +104,7 @@ function api(fn, argsJson) {
       reloadLibrary: function () { invalidateLibCache_(); return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
-    ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger;
+    ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger; ext.supaWho = function () { var o = { effective: '', scopes: '' }; try { o.effective = Session.getEffectiveUser().getEmail(); } catch (e) { o.effective = 'ERR ' + e.message; } try { o.auth = String(ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus()); } catch (e) { o.auth = 'ERR ' + e.message; } return o; };
     if (WEB_REQUEST_ && advOnly_(fn, args) && !advOk_())
       throw Object.assign(AppError('الوضع المتقدم محمي بكلمة سر — حدّث الصفحة واستخدم الوضع البسيط، أو ادخل الوضع المتقدم بكلمة السر.'), { details: ['ADV_AUTH'] });
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
@@ -371,7 +371,7 @@ function advOk_() { return !!ADV_TOKEN_ && ADV_TOKEN_ === advToken_(); }
 function advOnly_(fn, args) {
   if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
   return ['movePage', 'alignSessionMentors', 'createMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
-    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger'].indexOf(fn) >= 0;
+    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho'].indexOf(fn) >= 0;
 }
 function apiAdvLogin(pw) {
   var want = PropertiesService.getScriptProperties().getProperty('ADV_PW_HASH') || ADV_DEFAULT_HASH_;

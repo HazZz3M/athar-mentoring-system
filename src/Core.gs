@@ -518,6 +518,19 @@ function apiAddNetLink(o) {
     return apiNetMatches(me.ProjectID);
   });
 }
+/** Undoes an opportunity recorded by mistake. Only while it is still «مقترحة» (nothing happened yet); after that it is marked «غير مناسبة» instead. */
+function apiDeleteNetLink(o) {
+  o = o || {};
+  return DB.withLock(function () {
+    var l = DB.all('DB_NetLinks').filter(function (x) { return x.LinkID === o.linkId; })[0];
+    if (!l) throw AppError('الفرصة غير موجودة');
+    if (l.Status !== C.NET_STATUSES[0]) throw AppError('الفرصة دي اتحدّثت حالتها — بدل الحذف غيّر حالتها لـ «غير مناسبة».');
+    DB.remove('DB_NetLinks', 'LinkID', l.LinkID);
+    var pid = str_(o.projectId) || l.RecordedFor, lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
+    DB.insert('DB_SessionHistory', [log_(lg, pid, str_(o.sessionId), 'إلغاء تسجيل فرصة تشبيك', 'NetLink', l.LinkID, l.SupplierID + ' ← ' + l.Item + ' → ' + l.BuyerID, l.DataType)]);
+    return apiNetMatches(pid);
+  });
+}
 function apiUpdateNetLink(o) {
   o = o || {};
   if (o.status !== undefined && C.NET_STATUSES.indexOf(str_(o.status)) < 0) throw AppError('حالة غير معروفة');
@@ -1774,7 +1787,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

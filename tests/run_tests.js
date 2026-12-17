@@ -166,6 +166,10 @@ nm = run(`apiUpdateNetLink({ linkId: '${nm.links[0].LinkID}', status: 'تم ال
 ok(nm.links[0].Status === 'تم التواصل' && nm.links[0].Note === '50 شيكارة', 'status and note updated');
 let bad3 = ''; try { run(`apiUpdateNetLink({ linkId: '${nm.links[0].LinkID}', status: 'xx' })`); } catch (e) { bad3 = e.message; }
 ok(/حالة غير معروفة/.test(bad3), 'unknown status refused');
+let bad4 = ''; try { run(`apiDeleteNetLink({ linkId: '${nm.links[0].LinkID}', projectId: '${n1}' })`); } catch (e) { bad4 = e.message; }
+ok(/غير مناسبة/.test(bad4), 'a contacted opportunity is not deleted');
+const nl2 = run(`apiAddNetLink({ projectId: '${n2}', supplierId: '${n2}', buyerId: '${n1}', item: 'بيض' })`).links.filter(l => l.Item === 'بيض')[0];
+ok(run(`apiDeleteNetLink({ linkId: '${nl2.LinkID}', projectId: '${n2}' })`).links.every(l => l.Item !== 'بيض') && run(`DB.all('DB_NetLinks').length`) === 1, 'a fresh opportunity can be undone');
 const dv = run(`netDerive_({ Sector: 'تربية الدواجن وإنتاج البيض والتفريخ', Description: 'تربية فراخ بيضاء تسمين وبيعها' }, {})`);
 ok(dv.offers.indexOf('فراخ وطيور حية') >= 0 && dv.offers.indexOf('كتاكيت') < 0 && dv.offers.indexOf('بيض') < 0 && dv.needs.indexOf('أعلاف') >= 0 && dv.needs.indexOf('كتاكيت') >= 0, 'derived lists use the description, not the sector words');
 const sh = run(`apiSessionSheet(DB.all('DB_Sessions').filter(s => s.ProjectID === '${n1}' && s.Status === 'محفوظة').pop().SessionID)`);

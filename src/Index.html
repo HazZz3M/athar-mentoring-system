@@ -446,7 +446,8 @@ function vNet(pid){if(!netEnsure(pid))return '<div class="mut">جارٍ البح
     return '<div class="card flat" style="padding:8px 10px'+(l.Status==='غير مناسبة'?';opacity:.6':'')+'"><div class="row"><b class="grow">'+(l.iSupply?'توريد إلى ':'شراء من ')+esc(l.OtherOwner||l.OtherProject)+' — '+esc(l.Item)+'</b>'+(tel?'<a class="btn sm sec" href="tel:'+esc(tel)+'">'+ico('phone')+' '+esc(l.OtherPhone)+'</a>':'')+'</div>'+
       '<div class="sm mut">'+[l.OtherProject&&l.OtherProject!==l.OtherOwner?l.OtherProject:'',l.OtherMentor?'المنتور: '+l.OtherMentor:'','سجلها '+l.CreatedBy+' '+String(l.CreatedAt).slice(0,10)].filter(Boolean).map(esc).join(' · ')+'</div>'+
       '<div style="margin:4px 0">'+N.statuses.map(function(st){return '<span class="chip'+(l.Status===st?' on':'')+'" data-act="netStatus" data-id="'+esc(l.LinkID)+'" data-v="'+esc(st)+'">'+esc(st)+'</span>'}).join('')+'</div>'+
-      '<input data-act="netNote" data-id="'+esc(l.LinkID)+'" value="'+esc(l.Note||'')+'" placeholder="ملاحظة: الكمية، السعر، ميعاد التواصل… (اختياري)"></div>'}).join('');}
+      '<input data-act="netNote" data-id="'+esc(l.LinkID)+'" value="'+esc(l.Note||'')+'" placeholder="ملاحظة: الكمية، السعر، ميعاد التواصل… (اختياري)">'+
+      (l.Status==='مقترحة'?'<div class="row" style="justify-content:flex-end;margin-top:4px"><button class="btn sm ghost" data-act="netDel" data-id="'+esc(l.LinkID)+'">'+ico('x')+' إلغاء التسجيل</button></div>':'')+'</div>'}).join('');}
   // 3. suggestions
   var taken={};N.links.forEach(function(l){if(l.Status!=='غير مناسبة')taken[l.OtherID+'|'+l.Item]=1});
   var all={};N.matches.forEach(function(m){m.give.concat(m.take).forEach(function(x){all[x]=1})});
@@ -1379,6 +1380,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   netConfirm:function(){var N=S.net;netApply(call('saveNetItems',{projectId:N.projectId,offers:N.offers,needs:N.needs,sessionId:S.ctx?S.ctx.session.SessionID:'',by:netWho()}),'تأكيد القوائم…').then(function(){toast('اتأكدت القوائم')})},
   netAdd:function(){netAddLink(el.getAttribute('data-o'),el.getAttribute('data-i'),el.getAttribute('data-g')==='1')},
   netStatus:function(){netApply(call('updateNetLink',{linkId:el.getAttribute('data-id'),status:v,projectId:S.net.projectId,sessionId:S.ctx?S.ctx.session.SessionID:'',by:netWho()}),'تحديث الحالة…')},
+  netDel:function(){if(!confirm('إلغاء تسجيل الفرصة دي؟ هتتشال من المشروعين.'))return;netApply(call('deleteNetLink',{linkId:el.getAttribute('data-id'),projectId:S.net.projectId,sessionId:S.ctx?S.ctx.session.SessionID:'',by:netWho()}),'إلغاء التسجيل…').then(function(){toast('اتلغى تسجيل الفرصة')})},
   netMore:function(){S.netUI.more=!S.netUI.more;keepScroll(render)},
   sProfile:function(){sProfile(v)},spTab:function(){S.sptab=v;render()},
   jtab:function(){S.jtab=v;if(v==='files'&&S.journey&&!S.journey.files){S.journey.files='…';loadProjFiles(S.journey.project.ProjectID).then(function(f){if(S.journey){S.journey.files=f;keepScroll(render);}},function(){if(S.journey)S.journey.files=null;});}render()},projFiles:function(){projFilesModal(v)},toggle:function(){S.openCards[v]=!S.openCards[v];keepScroll(render)},

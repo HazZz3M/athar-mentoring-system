@@ -292,7 +292,7 @@ function apiGetJourney(projectId) {
   stats.stableRoutines = ras.filter(function (r) { return r.stable && r.Status === C.RS_ACTIVE; }).length;
   var base = DB.all('DB_ProjectBaseline').filter(function (b) { return b.ProjectID === projectId; })[0] || null;
   return { project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, stats: stats, evidence: evid,
-    baseline: base, profileNow: latestProfile_(projectId), profileAspects: C.PROFILE, chainRoles: C.CHAIN_ROLES };
+    baseline: base, profileNow: latestProfile_(projectId), profileAspects: C.PROFILE, chainRoles: C.CHAIN_ROLES, baselineFields: C.BASELINE_EDIT.map(function (k) { return [k, SCHEMA_LABELS.DB_ProjectBaseline[SCHEMA.DB_ProjectBaseline.indexOf(k)], NUMBER_FIELDS.indexOf(k) >= 0]; }) };
 }
 
 /* ------------------------------------------------------------------ session start / draft */
@@ -372,6 +372,39 @@ function apiSetChainRole(o) {
     else DB.insert('DB_ProjectBaseline', [{ BaselineID: p.ProjectID, ProjectID: p.ProjectID, ChainRole: role, ChainRoleBy: role ? by : '', ChainRoleAt: role ? now : '', DataType: p.DataType, CreatedAt: now }]);
     var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
     DB.insert('DB_SessionHistory', [log_(lg, p.ProjectID, '', 'تحديد دور المشروع', 'Baseline', p.ProjectID, role || '(مسح)', p.DataType)]);
+    return DB.all('DB_ProjectBaseline').filter(function (x) { return x.ProjectID === p.ProjectID; })[0];
+  });
+}
+
+/** Advanced mode: edit (or create) a project's baseline profile. Only the listed fields can be changed; the profit is recomputed. */
+C.BASELINE_EDIT = ['Gender', 'Age', 'Education', 'MaritalStatus', 'District', 'Village', 'Sector', 'Description', 'CapitalSource', 'ProjectAge', 'ProjectPlace',
+  'AssetsValue', 'HasStock', 'StockValue', 'KeepsRecords', 'RecordsMethod', 'NoRecordsReason', 'RecordsChallenges', 'MonthRevenue', 'MonthExpenses', 'Workers', 'WorkersRelation',
+  'CustomerTypes', 'MarketTypes', 'MarketingChannels', 'SalesChannels', 'SupplierTypes', 'SuppliersCount', 'TrainingNeeds', 'GrowthDirection', 'Interviewer'];
+function apiSaveBaseline(o) {
+  o = o || {};
+  var vals = o.values || {};
+  return DB.withLock(function () {
+    var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === o.projectId; })[0];
+    if (!p) throw AppError('المشروع غير موجود');
+    var b = DB.all('DB_ProjectBaseline').filter(function (x) { return x.ProjectID === p.ProjectID; })[0];
+    var patch = {}, changed = [];
+    C.BASELINE_EDIT.forEach(function (k) {
+      if (!(k in vals)) return;
+      var v = NUMBER_FIELDS.indexOf(k) >= 0 ? num_(vals[k]) : str_(vals[k]);
+      if (NUMBER_FIELDS.indexOf(k) >= 0 && v === null) { if (str_(vals[k])) throw AppError('قيمة غير رقمية في: ' + (SCHEMA_LABELS.DB_ProjectBaseline[SCHEMA.DB_ProjectBaseline.indexOf(k)] || k)); v = ''; }
+      var old = b ? b[k] : '';
+      if (String(old === null || old === undefined ? '' : old) !== String(v)) { patch[k] = v; changed.push(k); }
+    });
+    var cur = function (k) { return k in patch ? patch[k] : (b ? b[k] : ''); };
+    var rv = num_(cur('MonthRevenue')), ex = num_(cur('MonthExpenses'));
+    var pr = rv !== null && ex !== null ? rv - ex : '';
+    if (!b || String(b.MonthProfit) !== String(pr)) patch.MonthProfit = pr;
+    if (!changed.length && b) return b;
+    if (b) DB.update('DB_ProjectBaseline', 'BaselineID', b.BaselineID, patch);
+    else { var row = { BaselineID: p.ProjectID, ProjectID: p.ProjectID, SurveyID: 'يدوي', DataType: p.DataType, CreatedAt: DB.now() };
+      Object.keys(patch).forEach(function (k) { row[k] = patch[k]; }); DB.insert('DB_ProjectBaseline', [row]); }
+    var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
+    DB.insert('DB_SessionHistory', [log_(lg, p.ProjectID, '', 'تعديل بيانات البروفايل', 'Baseline', p.ProjectID, changed.join('، '), p.DataType)]);
     return DB.all('DB_ProjectBaseline').filter(function (x) { return x.ProjectID === p.ProjectID; })[0];
   });
 }
@@ -1603,7 +1636,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

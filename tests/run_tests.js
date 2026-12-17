@@ -144,5 +144,10 @@ run(`apiSetChainRole({ projectId: '${pA}', role: 'منتج' })`);
 ok(run(`apiGetJourney('${pA}')`).baseline.ChainRole === 'منتج' && run(`DB.all('DB_ProjectBaseline').length`) === 1, 'changing the role updates the same row');
 let bad = ''; try { run(`apiSetChainRole({ projectId: '${pA}', role: 'xx' })`); } catch (e) { bad = e.message; }
 ok(/دور غير معروف/.test(bad), 'unknown role refused');
+const sb = run(`apiSaveBaseline({ projectId: '${pA}', values: { MonthRevenue: '9,500', MonthExpenses: '7500', Sector: 'دواجن', ChainRole: 'x' } })`);
+ok(sb.MonthProfit === 2000 && sb.Sector === 'دواجن' && sb.ChainRole === 'منتج', 'baseline edited, profit recomputed, role not touched by the editor');
+let bad2 = ''; try { run(`apiSaveBaseline({ projectId: '${pA}', values: { Workers: 'كتير' } })`); } catch (e) { bad2 = e.message; }
+ok(/غير رقمية/.test(bad2), 'non-number refused');
+ok(run(`apiGetJourney('${pA}')`).baselineFields.some(f => f[0] === 'MonthRevenue' && f[2] === true), 'editor field list sent with the journey');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

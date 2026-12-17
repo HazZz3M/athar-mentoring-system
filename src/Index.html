@@ -340,6 +340,7 @@ function vJourney(){var j=S.journey,p=j.project,st=j.stats;var draft=j.sessions.
   var h='<div class="row noprint"><button class="btn ghost" data-act="nav" data-v="projects">→ كل المشروعات</button></div>';
   h+='<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">'+esc(p.ProjectName)+' '+(p.DataType==='تجريبي'?'<span class="testflag">بيانات تجريبية</span>':'')+'</h2>'+
     '<div class="mut">'+esc(p.OwnerName)+' — '+esc(p.BusinessType)+' — '+esc(p.Governorate)+(p.Location?'، '+esc(p.Location):'')+' | المنتور: '+esc(p.MentorName)+' | '+esc(p.Round||'')+'</div>'+
+    '<div class="sm" style="margin-top:2px">الكوتش: <b>'+esc(p.CoachNames||'—')+'</b> <a href="#" data-act="projCoach">تغيير</a></div>'+
     (p.Description?'<div class="sm" style="margin-top:4px">'+esc(p.Description)+'</div>':'')+'</div>'+
     '<div class="row"><button class="btn" data-act="startSession">'+(draft?'استكمال المسودة (جلسة '+draft.SessionNo+')':'بدء الجلسة '+(saved.length+1))+'</button>'+
     (last?'<button class="btn sec" data-act="openPlan" data-v="'+esc(last.SessionID)+'">خطة آخر جلسة</button>':'')+'</div></div>';
@@ -486,7 +487,7 @@ function vNetTab(){return '<div class="card">'+vNet(S.journey.project.ProjectID)
 function sProfile(pid,tab){run(call('journey',pid),'فتح بروفايل المشروع…').then(function(j){S.journey=j;S.view='sprof';S.sptab=tab||'profile';S.bEdit=null;render();window.scrollTo(0,0)});}
 function vSProf(){var j=S.journey,p=j.project,saved=j.sessions.filter(function(s){return s.Status==='محفوظة'});
   var h='<div class="shead"><button class="btn ghost" data-act="home">→ رجوع</button><div class="grow"><div class="own">'+esc(p.OwnerName||p.ProjectName)+'</div>'+
-    '<div class="meta2">'+[p.OwnerName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate,p.MentorName?'المنتور: '+p.MentorName:'',saved.length+' جلسات محفوظة'].filter(Boolean).map(esc).join(' · ')+'</div></div></div>';
+    '<div class="meta2">'+[p.OwnerName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate,p.MentorName?'المنتور: '+p.MentorName:'',p.CoachNames?'الكوتش: '+p.CoachNames:'',saved.length+' جلسات محفوظة'].filter(Boolean).map(esc).join(' · ')+'</div></div></div>';
   h+='<div class="row" style="margin:6px 0 10px">'+[['profile',''+ico('user')+' البروفايل'],['sessions',''+ico('list')+' الجلسات'],['net',''+ico('link')+' فرص التشبيك'],['cvis',''+ico('calendar')+' زيارات الكوتش']].map(function(x){return '<span class="chip'+(S.sptab===x[0]?' on':'')+'" data-act="spTab" data-v="'+x[0]+'">'+x[1]+'</span>'}).join('')+'</div>';
   if(S.sptab==='sessions')return h+vSPSessions();
   if(S.sptab==='net')return h+vNetTab();
@@ -612,13 +613,31 @@ function coachesRender(){var L=S.coaches||[],ms=S.boot.mentors.filter(function(m
   var h='<h3 style="margin-top:0">الكوتشز</h3>';
   if(e){h+='<div class="grid g2"><div><label class="f req">الاسم</label><input id="coN" value="'+esc(e.CoachName||'')+'"></div><div><label class="f">التليفون</label><input id="coP" value="'+esc(e.Phone||'')+'"></div>'+
       '<div><label class="f">البريد</label><input id="coE" value="'+esc(e.Email||'')+'"></div><div><label class="f'+(e.CoachID?'':' req')+'">كلمة السر'+(e.CoachID?' (سيبها فاضية لو مش هتغيرها)':'')+'</label><input id="coW" type="text" autocomplete="off"></div></div>'+
-      '<label class="f">المنتورز اللي بيتابعهم</label><div>'+ms.map(function(m){return '<span class="chip'+(e.mids.indexOf(m.MentorID)>=0?' on':'')+'" data-act="coTogM" data-v="'+esc(m.MentorID)+'">'+esc(m.MentorName)+'</span>'}).join('')+'</div>'+
+      '<label class="f">بيتابع كل مشاريع المنتورز دول (اختياري — غير المشاريع اللي متحددة له)</label><div>'+ms.map(function(m){return '<span class="chip'+(e.mids.indexOf(m.MentorID)>=0?' on':'')+'" data-act="coTogM" data-v="'+esc(m.MentorID)+'">'+esc(m.MentorName)+'</span>'}).join('')+'</div>'+
       (e.CoachID?'<label class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="coA"'+(e.Active==='لا'?'':' checked')+'> نشط</label>':'')+
       '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-act="coCancel">رجوع</button><button class="btn" data-act="coSave">حفظ</button></div>';}
-  else{h+=(L.length?L.map(function(c){return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(c.CoachName)+(c.Active==='لا'?' <span class="tag gray">موقوف</span>':'')+'</b><button class="btn sm sec" data-act="coOpen" data-v="'+esc(c.CoachID)+'">'+ico('edit')+' تعديل</button></div>'+
-      '<div class="sm mut">'+(String(c.MentorIDs||'').split(',').filter(Boolean).map(function(id){return esc((mn[id]||{}).MentorName||id)}).join('، ')||'مفيش منتورز')+'</div></div>'}).join(''):'<div class="mut">مفيش كوتشز لسه.</div>')+
+  else if(S.coProj)h=vCoProj();
+  else{h+=(L.length?L.map(function(c){var mm=String(c.MentorIDs||'').split(',').filter(Boolean);return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(c.CoachName)+(c.Active==='لا'?' <span class="tag gray">موقوف</span>':'')+(c.HasPassword?'':' <span class="tag warn">من غير كلمة سر</span>')+'</b>'+
+      '<button class="btn sm sec" data-act="coProj" data-v="'+esc(c.CoachID)+'">'+ico('list')+' المشاريع ('+(c.ProjectIDs||[]).length+')</button><button class="btn sm sec" data-act="coOpen" data-v="'+esc(c.CoachID)+'">'+ico('edit')+' تعديل</button></div>'+
+      (mm.length?'<div class="sm mut">بيتابع كل مشاريع: '+mm.map(function(id){return esc((mn[id]||{}).MentorName||id)}).join('، ')+'</div>':'')+'</div>'}).join(''):'<div class="mut">مفيش كوتشز لسه.</div>')+
       '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-act="closeModal">إغلاق</button><button class="btn" data-act="coOpen" data-v="">+ كوتش جديد</button></div>';}
   modal(h);}
+function vCoProj(){var X=S.coProj,L=S.coaches||[],c=L.filter(function(x){return x.CoachID===X.cid})[0]||{},P=idx(S.projects||[],'ProjectID'),mine=(c.ProjectIDs||[]);
+  var sel=Object.keys(X.sel).filter(function(k){return X.sel[k]&&mine.indexOf(k)>=0});
+  var h='<div class="row"><h3 class="grow" style="margin:0">مشاريع '+esc(c.CoachName)+' ('+mine.length+')</h3><button class="btn ghost" data-act="coProjBack">رجوع</button></div>';
+  h+='<div style="max-height:46vh;overflow:auto;margin:8px 0">'+(mine.length?mine.map(function(id){var p=P[id]||{ProjectID:id};return '<label class="row" style="padding:4px 2px;border-bottom:1px solid #eee"><input type="checkbox" data-act="coSel" data-v="'+esc(id)+'"'+(X.sel[id]?' checked':'')+'><span class="grow">'+esc(p.OwnerName||id)+' <span class="sm mut">'+esc([p.ProjectName!==p.OwnerName?p.ProjectName:'',p.MentorName,id].filter(Boolean).join(' · '))+'</span></span></label>'}).join(''):'<div class="mut">مفيش مشاريع متحددة للكوتش ده.</div>')+'</div>';
+  if(mine.length)h+='<div class="row"><button class="btn sm ghost" data-act="coSelAll">'+(sel.length===mine.length?'إلغاء التحديد':'تحديد الكل')+'</button><span class="grow sm mut">'+sel.length+' محدد</span>'+
+    '<select id="coTo" style="width:auto"><option value="">نقل إلى…</option>'+L.filter(function(x){return x.CoachID!==X.cid}).map(function(x){return '<option value="'+esc(x.CoachID)+'">'+esc(x.CoachName)+'</option>'}).join('')+'</select>'+
+    '<button class="btn sm" data-act="coMove"'+(sel.length?'':' disabled')+'>نقل</button><button class="btn sm sec" data-act="coRemove"'+(sel.length?'':' disabled')+'>إزالة</button></div>';
+  var q=normAr(X.q||''),cand=q?(S.projects||[]).filter(function(p){return mine.indexOf(p.ProjectID)<0&&normAr(p.OwnerName+' '+p.ProjectName+' '+p.ProjectID).indexOf(q)>=0}).slice(0,12):[];
+  h+='<h4>إضافة مشاريع</h4><input id="coQ" data-act="coQ" value="'+esc(X.q||'')+'" placeholder="اكتب اسم صاحب المشروع أو الكود واضغط Enter">'+
+    cand.map(function(p){return '<div class="row" style="padding:3px 0"><span class="grow sm">'+esc(p.OwnerName)+' <span class="mut">'+esc([p.MentorName,p.ProjectID].filter(Boolean).join(' · '))+'</span></span><button class="btn sm sec" data-act="coAdd" data-v="'+esc(p.ProjectID)+'">+ إضافة</button></div>'}).join('');
+  return h;}
+function coSetP(pids,cid,mode,msg){return run(call('setProjectCoaches',{projectIds:pids,coachId:cid,mode:mode}),msg||'حفظ…').then(function(L){S.coaches=L;if(S.coProj)S.coProj.sel={};coachesRender();toast('اتحفظ');});}
+function projCoachBox(){var p=S.journey.project;run(call('coaches'),'تحميل الكوتشز…').then(function(L){S.coaches=L;var cur=String(p.CoachIDs||'').split(',').filter(Boolean);
+  modal('<h3 style="margin-top:0">كوتش المشروع</h3><div class="sm mut" style="margin-bottom:6px">'+esc(p.OwnerName||p.ProjectName)+'</div><select id="pcSel"><option value="">— بدون كوتش —</option>'+L.map(function(c){return '<option value="'+esc(c.CoachID)+'"'+(cur[0]===c.CoachID?' selected':'')+'>'+esc(c.CoachName)+'</option>'}).join('')+'</select>'+
+    (cur.length>1?'<div class="sm mut" style="margin-top:4px">المشروع ده ليه أكتر من كوتش ('+esc(p.CoachNames)+') — الحفظ هنا بيخليه كوتش واحد.</div>':'')+
+    '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-act="closeModal">إلغاء</button><button class="btn" data-act="pcSave">حفظ</button></div>');});}
 function coSave(){var e=S.coEdit;var g=function(id){var x=document.getElementById(id);return x?x.value:''};var a=document.getElementById('coA');
   run(call('saveCoach',{CoachID:e.CoachID||'',CoachName:g('coN'),Phone:g('coP'),Email:g('coE'),password:g('coW'),MentorIDs:e.mids,Active:a&&!a.checked?'لا':'نعم'}),'حفظ الكوتش…').then(function(L){S.coaches=L;S.coEdit=null;coachesRender();toast('اتحفظ');});}
 function vRoutinesTab(){var rs=S.journey.routines;if(!rs.length)return '<div class="card mut">لا توجد روتينات مسندة.</div>';
@@ -1474,6 +1493,8 @@ document.addEventListener('change',function(e){var t=e.target,a=t.getAttribute('
   if(b&&S.d){setP(S.d,b,t.value);S.dirty=true;if(t.tagName==='SELECT'||/Deadline|Date|planEnd/.test(b))keepScroll(render);}
   if(a==='mentor'){S.mentorId=t.value;if(window.ATHAR_API&&t.value)lsSet('athar_mentor',t.value);if(S.view==='dashboard')loadDash();else if(S.view==='projects')render();}
   if(a==='toggleTest'){S.includeTest=t.checked;if(S.view==='dashboard')loadDash();else if(S.view==='move')loadMove();else loadProjects();}
+  if(a==='coSel'&&S.coProj){S.coProj.sel[t.getAttribute('data-v')]=t.checked;var y=document.querySelector('.modal .card');var sc=y?y.scrollTop:0;coachesRender();var y2=document.querySelector('.modal .card');if(y2)y2.scrollTop=sc;}
+  if(a==='coQ'&&S.coProj){S.coProj.q=t.value;coachesRender();var qq=document.getElementById('coQ');if(qq){qq.focus();qq.setSelectionRange(qq.value.length,qq.value.length);}}
   if(a==='coachQ'){S.cq=t.value;render();var q=document.querySelector('[data-act="coachQ"]');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length);}}
   if(a==='chainRole'){setChainRole(t.value);}
   if((a==='cvf'||a==='cvn'||a==='cvv')&&S.cv)cvRead(t);
@@ -1530,6 +1551,13 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   coachesBox:coachesBox,coOpen:function(){var c=v?(S.coaches||[]).filter(function(x){return x.CoachID===v})[0]:{};S.coEdit={CoachID:c.CoachID||'',CoachName:c.CoachName||'',Phone:c.Phone||'',Email:c.Email||'',Active:c.Active||'نعم',mids:String(c.MentorIDs||'').split(',').filter(Boolean)};coachesRender()},
   coTogM:function(){['coN','coP','coE','coW'].forEach(function(id){var x=document.getElementById(id);if(x){var k={coN:'CoachName',coP:'Phone',coE:'Email',coW:'_pw'}[id];S.coEdit[k]=x.value;}});var m=S.coEdit.mids,i=m.indexOf(v);if(i>=0)m.splice(i,1);else m.push(v);var pw=S.coEdit._pw;coachesRender();var w=document.getElementById('coW');if(w&&pw)w.value=pw;},
   coCancel:function(){S.coEdit=null;coachesRender()},coSave:coSave,
+  coProj:function(){var go=function(){S.coProj={cid:v,sel:{},q:''};coachesRender()};if(S.projects&&S.projects.length)go();else run(call('listProjects',{includeTest:false}),'تحميل المشروعات…').then(function(l){S.projects=l;go()})},
+  coProjBack:function(){S.coProj=null;coachesRender()},
+  coSelAll:function(){var X=S.coProj,c=(S.coaches||[]).filter(function(x){return x.CoachID===X.cid})[0]||{},m=c.ProjectIDs||[],all=m.every(function(k){return X.sel[k]});X.sel={};if(!all)m.forEach(function(k){X.sel[k]=1});coachesRender()},
+  coMove:function(){var X=S.coProj,to=(document.getElementById('coTo')||{}).value,ids=Object.keys(X.sel).filter(function(k){return X.sel[k]});if(!to){toast('اختار الكوتش اللي هتنقل له');return;}coSetP(ids,to,'set','نقل المشاريع…')},
+  coRemove:function(){var X=S.coProj,ids=Object.keys(X.sel).filter(function(k){return X.sel[k]});if(confirm('إزالة '+ids.length+' مشروع من الكوتش ده؟'))coSetP(ids,X.cid,'remove')},
+  coAdd:function(){coSetP([v],S.coProj.cid,'add','إضافة المشروع…')},
+  projCoach:projCoachBox,pcSave:function(){var p=S.journey.project,cid=(document.getElementById('pcSel')||{}).value;run(call('setProjectCoaches',{projectIds:[p.ProjectID],coachId:cid,mode:'set'}),'حفظ…').then(function(L){closeModal();p.CoachIDs=cid;p.CoachNames=cid?(L.filter(function(c){return c.CoachID===cid})[0]||{}).CoachName:'';toast('اتحفظ');render();})},
   netMore:function(){S.netUI.more=!S.netUI.more;keepScroll(render)},
   sProfile:function(){sProfile(v)},spTab:function(){S.sptab=v;render()},
   jtab:function(){S.jtab=v;if(v==='files'&&S.journey&&!S.journey.files){S.journey.files='…';loadProjFiles(S.journey.project.ProjectID).then(function(f){if(S.journey){S.journey.files=f;keepScroll(render);}},function(){if(S.journey)S.journey.files=null;});}render()},projFiles:function(){projFilesModal(v)},toggle:function(){S.openCards[v]=!S.openCards[v];keepScroll(render)},

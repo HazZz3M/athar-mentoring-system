@@ -211,5 +211,16 @@ ok(run(`apiGetJourney('${pA0.ProjectID}')`).assignments.every(a => a.CurrentStat
 let bad6 = ''; try { run(`apiCoachSaveVisit({ projectId: '${pA0.ProjectID}' })`); } catch (e) { bad6 = e.message; }
 ok(/فاضية/.test(bad6), 'empty visit refused');
 run(`COACH_ = null`);
+run(`DB.insert('DB_Coaches', [{ CoachID: 'CO02', CoachName: 'وردة محمد عبدالعظيم', MentorIDs: '', PwHash: 'x', Active: 'نعم' }, { CoachID: 'CO03', CoachName: 'سمر صابر حسني', PwHash: '', Active: 'نعم' }])`);
+ok(run(`coachByName_('ورده محمد عبد العظيم محمد')`).join() === 'CO02' && run(`coachByName_('فاطمه محمد \\nسمر صابر')`).join() === 'CO03', 'interviewer names matched to coaches');
+const sc = run(`apiSetProjectCoaches({ projectIds: ['${n2}', '${n3}'], coachId: 'CO02' })`);
+ok(sc.filter(c => c.CoachID === 'CO02')[0].ProjectIDs.length === 2, 'projects given to a coach');
+run(`apiSetProjectCoaches({ projectIds: ['${n3}'], coachId: 'CO03', mode: 'add' })`);
+run(`COACH_ = coachById_('CO02')`);
+ok(run(`apiCoachHome()`).projects.length === 0 && run(`coachCan_(COACH_, '${n2}')`), 'a coach reaches the projects given to him (test projects hidden from his list)');
+run(`COACH_ = null`);
+const mv = run(`apiSetProjectCoaches({ projectIds: ['${n2}'], coachId: 'CO03' })`);
+ok(mv.filter(c => c.CoachID === 'CO02')[0].ProjectIDs.length === 1 && mv.filter(c => c.CoachID === 'CO03')[0].ProjectIDs.length === 2, 'moving a project to another coach');
+ok(run(`apiGetJourney('${n3}')`).project.CoachNames === 'وردة محمد عبدالعظيم، سمر صابر حسني', 'project page shows its coaches');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

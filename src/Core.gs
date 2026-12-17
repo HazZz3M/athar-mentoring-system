@@ -413,6 +413,8 @@ function apiSaveBaseline(o) {
 C.NET_MARKET = 'شراء الإنتاج وتوزيعه';
 C.NET_ITEMS = ['أعلاف', 'ذرة وحبوب وخامات أعلاف', 'كتاكيت', 'فراخ وطيور حية', 'بيض', 'حمام وزغاليل', 'أرانب', 'ألبان ومنتجاتها', 'مواشي وأغنام',
   'سماد عضوي (سبلة)', 'ملابس ومفروشات', 'خياطة وتفصيل', 'أقمشة وخامات خياطة', 'أدوية وخدمات بيطرية', C.NET_MARKET];
+C.NET_EXT = 'خارجي';   // the other side is not a project of the programme (typed by the mentor)
+C.NET_EXT_TYPES = ['تاجر', 'موزّع', 'مورّد', 'عميل / طالب خدمة', 'شركة أو جهة', 'أخرى'];
 C.NET_STATUSES = ['مقترحة', 'تم التواصل', 'اتفاق مبدئي', 'تعامل فعلي', 'غير مناسبة'];
 /** Egyptian mobile numbers lose their leading 0 when a sheet stores them as numbers. */
 function phone_(v) { var d = str_(v).replace(/\D/g, ''); return d.length === 10 && d.charAt(0) === '1' ? '0' + d : str_(v); }
@@ -477,13 +479,14 @@ function apiNetMatches(projectId) {
   });
   matches.sort(function (a, b) { return b.score - a.score || String(a.OwnerName).localeCompare(String(b.OwnerName)); });
   var links = DB.all('DB_NetLinks').filter(function (l) { return l.SupplierID === projectId || l.BuyerID === projectId; }).map(function (l) {
-    var other = byId[l.SupplierID === projectId ? l.BuyerID : l.SupplierID] || {};
+    var oid = l.SupplierID === projectId ? l.BuyerID : l.SupplierID, other = byId[oid] || {}, ext = oid === C.NET_EXT;
     var o = {}; Object.keys(l).forEach(function (k) { o[k] = l[k]; });
-    o.iSupply = l.SupplierID === projectId; o.OtherID = other.ProjectID || ''; o.OtherOwner = other.OwnerName || ''; o.OtherProject = other.ProjectName || ''; o.OtherPhone = phone_(other.Phone);
-    o.OtherMentor = (mentors[other.MentorID] || {}).MentorName || ''; return o; })
+    o.iSupply = l.SupplierID === projectId; o.External = ext; o.OtherID = ext ? '' : other.ProjectID || '';
+    o.OtherOwner = ext ? str_(l.ExtName) : other.OwnerName || ''; o.OtherProject = ext ? [str_(l.ExtType) || 'طرف خارجي', str_(l.ExtPlace)].filter(String).join(' — ') : other.ProjectName || '';
+    o.OtherPhone = phone_(ext ? l.ExtPhone : other.Phone); o.OtherMentor = ext ? '' : (mentors[other.MentorID] || {}).MentorName || ''; return o; })
     .sort(function (a, b) { return String(b.CreatedAt).localeCompare(String(a.CreatedAt)); });
   return { projectId: projectId, offers: mine.offers, needs: mine.needs, confirmed: mine.confirmed, by: str_(myB.NetBy), at: str_(myB.NetAt),
-    village: myB.Village || me.Location || '', items: C.NET_ITEMS, market: C.NET_MARKET, statuses: C.NET_STATUSES, matches: matches.slice(0, 60), total: matches.length, links: links };
+    village: myB.Village || me.Location || '', items: C.NET_ITEMS, market: C.NET_MARKET, statuses: C.NET_STATUSES, extTypes: C.NET_EXT_TYPES, matches: matches.slice(0, 60), total: matches.length, links: links };
 }
 function apiSaveNetItems(o) {
   o = o || {};
@@ -504,17 +507,30 @@ function apiSaveNetItems(o) {
 function apiAddNetLink(o) {
   o = o || {};
   return DB.withLock(function () {
-    var P = index_(DB.all('DB_Projects'), 'ProjectID'), s = P[o.supplierId], b = P[o.buyerId], me = P[o.projectId];
-    if (!s || !b || !me || s === b) throw AppError('المشروع غير موجود');
+    var P = index_(DB.all('DB_Projects'), 'ProjectID'), me = P[o.projectId], ext = o.ext || null;
+    if (!me) throw AppError('المشروع غير موجود');
     var item = str_(o.item); if (!item) throw AppError('حدد المنتج أو الخدمة');
-    var dup = DB.all('DB_NetLinks').filter(function (l) { return l.SupplierID === s.ProjectID && l.BuyerID === b.ProjectID && l.Item === item && l.Status !== 'غير مناسبة'; })[0];
+    var sid, bid;
+    if (ext) {   // an outside trader / distributor / customer: the mentor types its details
+      if (!str_(ext.name)) throw AppError('اكتب اسم الطرف الخارجي');
+      if (str_(ext.type) && C.NET_EXT_TYPES.indexOf(str_(ext.type)) < 0) throw AppError('نوع غير معروف');
+      sid = o.extSupplies ? C.NET_EXT : me.ProjectID; bid = o.extSupplies ? me.ProjectID : C.NET_EXT;
+    } else {
+      var s0 = P[o.supplierId], b0 = P[o.buyerId];
+      if (!s0 || !b0 || s0 === b0) throw AppError('المشروع غير موجود');
+      sid = s0.ProjectID; bid = b0.ProjectID;
+    }
+    var dup = DB.all('DB_NetLinks').filter(function (l) { return l.SupplierID === sid && l.BuyerID === bid && l.Item === item && l.Status !== 'غير مناسبة' &&
+      (!ext || normAr_(l.ExtName) === normAr_(ext.name)); })[0];
     if (dup) return apiNetMatches(me.ProjectID);
     var now = DB.now(), by = str_(o.by) || DB.user();
-    var row = { LinkID: nextId_('DB_NetLinks', 'LinkID', 'NL-', 5)(), SupplierID: s.ProjectID, BuyerID: b.ProjectID, Item: item, Status: C.NET_STATUSES[0], Note: str_(o.note),
-      RecordedFor: me.ProjectID, SessionID: str_(o.sessionId), MentorID: str_(o.mentorId) || me.MentorID, CreatedBy: by, CreatedAt: now, UpdatedBy: by, UpdatedAt: now, DataType: me.DataType };
+    var row = { LinkID: nextId_('DB_NetLinks', 'LinkID', 'NL-', 5)(), SupplierID: sid, BuyerID: bid, Item: item, Status: C.NET_STATUSES[0], Note: str_(o.note),
+      RecordedFor: me.ProjectID, SessionID: str_(o.sessionId), MentorID: str_(o.mentorId) || me.MentorID, CreatedBy: by, CreatedAt: now, UpdatedBy: by, UpdatedAt: now, DataType: me.DataType,
+      ExtName: ext ? str_(ext.name) : '', ExtPhone: ext ? str_(ext.phone) : '', ExtType: ext ? str_(ext.type) : '', ExtPlace: ext ? str_(ext.place) : '' };
+    var s = { ProjectID: sid }, b = { ProjectID: bid };
     DB.insert('DB_NetLinks', [row]);
     var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
-    DB.insert('DB_SessionHistory', [log_(lg, me.ProjectID, row.SessionID, 'تسجيل فرصة تشبيك', 'NetLink', row.LinkID, s.ProjectID + ' ← ' + item + ' → ' + b.ProjectID, me.DataType)]);
+    DB.insert('DB_SessionHistory', [log_(lg, me.ProjectID, row.SessionID, 'تسجيل فرصة تشبيك', 'NetLink', row.LinkID, s.ProjectID + ' ← ' + item + ' → ' + b.ProjectID + (row.ExtName ? ' (' + row.ExtName + ')' : ''), me.DataType)]);
     return apiNetMatches(me.ProjectID);
   });
 }
@@ -1443,8 +1459,9 @@ function netForSheet_(s) {
   var P = index_(DB.all('DB_Projects'), 'ProjectID'), cut = str_(s.SavedAt || s.UpdatedAt) || '9';
   return DB.all('DB_NetLinks').filter(function (l) { return (l.SupplierID === s.ProjectID || l.BuyerID === s.ProjectID) && l.Status !== 'غير مناسبة' && l.Status !== 'تعامل فعلي' &&
       (l.SessionID === s.SessionID || String(l.CreatedAt) <= cut); })
-    .map(function (l) { var mine = l.SupplierID === s.ProjectID, o = P[mine ? l.BuyerID : l.SupplierID] || {};
-      return { item: l.Item, dir: mine ? 'توريد إلى' : 'شراء من', other: str_(o.OwnerName) || str_(o.ProjectName), phone: phone_(o.Phone), status: l.Status, note: str_(l.Note) }; });
+    .map(function (l) { var mine = l.SupplierID === s.ProjectID, oid = mine ? l.BuyerID : l.SupplierID, o = P[oid] || {}, ext = oid === C.NET_EXT;
+      return { item: l.Item, dir: mine ? 'توريد إلى' : 'شراء من', other: ext ? str_(l.ExtName) + (str_(l.ExtType) ? ' (' + str_(l.ExtType) + ')' : ' (طرف خارجي)') : str_(o.OwnerName) || str_(o.ProjectName),
+        phone: phone_(ext ? l.ExtPhone : o.Phone), status: l.Status, note: str_(l.Note) }; });
 }
 
 function dt_(d) { return '<bdi dir="ltr">' + esc_(d) + '</bdi>'; }

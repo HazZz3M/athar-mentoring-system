@@ -442,8 +442,17 @@ function vNet(pid){if(!netEnsure(pid))return '<div class="mut">جارٍ البح
     '<div class="kv"><b>محتاج:</b> '+netChips(N.needs.filter(function(x){return x!==N.market}),'warn')+(N.needs.indexOf(N.market)>=0?' <span class="tag gray">حد يشتري إنتاجه</span>':'')+'</div>'+
     '<div class="row" style="margin-top:6px">'+(N.confirmed?'<span class="sm mut grow">آخر تحديث: '+esc(N.by)+'</span>':'<span class="tag warn grow" style="flex:1">مقترحة من بيانات المشروع — راجعها وأكّدها</span><button class="btn sm" data-act="netConfirm">تأكيد</button>')+'<button class="btn sm sec" data-act="netEdit" data-v="1">تعديل</button></div></div>';
   // 2. recorded opportunities
-  if(N.links.length){h+='<h4>فرص مسجلة ('+N.links.length+')</h4>'+N.links.map(function(l){var tel=String(l.OtherPhone||'').replace(/\D/g,'');
-    return '<div class="card flat" style="padding:8px 10px'+(l.Status==='غير مناسبة'?';opacity:.6':'')+'"><div class="row"><b class="grow">'+(l.iSupply?'توريد إلى ':'شراء من ')+esc(l.OtherOwner||l.OtherProject)+' — '+esc(l.Item)+'</b>'+(tel?'<a class="btn sm sec" href="tel:'+esc(tel)+'">'+ico('phone')+' '+esc(l.OtherPhone)+'</a>':'')+'</div>'+
+  h+='<div class="row" style="margin-top:10px"><h4 class="grow" style="margin:0">فرص مسجلة ('+N.links.length+')</h4>'+(U.ext?'':'<button class="btn sm sec" data-act="netExt" data-v="1">+ فرصة خارجية</button>')+'</div>';
+  if(U.ext){var x=U.ext,fld=function(k,l,ph,attr){return '<div><label class="f'+(k==='name'||k==='item'?' req':'')+'">'+l+'</label><input data-act="netX" data-k="'+k+'" value="'+esc(x[k]||'')+'" placeholder="'+esc(ph||'')+'"'+(attr||'')+'></div>'};
+    h+='<div class="card flat" style="border-right:4px solid var(--acc)"><b>فرصة خارجية</b><div class="sm mut" style="margin-bottom:6px">تاجر أو موزّع أو عميل أو مورّد من بره البرنامج.</div>'+
+      '<div style="margin-bottom:6px">'+[['0','بيشتري من المشروع'],['1','بيورّد للمشروع']].map(function(o){return '<span class="chip'+(String(x.sup?1:0)===o[0]?' on':'')+'" data-act="netXDir" data-v="'+o[0]+'">'+o[1]+'</span>'}).join('')+'</div>'+
+      '<div style="margin-bottom:6px">'+N.extTypes.map(function(t){return '<span class="chip'+(x.type===t?' on':'')+'" data-act="netXType" data-v="'+esc(t)+'">'+esc(t)+'</span>'}).join('')+'</div>'+
+      '<div class="grid g2">'+fld('name','الاسم','اسم التاجر أو الجهة')+fld('phone','التليفون','01xxxxxxxxx',' inputmode="tel"')+fld('place','المكان','القرية أو المدينة')+
+      '<div><label class="f req">المنتج أو الخدمة</label><input data-act="netX" data-k="item" list="netItems" value="'+esc(x.item||'')+'" placeholder="اختار أو اكتب"><datalist id="netItems">'+N.items.filter(function(i){return i!==N.market}).map(function(i){return '<option value="'+esc(i)+'">'}).join('')+'</datalist></div>'+
+      '<div style="grid-column:1/-1">'+'<label class="f">ملاحظة</label><input data-act="netX" data-k="note" value="'+esc(x.note||'')+'" placeholder="الكمية، السعر، شروط التعامل… (اختياري)"></div></div>'+
+      '<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn ghost" data-act="netExt" data-v="0">إلغاء</button><button class="btn" data-act="netExtSave">حفظ الفرصة</button></div></div>';}
+  if(N.links.length){h+=N.links.map(function(l){var tel=String(l.OtherPhone||'').replace(/\D/g,'');
+    return '<div class="card flat" style="padding:8px 10px'+(l.Status==='غير مناسبة'?';opacity:.6':'')+'"><div class="row"><b class="grow">'+(l.iSupply?'توريد إلى ':'شراء من ')+esc(l.OtherOwner||l.OtherProject)+' — '+esc(l.Item)+(l.External?' <span class="tag acc">خارجي</span>':'')+'</b>'+(tel?'<a class="btn sm sec" href="tel:'+esc(tel)+'">'+ico('phone')+' '+esc(l.OtherPhone)+'</a>':'')+'</div>'+
       '<div class="sm mut">'+[l.OtherProject&&l.OtherProject!==l.OtherOwner?l.OtherProject:'',l.OtherMentor?'المنتور: '+l.OtherMentor:'','سجلها '+l.CreatedBy+' '+String(l.CreatedAt).slice(0,10)].filter(Boolean).map(esc).join(' · ')+'</div>'+
       '<div style="margin:4px 0">'+N.statuses.map(function(st){return '<span class="chip'+(l.Status===st?' on':'')+'" data-act="netStatus" data-id="'+esc(l.LinkID)+'" data-v="'+esc(st)+'">'+esc(st)+'</span>'}).join('')+'</div>'+
       '<input data-act="netNote" data-id="'+esc(l.LinkID)+'" value="'+esc(l.Note||'')+'" placeholder="ملاحظة: الكمية، السعر، ميعاد التواصل… (اختياري)">'+
@@ -1344,6 +1353,7 @@ document.addEventListener('change',function(e){var t=e.target,a=t.getAttribute('
   if(a==='mentor'){S.mentorId=t.value;if(window.ATHAR_API&&t.value)lsSet('athar_mentor',t.value);if(S.view==='dashboard')loadDash();else if(S.view==='projects')render();}
   if(a==='toggleTest'){S.includeTest=t.checked;if(S.view==='dashboard')loadDash();else if(S.view==='move')loadMove();else loadProjects();}
   if(a==='chainRole'){setChainRole(t.value);}
+  if(a==='netX'&&S.netUI&&S.netUI.ext){S.netUI.ext[t.getAttribute('data-k')]=t.value;}
   if(a==='netF'&&S.netUI){var k=t.getAttribute('data-k');S.netUI[k]=t.type==='checkbox'?t.checked:t.value;S.netUI.more=false;keepScroll(render);}
   if(a==='netNote'&&S.net){netApply(call('updateNetLink',{linkId:t.getAttribute('data-id'),note:t.value,projectId:S.net.projectId,sessionId:S.ctx?S.ctx.session.SessionID:'',by:netWho()}),'حفظ الملاحظة…');}
   if(a==='bf'&&S.bEdit){S.bEdit.values[t.getAttribute('data-k')]=t.value;}
@@ -1381,6 +1391,12 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   netAdd:function(){netAddLink(el.getAttribute('data-o'),el.getAttribute('data-i'),el.getAttribute('data-g')==='1')},
   netStatus:function(){netApply(call('updateNetLink',{linkId:el.getAttribute('data-id'),status:v,projectId:S.net.projectId,sessionId:S.ctx?S.ctx.session.SessionID:'',by:netWho()}),'تحديث الحالة…')},
   netDel:function(){if(!confirm('إلغاء تسجيل الفرصة دي؟ هتتشال من المشروعين.'))return;netApply(call('deleteNetLink',{linkId:el.getAttribute('data-id'),projectId:S.net.projectId,sessionId:S.ctx?S.ctx.session.SessionID:'',by:netWho()}),'إلغاء التسجيل…').then(function(){toast('اتلغى تسجيل الفرصة')})},
+  netExt:function(){S.netUI.ext=v==='1'?{sup:false,type:'',name:'',phone:'',place:'',item:'',note:''}:null;keepScroll(render)},
+  netXDir:function(){S.netUI.ext.sup=v==='1';keepScroll(render)},netXType:function(){S.netUI.ext.type=S.netUI.ext.type===v?'':v;keepScroll(render)},
+  netExtSave:function(){var x=S.netUI.ext,N=S.net;document.querySelectorAll('[data-act="netX"]').forEach(function(i){x[i.getAttribute('data-k')]=i.value});
+    if(!String(x.name).trim()){toast('اكتب اسم الطرف الخارجي');return;}if(!String(x.item).trim()){toast('اكتب المنتج أو الخدمة');return;}
+    var c=S.ctx&&S.ctx.project&&S.ctx.project.ProjectID===N.projectId?S.ctx:null;
+    netApply(call('addNetLink',{projectId:N.projectId,ext:{name:x.name,phone:x.phone,type:x.type,place:x.place},extSupplies:!!x.sup,item:x.item,note:x.note,sessionId:c?c.session.SessionID:'',mentorId:c?c.session.MentorID:'',by:netWho()}),'حفظ الفرصة…').then(function(){S.netUI.ext=null;keepScroll(render);toast('اتسجلت الفرصة الخارجية')})},
   netMore:function(){S.netUI.more=!S.netUI.more;keepScroll(render)},
   sProfile:function(){sProfile(v)},spTab:function(){S.sptab=v;render()},
   jtab:function(){S.jtab=v;if(v==='files'&&S.journey&&!S.journey.files){S.journey.files='…';loadProjFiles(S.journey.project.ProjectID).then(function(f){if(S.journey){S.journey.files=f;keepScroll(render);}},function(){if(S.journey)S.journey.files=null;});}render()},projFiles:function(){projFilesModal(v)},toggle:function(){S.openCards[v]=!S.openCards[v];keepScroll(render)},

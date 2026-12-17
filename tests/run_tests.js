@@ -170,6 +170,16 @@ let bad4 = ''; try { run(`apiDeleteNetLink({ linkId: '${nm.links[0].LinkID}', pr
 ok(/غير مناسبة/.test(bad4), 'a contacted opportunity is not deleted');
 const nl2 = run(`apiAddNetLink({ projectId: '${n2}', supplierId: '${n2}', buyerId: '${n1}', item: 'بيض' })`).links.filter(l => l.Item === 'بيض')[0];
 ok(run(`apiDeleteNetLink({ linkId: '${nl2.LinkID}', projectId: '${n2}' })`).links.every(l => l.Item !== 'بيض') && run(`DB.all('DB_NetLinks').length`) === 1, 'a fresh opportunity can be undone');
+const ne = run(`apiAddNetLink({ projectId: '${n1}', ext: { name: 'الحاج سيد', phone: '1012345678', type: 'تاجر', place: 'منقباد' }, extSupplies: false, item: 'فراخ وطيور حية', note: 'كل أسبوع' })`);
+const el = ne.links.filter(l => l.External)[0];
+ok(el && el.iSupply === true && el.OtherOwner === 'الحاج سيد' && el.OtherPhone === '01012345678' && el.OtherProject === 'تاجر — منقباد', 'external opportunity recorded with its typed details');
+run(`apiAddNetLink({ projectId: '${n1}', ext: { name: 'الحاج سيد' }, item: 'فراخ وطيور حية' })`);
+ok(run(`DB.all('DB_NetLinks').filter(l => l.ExtName).length`) === 1, 'same outside party + item not recorded twice');
+let bad5 = ''; try { run(`apiAddNetLink({ projectId: '${n1}', ext: { name: '' }, item: 'x' })`); } catch (e) { bad5 = e.message; }
+ok(/اسم الطرف الخارجي/.test(bad5), 'outside party needs a name');
+const shx = run(`apiSessionSheet(DB.all('DB_Sessions').filter(s => s.ProjectID === '${n1}' && s.Status === 'محفوظة').pop().SessionID)`);
+ok(shx.net.some(x => x.other === 'الحاج سيد (تاجر)' && x.phone === '01012345678'), 'external opportunity printed on the plan');
+run(`apiDeleteNetLink({ linkId: '${el.LinkID}', projectId: '${n1}' })`);
 const dv = run(`netDerive_({ Sector: 'تربية الدواجن وإنتاج البيض والتفريخ', Description: 'تربية فراخ بيضاء تسمين وبيعها' }, {})`);
 ok(dv.offers.indexOf('فراخ وطيور حية') >= 0 && dv.offers.indexOf('كتاكيت') < 0 && dv.offers.indexOf('بيض') < 0 && dv.needs.indexOf('أعلاف') >= 0 && dv.needs.indexOf('كتاكيت') >= 0, 'derived lists use the description, not the sector words');
 const sh = run(`apiSessionSheet(DB.all('DB_Sessions').filter(s => s.ProjectID === '${n1}' && s.Status === 'محفوظة').pop().SessionID)`);

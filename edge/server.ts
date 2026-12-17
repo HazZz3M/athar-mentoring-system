@@ -171,7 +171,6 @@ async function proxy(raw: string, body: any): Promise<string> {
       const o = body.args[0];
       const r = await sql`select tbl, data from mentoring.records where not deleted and ((tbl = 'DB_Projects' and pk = ${String(o.projectId || "")}) or (tbl = 'DB_Sessions' and pk = ${String(o.sessionId || "")}))`;
       for (const x of r) { if (x.tbl === "DB_Projects") o._project = x.data; else o._session = x.data; }
-      raw = JSON.stringify(body);
     } catch (e) { console.error("upload rows", e); }
   }
   // the sync key marks the call as passed on by this server (the Apps Script stops old pages, not these)

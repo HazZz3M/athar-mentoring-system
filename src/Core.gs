@@ -668,6 +668,98 @@ function apiImportBaseline(o) {
   return o.dryRun ? go() : DB.withLock(go);
 }
 
+/* ------------------------------------------------------------------ coaches: field follow-up of the mentors' projects */
+C.COACH_TASK = ['مكتملة', 'مكتملة جزئيًا', 'قيد التنفيذ', 'لم تبدأ', 'متعثرة'];
+C.COACH_ROUTINE = ['ملتزم', 'ملتزم جزئيًا', 'غير ملتزم'];
+var COACH_ = null;   // the coach whose pass came with the request (set by the web entry point)
+function coachById_(id) { return DB.all('DB_Coaches').filter(function (c) { return c.CoachID === id; })[0] || null; }
+function coachMentors_(c) { return ids_(c && c.MentorIDs); }
+function coachProjects_(c) { var m = coachMentors_(c); return DB.all('DB_Projects').filter(function (p) { return m.indexOf(p.MentorID) >= 0 && p.DataType !== C.TEST; }); }
+function coachCan_(c, projectId) { var m = coachMentors_(c); return DB.all('DB_Projects').some(function (p) { return p.ProjectID === projectId && m.indexOf(p.MentorID) >= 0; }); }
+function coachPublic_(c) { return { CoachID: c.CoachID, CoachName: c.CoachName, Phone: c.Phone, Email: c.Email, MentorIDs: c.MentorIDs, Active: c.Active }; }
+/** The names on the coaches' sign-in screen. */
+function apiCoachNames() { return DB.all('DB_Coaches').filter(function (c) { return c.Active !== C.NO; }).map(function (c) { return { CoachID: c.CoachID, CoachName: c.CoachName }; }); }
+/** Coach home: the projects of the mentors this coach follows, with the latest mentor session and coach visit. */
+function apiCoachHome() {
+  var c = COACH_; if (!c) throw AppError('سجّل الدخول ككوتش');
+  var mentors = index_(DB.all('DB_Mentors'), 'MentorID'), ses = group_(DB.all('DB_Sessions').filter(function (x) { return x.Status === C.SES_SAVED; }), 'ProjectID');
+  var vis = group_(DB.all('DB_CoachVisits').filter(function (v) { return v.CoachID === c.CoachID; }), 'ProjectID');
+  var B = index_(DB.all('DB_ProjectBaseline'), 'ProjectID');
+  return { coach: coachPublic_(c), today: DB.today(), mentors: coachMentors_(c).map(function (id) { return { MentorID: id, MentorName: (mentors[id] || {}).MentorName || id }; }),
+    projects: coachProjects_(c).map(function (p) {
+      var ss = (ses[p.ProjectID] || []).sort(function (a, b) { return a.SessionNo - b.SessionNo; }), vs = (vis[p.ProjectID] || []).sort(function (a, b) { return String(a.VisitDate).localeCompare(String(b.VisitDate)); });
+      var last = ss[ss.length - 1], lv = vs[vs.length - 1];
+      return { ProjectID: p.ProjectID, OwnerName: p.OwnerName, ProjectName: p.ProjectName, BusinessType: p.BusinessType, Location: (B[p.ProjectID] || {}).Village || p.Location, Phone: phone_(p.Phone),
+        MentorID: p.MentorID, MentorName: (mentors[p.MentorID] || {}).MentorName || '', Sessions: ss.length, LastSessionDate: last ? last.SessionDate : '', Visits: vs.length, LastVisitDate: lv ? lv.VisitDate : '' }; }) };
+}
+/** Everything the coach sees about one project: the mentor's work (read only), the profile and the coach's own visits. */
+function apiCoachProject(projectId) {
+  var c = COACH_; if (!c) throw AppError('سجّل الدخول ككوتش');
+  if (!coachCan_(c, projectId)) throw AppError('المشروع ده مش ضمن المنتورز اللي بتتابعهم');
+  var j = apiGetJourney(projectId);
+  j.coachVisits = coachVisits_(projectId);
+  return j;
+}
+function coachVisits_(projectId) {
+  var coaches = index_(DB.all('DB_Coaches'), 'CoachID'), checks = group_(DB.all('DB_CoachChecks').filter(function (k) { return k.ProjectID === projectId; }), 'VisitID');
+  return DB.all('DB_CoachVisits').filter(function (v) { return v.ProjectID === projectId; }).sort(function (a, b) { return String(b.VisitDate).localeCompare(String(a.VisitDate)) || String(b.CreatedAt).localeCompare(String(a.CreatedAt)); })
+    .map(function (v) { var o = {}; Object.keys(v).forEach(function (k) { o[k] = v[k]; }); o.CoachName = (coaches[v.CoachID] || {}).CoachName || ''; o.checks = checks[v.VisitID] || []; return o; });
+}
+/** Mentors and the coordinator: the coaches' visits to a project (read only). */
+function apiCoachVisits(projectId) { return coachVisits_(projectId); }
+/** Saves a field visit: what the coach saw of the open tasks, the active routines and the project's numbers. The mentor's records are never changed. */
+function apiCoachSaveVisit(o) {
+  var c = COACH_; if (!c) throw AppError('سجّل الدخول ككوتش');
+  o = o || {};
+  if (!coachCan_(c, o.projectId)) throw AppError('المشروع ده مش ضمن المنتورز اللي بتتابعهم');
+  var date = isDate_(o.visitDate) ? o.visitDate : DB.today();
+  if (date > DB.today()) throw AppError('تاريخ الزيارة لا يمكن أن يكون في المستقبل');
+  var tasks = (o.tasks || []).filter(function (t) { return str_(t.status) || str_(t.note); }), routines = (o.routines || []).filter(function (r) { return str_(r.status) || str_(r.note); }),
+    nums = (o.numbers || []).filter(function (n) { return str_(n.value) !== '' || str_(n.note); });
+  tasks.forEach(function (t) { if (str_(t.status) && C.COACH_TASK.indexOf(str_(t.status)) < 0) throw AppError('حالة مهمة غير معروفة'); });
+  routines.forEach(function (r) { if (str_(r.status) && C.COACH_ROUTINE.indexOf(str_(r.status)) < 0) throw AppError('حالة روتين غير معروفة'); });
+  if (!tasks.length && !routines.length && !nums.length && !str_(o.summary)) throw AppError('الزيارة فاضية — سجّل حاجة واحدة على الأقل');
+  return DB.withLock(function () {
+    var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === o.projectId; })[0], now = DB.now();
+    var asg = index_(DB.all('DB_TaskAssignments').filter(function (a) { return a.ProjectID === p.ProjectID; }), 'AssignmentID');
+    var ras = index_(DB.all('DB_RoutineAssignments').filter(function (r) { return r.ProjectID === p.ProjectID; }), 'RAID'), L = lib_();
+    var v = { VisitID: nextId_('DB_CoachVisits', 'VisitID', 'CV-', 5)(), CoachID: c.CoachID, ProjectID: p.ProjectID, MentorID: p.MentorID, VisitDate: date, Summary: str_(o.summary), NextStep: str_(o.nextStep),
+      TasksChecked: tasks.length, RoutinesChecked: routines.length, NumbersChecked: nums.length, DataType: p.DataType, CreatedAt: now, UpdatedAt: now };
+    var gen = nextId_('DB_CoachChecks', 'CheckID', 'CK-', 6), rows = [];
+    tasks.forEach(function (t) { var a = asg[t.id]; if (!a) throw AppError('مهمة غير موجودة'); rows.push({ CheckID: gen(), VisitID: v.VisitID, ProjectID: p.ProjectID, CoachID: c.CoachID, Kind: 'مهمة', RefID: a.AssignmentID, RefName: a.TaskName, Status: str_(t.status), Value: '', Note: str_(t.note), DataType: p.DataType, CreatedAt: now }); });
+    routines.forEach(function (r) { var a = ras[r.id]; if (!a) throw AppError('روتين غير موجود'); rows.push({ CheckID: gen(), VisitID: v.VisitID, ProjectID: p.ProjectID, CoachID: c.CoachID, Kind: 'روتين', RefID: a.RAID, RefName: a.RoutineName, Status: str_(r.status), Value: '', Note: str_(r.note), DataType: p.DataType, CreatedAt: now }); });
+    nums.forEach(function (n) { var k = L.kpi[n.id]; if (!k) throw AppError('مؤشر غير موجود'); var val = num_(n.value); if (str_(n.value) !== '' && val === null && k.Unit !== 'نص') throw AppError('قيمة غير رقمية في: ' + k.KPIName);
+      rows.push({ CheckID: gen(), VisitID: v.VisitID, ProjectID: p.ProjectID, CoachID: c.CoachID, Kind: 'رقم', RefID: n.id, RefName: k.KPIName, Status: '', Value: val === null ? str_(n.value) : val, Note: str_(n.note), DataType: p.DataType, CreatedAt: now }); });
+    DB.insert('DB_CoachVisits', [v]);
+    if (rows.length) DB.insert('DB_CoachChecks', rows);
+    var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
+    DB.insert('DB_SessionHistory', [log_(lg, p.ProjectID, '', 'زيارة كوتش', 'CoachVisit', v.VisitID, c.CoachName + ' — ' + date, p.DataType)]);
+    return coachVisits_(p.ProjectID);
+  });
+}
+/** Advanced mode: the coaches list (without their passwords). */
+function apiCoaches() { return DB.all('DB_Coaches').map(coachPublic_); }
+/** Advanced mode: add or edit a coach; a new password is stored as a hash only. */
+function apiSaveCoach(o) {
+  o = o || {};
+  var name = str_(o.CoachName); if (!name) throw AppError('اكتب اسم الكوتش');
+  var mentors = index_(DB.all('DB_Mentors'), 'MentorID'), mids = uniq_(ids_((o.MentorIDs || []).join ? o.MentorIDs.join(',') : o.MentorIDs)).filter(function (m) { return mentors[m]; });
+  return DB.withLock(function () {
+    var cur = o.CoachID ? coachById_(o.CoachID) : null, now = DB.now();
+    if (!cur && !str_(o.password)) throw AppError('حدد كلمة سر للكوتش الجديد');
+    if (str_(o.password) && str_(o.password).length < 4) throw AppError('كلمة السر لازم ٤ حروف أو أرقام على الأقل');
+    var patch = { CoachName: name, Phone: str_(o.Phone), Email: str_(o.Email), MentorIDs: mids.join(','), Active: o.Active === C.NO ? C.NO : C.YES, UpdatedAt: now };
+    if (str_(o.password)) patch.PwHash = coachHash_(o.password);
+    if (cur) DB.update('DB_Coaches', 'CoachID', cur.CoachID, patch);
+    else { var row = { CoachID: nextId_('DB_Coaches', 'CoachID', 'CO', 2)(), DataType: C.REAL, CreatedAt: now }; Object.keys(patch).forEach(function (k) { row[k] = patch[k]; }); DB.insert('DB_Coaches', [row]); }
+    return apiCoaches();
+  });
+}
+function coachHash_(pw) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'athar-coach|' + String(pw || ''), Utilities.Charset.UTF_8)
+    .map(function (b) { return ((b + 256) % 256).toString(16).replace(/^(.)$/, '0$1'); }).join('');
+}
+
 function apiStartSession(projectId, mentorId, sessionDate) {
   return DB.withLock(function () {
     var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === projectId; })[0];
@@ -1909,7 +2001,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, coaches: apiCoaches, saveCoach: apiSaveCoach, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

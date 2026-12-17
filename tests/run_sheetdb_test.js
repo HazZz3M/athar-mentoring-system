@@ -162,6 +162,21 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   const pr = post({ fn: 'createProject', args: [{ ProjectName: 'مشروع ويب', OwnerName: 'و', BusinessType: 'تجارة', MentorID: m.data.MentorID }], user: 'سارة (M-001)' });
   const pk = ctx.SCHEMA.DB_Projects;
   ok(pr.ok && sheets.DB_Projects.data.some(r => r[pk.indexOf('ProjectID')] === pr.data.ProjectID && r[pk.indexOf('CreatedBy')] === 'سارة (M-001)'), 'doPost writes through the same locked API and records who did it');
+  // coaches
+  ok(!post({ fn: 'saveCoach', args: [{ CoachName: 'ك', password: '1234' }] }).ok, 'adding a coach needs the advanced-mode pass');
+  const co = post({ fn: 'saveCoach', args: [{ CoachName: 'كوتش تجربة', password: '1234', MentorIDs: [m.data.MentorID] }], adv: tok.data });
+  ok(co.ok && co.data.length === 1 && !('PwHash' in co.data[0]), 'coach added; its password never sent back');
+  const cid = co.data[0].CoachID;
+  const h0 = post({ fn: 'coachHome', args: [] });
+  ok(!h0.ok && h0.details && h0.details[0] === 'COACH_AUTH', 'coach pages need the coach pass');
+  ok(!post({ fn: 'coachLogin', args: [cid, 'xxxx'] }).ok, 'wrong coach password refused');
+  const ct = post({ fn: 'coachLogin', args: [cid, '1234'] }).data.token;
+  const ch = post({ fn: 'coachHome', args: [], coach: ct });
+  ok(ch.ok && ch.data.projects.some(p => p.ProjectID === pr.data.ProjectID), 'the coach sees the projects of the mentors he follows');
+  ok(!post({ fn: 'coachHome', args: [], coach: cid + '.forged' }).ok, 'a forged coach pass is refused');
+  const cv = post({ fn: 'coachSaveVisit', args: [{ projectId: pr.data.ProjectID, summary: 'زيارة ميدانية', numbers: [] }], coach: ct });
+  ok(cv.ok && cv.data.length === 1 && cv.data[0].CoachName === 'كوتش تجربة', 'field visit saved');
+  ok(!post({ fn: 'coachProject', args: ['NOT-MINE'], coach: ct }).ok, 'a project outside his mentors is refused');
   ok(post({ fn: 'nope', args: [] }).ok === false && post({}).ok === false, 'unknown or empty requests are refused');
   const anon = post({ fn: 'bootstrap', args: [] });
   ok(anon.data.user !== 'mentor@athareg.com', 'a web visitor who has not picked a name is never taken for the script owner (got ' + anon.data.user + ')');

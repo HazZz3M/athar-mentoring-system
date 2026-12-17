@@ -57,6 +57,7 @@ function runApi_(state, body) {
   WEB_REQUEST_ = true;
   REQUEST_USER_ = String(body.user || '').slice(0, 120);
   ADV_TOKEN_ = String(body.adv || '').slice(0, 200);
+  COACH_TOKEN_ = String(body.coach || '').slice(0, 200);
   LIBX_ = state.lib || null;
   if (body.fn !== 'sessionPing') { try { noteHost_(String(body.host || 'صفحة قديمة'), REQUEST_USER_); } catch (x) { if (x && x.need) throw x; } }
   var out = body.fn ? api(String(body.fn), JSON.stringify(body.args || [])) : JSON.stringify({ ok: false, error: 'طلب غير صالح' });
@@ -68,3 +69,6 @@ function apiSupaSetup() { throw AppError('من Apps Script فقط'); }
 function apiSupaImport() { throw AppError('من Apps Script فقط'); }
 function supaSync_() { throw AppError('من Apps Script فقط'); }
 function apiSupaInstallTrigger() { throw AppError('من Apps Script فقط'); }
+
+/* calls the Supabase server passes on to the Apps Script (they read the Google Sheet); read by server.ts so adding one needs no redeploy */
+var EDGE_PROXY_FNS = ['baselineSheetRows'];

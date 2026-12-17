@@ -11,7 +11,7 @@
 :root{--pri:#b72b35;--pri2:#96202a;--pri-l:#fbf1f1;--acc:#c7902b;--acc-l:#fbf3e3;--ok:#2f8a55;--ok-l:#e6f4ec;--warn:#b7791f;--warn-l:#fdf3e1;--bad:#c0392b;--bad-l:#fdecea;
 --ink:#1d1d1f;--mut:#6b6b70;--line:#ead9db;--bg:#faf6f6;--card:#fff;--r:14px;--toph:96px}
 *{box-sizing:border-box}html,body{margin:0;padding:0}
-body.simple .adv{display:none!important}body:not(.simple) .smp{display:none!important}
+body.simple .adv{display:none!important}body.coachm #nav-records,body.coachm #nav-blank,body.coachm #modeBtn{display:none!important}body:not(.simple) .smp{display:none!important}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}.pcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px}
 .pcard .own{font-size:19px;font-weight:700;color:var(--pri)}.bigbtn{display:block;width:100%;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--pri);background:#fff;color:var(--pri);cursor:pointer;margin:6px 0}
 .bigbtn:hover{background:var(--pri-l)}.sh{display:flex;align-items:center;gap:8px;margin:0 0 6px}.sh .n{width:28px;height:28px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
@@ -189,11 +189,11 @@ function ico(n,cls){return '<svg class="ic'+(cls?' '+cls:'')+'" viewBox="0 0 24 
 /* ============================================================ backend bridge */
 function call(fn){ var args=[].slice.call(arguments,1);
   return new Promise(function(res,rej){
-    var done=function(txt){ var r=typeof txt==='string'?JSON.parse(txt):txt; if(r.ok) res(r.data); else { var e=new Error(r.error); e.details=r.details; if(r.details&&r.details[0]==='ADV_AUTH'){e.details=null;setTimeout(leaveAdv,0);} rej(e);} };
+    var done=function(txt){ var r=typeof txt==='string'?JSON.parse(txt):txt; if(r.ok) res(r.data); else { var e=new Error(r.error); e.details=r.details; if(r.details&&r.details[0]==='ADV_AUTH'){e.details=null;setTimeout(leaveAdv,0);}if(r.details&&r.details[0]==='COACH_AUTH'){e.details=null;setTimeout(coachLogout,0);} rej(e);} };
     if(window.google&&google.script&&google.script.run){ google.script.run.withSuccessHandler(done).withFailureHandler(function(e){rej(e)}).api(fn, JSON.stringify(args)); }
     else if(window.LocalAPI){ setTimeout(function(){ try{ done(window.LocalAPI(fn,args)); }catch(e){ rej(e);} },60); }
     else if(window.ATHAR_API){ // GitHub Pages: plain POST (text/plain = no CORS preflight) to the Apps Script web app
-      fetch(window.ATHAR_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,user:mentorLabel(),host:location.hostname,adv:lsGet('athar_adv')})})
+      fetch(window.ATHAR_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,user:S.coach?'كوتش: '+S.coach.CoachName:mentorLabel(),host:location.hostname,adv:lsGet('athar_adv'),coach:lsGet('athar_coach')||''})})
         .then(function(r){return r.text()}).then(function(t){try{done(t)}catch(e){rej(new Error('رد غير متوقع من الخادم'))}},function(){rej(new Error('تعذر الاتصال بالخادم — تأكد من الإنترنت وأعد المحاولة'))}); }
     else rej(new Error('لا يوجد اتصال بالخادم'));
   });
@@ -285,6 +285,7 @@ function start(b){(function(){S.boot=b;S.L=indexLib(b.library);
     if(window.DEMO_MODE){S.includeTest=true;document.getElementById('testChk').checked=true;}
     // the advanced mode needs its password (typed once on this device); without it the page opens in the simple mode
     S.mode=lsGet('athar_mode')==='adv'&&lsGet('athar_adv')&&b.advOk!==false?'adv':'simple';if(S.mode==='simple'){lsSet('athar_mode','simple');if(b.advOk===false)lsSet('athar_adv','');}
+    if(lsGet('athar_coach')){S.mode='simple';document.body.classList.add('coachm');S.projects=b.projects||[];loadCoach();return;}
     if(S.mode==='simple'){S.projects=b.projects||[];S.view='home';render();return;}
     S.needPick=true;go('projects');})();
 }
@@ -292,11 +293,11 @@ function go(v){if(S.view==='session'&&v!=='session'&&S.dirty){saveDraft(true);}S
   if(v==='projects')loadProjects();else if(v==='move')loadMove();else if(v==='dashboard')loadDash();else if(v==='records')loadRecords();else render();window.scrollTo(0,0);}
 function render(){var a=document.getElementById('app'),f=document.getElementById('foot');f.innerHTML='';setTimeout(timerTick,0);
   document.body.classList.toggle('simple',S.mode==='simple');var mb=document.getElementById('modeBtn');if(mb)mb.textContent=S.mode==='simple'?'وضع متقدم':'الوضع البسيط';
-  var who=document.getElementById('whoami');if(who){var me=S.boot&&S.mentorId?S.boot.mentors.filter(function(m){return m.MentorID===S.mentorId})[0]:null;who.innerHTML=me?esc(me.MentorName)+' · <a href="#" data-act="changeMentor">تغيير</a>':'';}
+  var who=document.getElementById('whoami');if(who&&S.coach){who.innerHTML='الكوتش: '+esc(S.coach.CoachName)+' · <a href="#" data-act="coachLogout">خروج</a>';}else if(who){var me=S.boot&&S.mentorId?S.boot.mentors.filter(function(m){return m.MentorID===S.mentorId})[0]:null;who.innerHTML=me?esc(me.MentorName)+' · <a href="#" data-act="changeMentor">تغيير</a>':'';}
   var tp=document.querySelector('.top');if(tp)document.documentElement.style.setProperty('--toph',tp.offsetHeight+'px');
   var nr=document.getElementById('nav-records');if(nr)nr.classList.toggle('on',S.view==='records');var nh=document.getElementById('nav-home');if(nh)nh.classList.toggle('on',S.view==='home');var nb=document.getElementById('nav-blank');if(nb)nb.classList.toggle('on',S.view==='plan'&&!!(S.plan&&S.plan.blank));
   if(S.view==='records'){a.innerHTML=vRecords();f.innerHTML=vRecBar();return;}
-  if(S.view==='home'){a.innerHTML=vHome();return;}if(S.view==='sprof'){a.innerHTML=vSProf();return;}if(S.view==='ss'){if(S.ssErr&&S.ssLocal){S.ssErr=ssChecks();if(!S.ssErr.length)S.ssErr=null;}a.innerHTML=vSS();f.innerHTML=vSSBar();markErrs();return;}
+  if(S.view==='home'){a.innerHTML=vHome();return;}if(S.view==='sprof'){a.innerHTML=vSProf();return;}if(S.view==='coach'){a.innerHTML=vCoachHome();return;}if(S.view==='cproj'){a.innerHTML=vCoachProj();return;}if(S.view==='ss'){if(S.ssErr&&S.ssLocal){S.ssErr=ssChecks();if(!S.ssErr.length)S.ssErr=null;}a.innerHTML=vSS();f.innerHTML=vSSBar();markErrs();return;}
   if(S.view==='projects')a.innerHTML=vProjects();else if(S.view==='journey')a.innerHTML=vJourney();else if(S.view==='session'){a.innerHTML=vSession();f.innerHTML=vFoot();}
   else if(S.view==='plan')a.innerHTML=vPlan();else if(S.view==='dashboard')a.innerHTML=vDash();else if(S.view==='move')a.innerHTML=vMove();
   if(S.view==='plan'&&S.plan){var fr=document.getElementById('planFrame');if(fr)fr.srcdoc=(S.mode==='simple'||S.plan.mode==='a4'||S.plan.fromRecords||S.plan.blank)&&S.plan.a4?S.plan.a4:S.plan.html;}}
@@ -307,7 +308,7 @@ function fetchProjects(){var p=call('listProjects',{includeTest:S.includeTest});
 function loadProjects(){var had=S.projects.length;if(had){render();if(S.needPick){S.needPick=false;pickMentorModal();}}
   fetchProjects().then(function(){if(had)softRender();else{render();if(S.needPick){S.needPick=false;pickMentorModal();}}},function(){});}
 function vProjects(){var q=S.q.trim();var list=S.projects.filter(function(p){return (!S.mentorId||p.MentorID===S.mentorId)&&(!q||(p.ProjectName+' '+p.OwnerName+' '+p.BusinessType+' '+p.Governorate+' '+p.ProjectID).indexOf(q)>=0)});
-  var h='<div class="row"><h2 class="grow">المشروعات ('+list.length+')</h2><button class="btn sec" data-act="baseImport">'+ico('file')+' بيانات الاستبيان (تمبلت / رفع)</button><button class="btn" data-act="newProject">+ مشروع جديد</button></div>';
+  var h='<div class="row"><h2 class="grow">المشروعات ('+list.length+')</h2><button class="btn sec" data-act="coachesBox">'+ico('user')+' الكوتشز</button><button class="btn sec" data-act="baseImport">'+ico('file')+' بيانات الاستبيان (تمبلت / رفع)</button><button class="btn" data-act="newProject">+ مشروع جديد</button></div>';
   h+='<input type="text" placeholder="ابحث باسم المشروع أو صاحبه أو النشاط أو المحافظة…" value="'+esc(S.q)+'" data-act="searchProjects" id="pq">';
   if(!list.length)h+='<div class="card mut">لا توجد مشروعات'+(S.mentorId?' لهذا المنتور':'')+'. '+(S.includeTest?'':'فعّل «عرض البيانات التجريبية» لرؤية مشروعات الاختبار.')+'</div>';
   h+='<div class="grid g3" style="margin-top:10px">'+list.map(function(p){return '<div class="card pcard" data-act="openProject" data-v="'+esc(p.ProjectID)+'" style="margin:0">'+
@@ -394,7 +395,8 @@ function occDot(o){var c={'تم':'d','جزئي':'p','لم يتم':'m','غير م
 function vProfileTab(){var j=S.journey,b=j.baseline||{},has=!!b.SurveyID;var v=function(x){x=x===null||x===undefined?'':String(x).trim();return x&&x!=='0'?x:''};
   var kv=function(l,x){x=v(x);return x?'<div class="kv"><b>'+l+':</b> '+esc(x)+'</div>':''};
   var role=v(b.ChainRole),sug=v(b.ChainRoleSuggested);
-  var h='<div class="card"><h3 style="margin-top:0">دور المشروع في السلسلة</h3><div class="row"><select data-act="chainRole" style="max-width:260px"><option value="">— لم يُحدد —</option>'+
+  if(S.view==='cproj'){var h0='<div class="card"><h3 style="margin-top:0">دور المشروع في السلسلة</h3><div>'+esc(role||(sug?sug+' (مقترح)':'لم يُحدد'))+'</div></div>';}
+  var h=S.view==='cproj'?h0:'<div class="card"><h3 style="margin-top:0">دور المشروع في السلسلة</h3><div class="row"><select data-act="chainRole" style="max-width:260px"><option value="">— لم يُحدد —</option>'+
     (j.chainRoles||[]).map(function(r){return '<option'+(r===role?' selected':'')+'>'+esc(r)+'</option>'}).join('')+'</select>'+
     (role?'<span class="tag ok">مؤكد'+(v(b.ChainRoleBy)?' — '+esc(b.ChainRoleBy):'')+'</span>':sug?'<span class="tag warn">المقترح من الاستبيان: '+esc(sug)+' — اختره للتأكيد</span>':'')+'</div>'+
     '<div class="sm mut" style="margin-top:4px">بيُستخدم لربط المنتجين بالتجار بين مشروعات البرنامج.</div></div>';
@@ -485,9 +487,10 @@ function sProfile(pid,tab){run(call('journey',pid),'فتح بروفايل الم
 function vSProf(){var j=S.journey,p=j.project,saved=j.sessions.filter(function(s){return s.Status==='محفوظة'});
   var h='<div class="shead"><button class="btn ghost" data-act="home">→ رجوع</button><div class="grow"><div class="own">'+esc(p.OwnerName||p.ProjectName)+'</div>'+
     '<div class="meta2">'+[p.OwnerName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate,p.MentorName?'المنتور: '+p.MentorName:'',saved.length+' جلسات محفوظة'].filter(Boolean).map(esc).join(' · ')+'</div></div></div>';
-  h+='<div class="row" style="margin:6px 0 10px">'+[['profile',''+ico('user')+' البروفايل'],['sessions',''+ico('list')+' الجلسات'],['net',''+ico('link')+' فرص التشبيك']].map(function(x){return '<span class="chip'+(S.sptab===x[0]?' on':'')+'" data-act="spTab" data-v="'+x[0]+'">'+x[1]+'</span>'}).join('')+'</div>';
+  h+='<div class="row" style="margin:6px 0 10px">'+[['profile',''+ico('user')+' البروفايل'],['sessions',''+ico('list')+' الجلسات'],['net',''+ico('link')+' فرص التشبيك'],['cvis',''+ico('calendar')+' زيارات الكوتش']].map(function(x){return '<span class="chip'+(S.sptab===x[0]?' on':'')+'" data-act="spTab" data-v="'+x[0]+'">'+x[1]+'</span>'}).join('')+'</div>';
   if(S.sptab==='sessions')return h+vSPSessions();
   if(S.sptab==='net')return h+vNetTab();
+  if(S.sptab==='cvis')return h+vCoachVisitsRO();
   return h+vProfileTab();}
 function vSPSessions(){var j=S.journey,saved=j.sessions.filter(function(s){return s.Status==='محفوظة'}).slice().reverse();
   if(!saved.length)return '<div class="card mut">لم تُحفظ أي جلسة بعد.</div>';
@@ -503,8 +506,8 @@ function vSPSessions(){var j=S.journey,saved=j.sessions.filter(function(s){retur
 function needXlsx(){return window.XLSX?Promise.resolve():new Promise(function(res,rej){var x=document.createElement('script');x.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';x.onload=res;x.onerror=function(){rej(new Error('تعذر تحميل أداة قراءة ملفات Excel — تأكد من الإنترنت'))};document.head.appendChild(x);});}
 function baseImportBox(){S.bimp=null;modal('<h3 style="margin-top:0">بيانات الاستبيان (خط الأساس)</h3>'+
   '<div class="sm" style="margin-bottom:8px">نزّل التمبلت، واملاه بنفس أسماء أعمدة الاستبيان (أو الصق فيه تصدير الاستبيان كما هو)، وارفعه. كل صف بيتربط بمشروعه بـ<b>كود المشروع</b> لو مكتوب، وإلا بـ<b>رقم التليفون</b>.</div>'+
-  '<div class="sm mut" style="margin-bottom:10px">الأسئلة الحساسة (الرقم القومي، العنوان، الزوج/الزوجة، دخل الأسرة، المدخرات، التهديدات) مش موجودة في التمبلت، ولو موجودة في الملف بتتجاهل. دور المشروع المؤكد وقوائم التشبيك المؤكدة مش بتتغير.</div>'+
-  '<div class="row"><button class="btn sec" data-act="baseTpl">'+ico('file')+' تنزيل التمبلت</button><label class="btn">'+ico('clip')+' رفع الملف<input type="file" id="baseFile" accept=".xlsx,.xls,.csv" hidden></label><span class="grow"></span><button class="btn ghost" data-act="closeModal">إغلاق</button></div>'+
+  '<div class="sm" style="margin-bottom:8px">أو الصق البيانات في تاب <b>«استيراد بيانات الاستبيان»</b> جوه شيت الداتا بيز (نفس العناوين في الصف الأول) واضغط الزرار التالت.</div><div class="sm mut" style="margin-bottom:10px">الأسئلة الحساسة (الرقم القومي، العنوان، الزوج/الزوجة، دخل الأسرة، المدخرات، التهديدات) مش موجودة في التمبلت، ولو موجودة في الملف بتتجاهل. دور المشروع المؤكد وقوائم التشبيك المؤكدة مش بتتغير.</div>'+
+  '<div class="row"><button class="btn sec" data-act="baseTpl">'+ico('file')+' تنزيل التمبلت</button><label class="btn">'+ico('clip')+' رفع الملف<input type="file" id="baseFile" accept=".xlsx,.xls,.csv" hidden></label><button class="btn sec" data-act="baseSheet">'+ico('list')+' من تاب «استيراد بيانات الاستبيان»</button><span class="grow"></span><button class="btn ghost" data-act="closeModal">إغلاق</button></div>'+
   '<div id="bimpOut" style="margin-top:10px"></div>');}
 function baseTpl(){run(Promise.all([needXlsx(),call('baselineTemplate')]),'تجهيز التمبلت…').then(function(r){var H=r[1].headers,wb=XLSX.utils.book_new();
   var ws=XLSX.utils.aoa_to_sheet([H]);ws['!cols']=H.map(function(h){return {wch:Math.min(40,Math.max(12,String(h).length/2))}});XLSX.utils.book_append_sheet(wb,ws,'البيانات');
@@ -518,12 +521,16 @@ function baseRead(f){if(!f)return;var out=document.getElementById('bimpOut');if(
     var rows=XLSX.utils.sheet_to_json(ws,{defval:'',raw:true}).filter(function(r){return Object.keys(r).some(function(k){return String(r[k]).trim()})});
     rows.forEach(function(r){if(r['رقم التليفون'])return;Object.keys(r).forEach(function(k){if(/^__EMPTY/.test(k)&&!r['رقم التليفون']&&String(r[k]).replace(/\D/g,'').length>=10)r['رقم التليفون']=String(r[k]);});
       Object.keys(r).forEach(function(k){if(/^__EMPTY/.test(k))delete r[k]});});
+    rows=baseShrink(rows);
+    S.bimp={rows:rows};return call('importBaseline',{dryRun:true,rows:rows});}).then(function(p){S.bimp.preview=p;baseShow();},function(e){if(out)out.innerHTML='<div class="box bad">'+esc(String(e&&e.message||e))+'</div>';});}
+function baseShrink(rows){
     // only the questions the profile uses are sent (the ID number, address, income… never leave the device); names shortened to «رقم.» or «رقم./الاختيار»
     var keep=/^(105|107|108|109|110|111|113|114|116|118|175|177|178|184|185|190|191|192|193|194|195|196|197|198|199|200|201|203|204|205|206|207|208|209|210|211|212|216|219|220|225)$/;
-    rows=rows.map(function(r){var o={};Object.keys(r).forEach(function(k){var t=String(k).trim(),m=/^(\d+)\./.exec(t);
+  return rows.map(function(r){var o={};Object.keys(r).forEach(function(k){var t=String(k).trim(),m=/^(\d+)\./.exec(t);
       if(m){if(!keep.test(m[1]))return;var c=t.indexOf('/');o[m[1]+'.'+(c>0&&/^(203|205|206|208|210|219)$/.test(m[1])?'/'+t.slice(c+1).trim():'')]=r[k];}
-      else if(t==='_id'||t==='calculation_age'||t==='رقم التليفون'||t==='كود المشروع')o[t]=r[k];});return o;});
-    S.bimp={rows:rows};return call('importBaseline',{dryRun:true,rows:rows});}).then(function(p){S.bimp.preview=p;baseShow();},function(e){if(out)out.innerHTML='<div class="box bad">'+esc(String(e&&e.message||e))+'</div>';});}
+      else if(t==='_id'||t==='calculation_age'||t==='رقم التليفون'||t==='كود المشروع')o[t]=r[k];});return o;});}
+function baseFromSheet(){var out=document.getElementById('bimpOut');if(out)out.innerHTML='<div class="mut">جارٍ قراءة التاب من شيت الداتا بيز…</div>';
+  call('baselineSheetRows').then(function(r){var rows=baseShrink(r.rows||[]);S.bimp={rows:rows,fromSheet:true};return call('importBaseline',{dryRun:true,rows:rows});}).then(function(p){S.bimp.preview=p;baseShow();},function(e){if(out)out.innerHTML='<div class="box bad">'+esc(String(e&&e.message||e))+'</div>';});}
 function baseShow(){var p=S.bimp.preview,out=document.getElementById('bimpOut');if(!out)return;var upd=p.matched.filter(function(m){return m.update&&!m.dup}).length,nw=p.matched.filter(function(m){return !m.update&&!m.dup}).length,dup=p.matched.filter(function(m){return m.dup}).length;
   var h='<div class="tiles">'+tile(S.bimp.rows.length,'صف في الملف')+tile(nw,'مشروع جديد البيانات','ok')+tile(upd,'هيتحدّث','warn')+tile(p.unmatched.length,'مش مربوط',p.unmatched.length?'bad':'')+'</div>';
   if(dup)h+='<div class="sm mut" style="margin-top:6px">'+dup+' صف متكرر لنفس المشروع — آخر صف هو اللي هيتحفظ.</div>';
@@ -531,6 +538,89 @@ function baseShow(){var p=S.bimp.preview,out=document.getElementById('bimpOut');
   if(upd)h+='<div class="sm" style="margin-top:6px">المشروعات اللي ليها بيانات قبل كده: بيانات الاستبيان بتاعتها هتتبدل باللي في الملف.</div>';
   h+='<div class="row" style="justify-content:flex-end;margin-top:10px">'+(p.matched.length?'<button class="btn" data-act="baseDo">حفظ '+(nw+upd)+' مشروع</button>':'')+'</div>';out.innerHTML=h;}
 function baseDo(){var b=S.bimp;if(!b)return;run(call('importBaseline',{rows:b.rows}),'حفظ بيانات الاستبيان…').then(function(r){closeModal();S.bimp=null;toast('اتحفظت بيانات '+r.saved+' مشروع',4000);});}
+/* ============================================================ COACHES: sign-in, their projects, field visits */
+function coachLoginBox(){run(call('coachNames'),'تحميل الأسماء…').then(function(list){
+  if(!list.length){modal('<h3 style="margin-top:0">دخول الكوتشز</h3><div class="mut">مفيش كوتشز متسجلين لسه — المنسق بيضيفهم من الوضع المتقدم.</div><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-act="closeModal">إغلاق</button></div>');return;}
+  modal('<h3 style="margin-top:0">دخول الكوتشز</h3><label class="f">الاسم</label><select id="coId">'+list.map(function(c){return '<option value="'+esc(c.CoachID)+'">'+esc(c.CoachName)+'</option>'}).join('')+'</select>'+
+    '<label class="f">كلمة السر</label><input id="coPw" type="password" class="inp" style="width:100%" autocomplete="current-password"><div id="coErr" class="sm" style="color:var(--bad);min-height:18px;margin-top:4px"></div>'+
+    '<div class="row" style="justify-content:flex-end"><button class="btn ghost" data-act="closeModal">إلغاء</button><button class="btn" data-act="coachLogin">دخول</button></div>');
+  setTimeout(function(){var i=document.getElementById('coPw');if(i){i.focus();i.addEventListener('keydown',function(e){if(e.key==='Enter')coachLogin();});}},50);});}
+function coachLogin(){var id=(document.getElementById('coId')||{}).value,pw=(document.getElementById('coPw')||{}).value;if(!pw)return;var er=document.getElementById('coErr');if(er)er.textContent='جارٍ التحقق…';
+  call('coachLogin',id,pw).then(function(r){lsSet('athar_coach',r.token);closeModal();S.mentorId='';document.body.classList.add('coachm');loadCoach();},function(e){if(er)er.textContent=String(e&&e.message||e);});}
+function coachLogout(){lsSet('athar_coach','');S.coach=null;S.ch=null;document.body.classList.remove('coachm');S.view='home';render();}
+function loadCoach(){S.view='coach';S.cq=S.cq||'';S.cm=S.cm||'';var had=!!S.ch;if(had)render();
+  (had?bg(call('coachHome')):run(call('coachHome'),'تحميل مشروعاتك…')).then(function(h){S.ch=h;S.coach=h.coach;if(S.view==='coach')keepScroll(render);},function(){});}
+function vCoachHome(){var H=S.ch;if(!H)return '<div class="card">جارٍ التحميل…</div>';var q=normAr(S.cq||'');
+  var list=H.projects.filter(function(p){return (!S.cm||p.MentorID===S.cm)&&(!q||normAr(p.OwnerName+' '+p.ProjectName+' '+p.Location).indexOf(q)>=0)})
+    .sort(function(a,b){return String(a.LastVisitDate||'').localeCompare(String(b.LastVisitDate||''))||String(a.OwnerName).localeCompare(String(b.OwnerName),'ar')});
+  var h='<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">مشروعات المنتورز اللي بتتابعهم ('+H.projects.length+')</h2><div class="sm mut">الأقدم في الزيارة الأول. تقارير المنتورز للقراية بس، وزياراتك بتتسجل منفصلة.</div></div><button class="btn sm ghost" data-act="coachLogout">خروج</button></div>'+
+    '<div style="margin-top:8px"><span class="chip'+(!S.cm?' on':'')+'" data-act="coachM" data-v="">كل المنتورز</span>'+H.mentors.map(function(m){return '<span class="chip'+(S.cm===m.MentorID?' on':'')+'" data-act="coachM" data-v="'+esc(m.MentorID)+'">'+esc(m.MentorName)+'</span>'}).join('')+'</div>'+
+    '<input type="text" data-act="coachQ" value="'+esc(S.cq||'')+'" placeholder="ابحث باسم صاحب المشروع أو القرية" style="margin-top:8px"></div>';
+  if(!H.mentors.length)return h+'<div class="card mut">مفيش منتورز متحددين ليك لسه — كلم المنسق.</div>';
+  h+='<div class="grid g3">'+list.map(function(p){return '<div class="card" style="margin:0"><b>'+esc(p.OwnerName||p.ProjectName)+'</b><div class="sm mut">'+[p.ProjectName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location].filter(Boolean).map(esc).join(' · ')+'</div>'+
+    '<div class="sm" style="margin:4px 0">المنتور: '+esc(p.MentorName)+' · '+p.Sessions+' جلسات'+(p.LastSessionDate?' (آخرها '+esc(p.LastSessionDate)+')':'')+'</div>'+
+    '<div class="sm">'+(p.Visits?ico('calendar')+' '+p.Visits+' زيارات — آخر زيارة '+esc(p.LastVisitDate):'<span class="tag warn">لم تتم زيارته</span>')+'</div>'+
+    '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="coachOpen" data-v="'+esc(p.ProjectID)+'" data-t="visit">زيارة جديدة</button><button class="btn sm sec" data-act="coachOpen" data-v="'+esc(p.ProjectID)+'" data-t="mentor">تقرير المنتور</button></div></div>'}).join('')+'</div>';
+  if(!list.length)h+='<div class="card mut">لا توجد نتائج.</div>';
+  return h;}
+function coachOpen(pid,tab){run(call('coachProject',pid),'فتح المشروع…').then(function(j){S.journey=j;S.view='cproj';S.ctab=tab||'mentor';S.cv=tab==='visit'?cvNew():null;render();window.scrollTo(0,0);});}
+function cvNew(){return {date:(S.ch&&S.ch.today)||'',summary:'',nextStep:'',tasks:{},routines:{},numbers:{}};}
+function vCoachProj(){var j=S.journey,p=j.project;
+  var h='<div class="shead"><button class="btn ghost" data-act="coachBack">→ رجوع</button><div class="grow"><div class="own">'+esc(p.OwnerName||p.ProjectName)+'</div><div class="meta2">'+[p.ProjectName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location,p.MentorName?'المنتور: '+p.MentorName:''].filter(Boolean).map(esc).join(' · ')+'</div></div>'+
+    (p.Phone?'<a class="btn sm sec" href="tel:'+esc(String(p.Phone).replace(/\D/g,''))+'">'+ico('phone')+' اتصال</a>':'')+'</div>';
+  h+='<div class="row" style="margin:6px 0 10px">'+[['visit',ico('calendar')+' زياراتي'],['mentor',ico('list')+' تقرير المنتور'],['profile',ico('user')+' البروفايل']].map(function(x){return '<span class="chip'+(S.ctab===x[0]?' on':'')+'" data-act="coachTab" data-v="'+x[0]+'">'+x[1]+'</span>'}).join('')+'</div>';
+  if(S.ctab==='mentor')return h+'<div class="box info sm" style="margin-bottom:8px">ده تقرير المنتور كما سجّله — للاطلاع بس.</div>'+vSPSessions();
+  if(S.ctab==='profile')return h+vProfileTab();
+  return h+vCoachVisit();}
+var CV_TASK=['مكتملة','مكتملة جزئيًا','قيد التنفيذ','لم تبدأ','متعثرة'],CV_RT=['ملتزم','ملتزم جزئيًا','غير ملتزم'];
+function vCoachVisit(){var j=S.journey,h='';
+  if(!S.cv)h+='<div class="row" style="margin-bottom:8px"><span class="grow"></span><button class="btn" data-act="cvStart">+ زيارة جديدة</button></div>';
+  else{var v=S.cv,open=j.assignments.filter(function(a){return a.IsOpen==='نعم'}),rts=j.routines.filter(function(r){return r.Status==='نشط'}),ks=(j.kpis||[]).filter(function(k){return k.Active!=='لا'});
+    var chips=function(list,cur,kind,id){return list.map(function(st){return '<span class="chip '+(CHIP_CLS[st]||(st==='ملتزم'?'ok':st==='غير ملتزم'?'bad':'warn'))+(cur===st?' on':'')+'" data-act="cvChip" data-k="'+kind+'" data-id="'+esc(id)+'" data-v="'+esc(st)+'">'+esc(st)+'</span>'}).join('')};
+    h+='<div class="card" style="border-right:4px solid var(--pri)"><h3 style="margin-top:0">زيارة ميدانية جديدة</h3><div class="grid g2"><div><label class="f">تاريخ الزيارة</label><input type="date" data-act="cvf" data-k="date" value="'+esc(v.date)+'" max="'+esc((S.ch&&S.ch.today)||'')+'"></div></div>';
+    h+='<h4>المهام المفتوحة ('+open.length+')</h4>'+(open.length?open.map(function(a){var t=v.tasks[a.AssignmentID]||{};return '<div class="card flat" style="padding:8px 10px"><b>'+esc(a.TaskName)+'</b><div class="sm mut">من الجلسة '+esc(a.SessionNo)+' · حالتها عند المنتور: '+esc(a.CurrentStatus||'جديدة')+'</div>'+
+      '<div style="margin:4px 0"><span class="sm">اللي شفته: </span>'+chips(CV_TASK,t.status,'tasks',a.AssignmentID)+'</div><input data-act="cvn" data-k="tasks" data-id="'+esc(a.AssignmentID)+'" value="'+esc(t.note||'')+'" placeholder="ملاحظة (اختياري)"></div>'}).join(''):'<div class="sm mut">مفيش مهام مفتوحة.</div>');
+    h+='<h4>الروتينات النشطة ('+rts.length+')</h4>'+(rts.length?rts.map(function(r){var t=v.routines[r.RAID]||{};return '<div class="card flat" style="padding:8px 10px"><b>'+esc(r.RoutineName)+'</b> <span class="sm mut">'+esc(r.FrequencyText||'')+'</span>'+
+      '<div style="margin:4px 0"><span class="sm">الالتزام: </span>'+chips(CV_RT,t.status,'routines',r.RAID)+'</div><input data-act="cvn" data-k="routines" data-id="'+esc(r.RAID)+'" value="'+esc(t.note||'')+'" placeholder="ملاحظة (اختياري)"></div>'}).join(''):'<div class="sm mut">مفيش روتينات نشطة.</div>');
+    h+='<h4>أرقام المشروع ('+ks.length+')</h4>'+(ks.length?'<div class="grid g2">'+ks.map(function(k){var t=v.numbers[k.KPIID]||{},last=(k.values||[]).length?k.values[k.values.length-1].Value:'';return '<div><label class="f">'+esc(k.KPIName)+' <span class="mut">('+esc(k.Unit||'')+')'+(last!==''?' — آخر رقم عند المنتور '+esc(isNaN(Number(last))?last:fmtN(last)):'')+'</span></label>'+
+      '<input data-act="cvv" data-id="'+esc(k.KPIID)+'" value="'+esc(t.value||'')+'" inputmode="decimal" placeholder="الرقم اللي شفته"></div>'}).join('')+'</div>':'<div class="sm mut">مفيش أرقام متابعة.</div>');
+    h+='<label class="f">ملاحظات الزيارة</label><textarea data-act="cvf" data-k="summary" placeholder="اللي شفته على أرض الواقع">'+esc(v.summary)+'</textarea><label class="f">الخطوة الجاية</label><input data-act="cvf" data-k="nextStep" value="'+esc(v.nextStep)+'" placeholder="اختياري">'+
+      '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-act="cvCancel">إلغاء</button><button class="btn" data-act="cvSave">حفظ الزيارة</button></div></div>';}
+  return h+vCoachVisitList(j.coachVisits||[]);}
+function vCoachVisitList(L){if(!L.length)return '<div class="card mut">مفيش زيارات كوتش متسجلة للمشروع ده.</div>';
+  return L.map(function(v){var by=function(k){return v.checks.filter(function(c){return c.Kind===k})};
+    return '<div class="card"><div class="row"><b class="grow">زيارة '+esc(v.VisitDate)+'</b><span class="sm mut">'+esc(v.CoachName)+'</span></div>'+
+      (v.Summary?'<div class="kv"><b>الملاحظات:</b> '+esc(v.Summary)+'</div>':'')+(v.NextStep?'<div class="kv"><b>الخطوة الجاية:</b> '+esc(v.NextStep)+'</div>':'')+
+      (by('مهمة').length?'<div class="kv"><b>المهام:</b></div><ul class="steps sm" style="margin:2px 0">'+by('مهمة').map(function(c){return '<li>'+esc(c.RefName)+(c.Status?' <span class="tag '+(CHIP_CLS[c.Status]||'gray')+'">'+esc(c.Status)+'</span>':'')+(c.Note?' — '+esc(c.Note):'')+'</li>'}).join('')+'</ul>':'')+
+      (by('روتين').length?'<div class="kv"><b>الروتينات:</b></div><ul class="steps sm" style="margin:2px 0">'+by('روتين').map(function(c){return '<li>'+esc(c.RefName)+(c.Status?' <span class="tag '+(c.Status==='ملتزم'?'ok':c.Status==='غير ملتزم'?'bad':'warn')+'">'+esc(c.Status)+'</span>':'')+(c.Note?' — '+esc(c.Note):'')+'</li>'}).join('')+'</ul>':'')+
+      (by('رقم').length?'<div class="kv"><b>الأرقام:</b> '+by('رقم').map(function(c){return esc(c.RefName)+': '+esc(isNaN(Number(c.Value))?c.Value:fmtN(c.Value))}).join(' · ')+'</div>':'')+'</div>'}).join('');}
+/** Mentors (project page): the coaches' visits, read only. */
+function vCoachVisitsRO(){var j=S.journey;if(j.coachVisits)return vCoachVisitList(j.coachVisits);
+  if(!S.cvLoading){S.cvLoading=1;var pid=j.project.ProjectID;call('coachVisits',pid).then(function(L){S.cvLoading=0;if(S.journey&&S.journey.project.ProjectID===pid){S.journey.coachVisits=L;keepScroll(render);}},function(){S.cvLoading=0;});}
+  return '<div class="card mut">جارٍ التحميل…</div>';}
+function cvSave(){var v=S.cv,j=S.journey;document.querySelectorAll('[data-act="cvf"],[data-act="cvn"],[data-act="cvv"]').forEach(cvRead);
+  var P={projectId:j.project.ProjectID,visitDate:v.date,summary:v.summary,nextStep:v.nextStep,
+    tasks:Object.keys(v.tasks).map(function(id){return {id:id,status:v.tasks[id].status||'',note:v.tasks[id].note||''}}),
+    routines:Object.keys(v.routines).map(function(id){return {id:id,status:v.routines[id].status||'',note:v.routines[id].note||''}}),
+    numbers:Object.keys(v.numbers).map(function(id){return {id:id,value:v.numbers[id].value||'',note:''}})};
+  run(call('coachSaveVisit',P),'حفظ الزيارة…').then(function(L){S.journey.coachVisits=L;S.cv=null;toast('اتحفظت الزيارة');if(S.ch)S.ch.projects.forEach(function(p){if(p.ProjectID===P.projectId){p.Visits=L.length;p.LastVisitDate=L[0].VisitDate;}});keepScroll(render);});}
+function cvRead(t){var v=S.cv;if(!v)return;var a=t.getAttribute('data-act'),k=t.getAttribute('data-k'),id=t.getAttribute('data-id');
+  if(a==='cvf')v[k]=t.value;else if(a==='cvn'){(v[k][id]=v[k][id]||{}).note=t.value;}else if(a==='cvv'){(v.numbers[id]=v.numbers[id]||{}).value=t.value;}}
+/* ============================================================ ADVANCED: coaches list */
+function coachesBox(){run(Promise.all([call('coaches')]),'تحميل الكوتشز…').then(function(r){S.coaches=r[0];S.coEdit=null;coachesRender();});}
+function coachesRender(){var L=S.coaches||[],ms=S.boot.mentors.filter(function(m){return m.DataType!=='تجريبي'}),mn=idx(S.boot.mentors,'MentorID'),e=S.coEdit;
+  var h='<h3 style="margin-top:0">الكوتشز</h3>';
+  if(e){h+='<div class="grid g2"><div><label class="f req">الاسم</label><input id="coN" value="'+esc(e.CoachName||'')+'"></div><div><label class="f">التليفون</label><input id="coP" value="'+esc(e.Phone||'')+'"></div>'+
+      '<div><label class="f">البريد</label><input id="coE" value="'+esc(e.Email||'')+'"></div><div><label class="f'+(e.CoachID?'':' req')+'">كلمة السر'+(e.CoachID?' (سيبها فاضية لو مش هتغيرها)':'')+'</label><input id="coW" type="text" autocomplete="off"></div></div>'+
+      '<label class="f">المنتورز اللي بيتابعهم</label><div>'+ms.map(function(m){return '<span class="chip'+(e.mids.indexOf(m.MentorID)>=0?' on':'')+'" data-act="coTogM" data-v="'+esc(m.MentorID)+'">'+esc(m.MentorName)+'</span>'}).join('')+'</div>'+
+      (e.CoachID?'<label class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="coA"'+(e.Active==='لا'?'':' checked')+'> نشط</label>':'')+
+      '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-act="coCancel">رجوع</button><button class="btn" data-act="coSave">حفظ</button></div>';}
+  else{h+=(L.length?L.map(function(c){return '<div class="card flat" style="padding:8px 10px"><div class="row"><b class="grow">'+esc(c.CoachName)+(c.Active==='لا'?' <span class="tag gray">موقوف</span>':'')+'</b><button class="btn sm sec" data-act="coOpen" data-v="'+esc(c.CoachID)+'">'+ico('edit')+' تعديل</button></div>'+
+      '<div class="sm mut">'+(String(c.MentorIDs||'').split(',').filter(Boolean).map(function(id){return esc((mn[id]||{}).MentorName||id)}).join('، ')||'مفيش منتورز')+'</div></div>'}).join(''):'<div class="mut">مفيش كوتشز لسه.</div>')+
+      '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-act="closeModal">إغلاق</button><button class="btn" data-act="coOpen" data-v="">+ كوتش جديد</button></div>';}
+  modal(h);}
+function coSave(){var e=S.coEdit;var g=function(id){var x=document.getElementById(id);return x?x.value:''};var a=document.getElementById('coA');
+  run(call('saveCoach',{CoachID:e.CoachID||'',CoachName:g('coN'),Phone:g('coP'),Email:g('coE'),password:g('coW'),MentorIDs:e.mids,Active:a&&!a.checked?'لا':'نعم'}),'حفظ الكوتش…').then(function(L){S.coaches=L;S.coEdit=null;coachesRender();toast('اتحفظ');});}
 function vRoutinesTab(){var rs=S.journey.routines;if(!rs.length)return '<div class="card mut">لا توجد روتينات مسندة.</div>';
   return '<div class="tbl"><table class="t"><tr><th>الروتين</th><th>النوع</th><th>التكرار</th><th>البدء</th><th>الحالة</th><th>الالتزام</th><th>آخر 30 مرة</th><th>ملاحظة</th></tr>'+rs.map(function(r){
     return '<tr><td>'+'<b>'+esc(r.RoutineName)+'</b>'+(r.stable?' <span class="tag ok">ثابت '+ico('check')+'</span>':'')+'<div class="sm mut">'+esc(r.Purpose)+'</div></td><td><span class="tag acc">'+esc(r.RoutineType)+'</span>'+(r.StrategyName?'<div class="sm">'+esc(r.StrategyName)+'</div>':'')+'</td><td>'+esc(r.FrequencyText)+'</td><td>'+esc(r.StartDate)+'</td><td><span class="tag '+(r.Status==='نشط'?'ok':'gray')+'">'+esc(r.Status)+'</span></td><td>'+r.done+'/'+r.planned+' <b>'+pct(r.rate)+'</b><div class="bar"><i style="width:'+(r.rate||0)+'%"></i></div></td><td><div class="dots">'+r.occurrences.slice(-30).map(occDot).join('')+'</div></td><td class="sm">'+esc(r.CustomNote)+'</td></tr>'}).join('')+'</table></div><div class="sm mut">● أخضر = تم، برتقالي = جزئي، أحمر = لم يتم، منقط = غير مستحق/إجازة. كل مرة مستحقة لها سجل تنفيذ منفصل.</div>';}
@@ -863,7 +953,7 @@ function myProjects(){return S.projects.filter(function(p){return !S.mentorId||p
 function refreshHome(){if(S.projects.length)render();fetchProjects().then(softRender,function(){});}
 function vHome(){var ms=S.boot.mentors.filter(function(m){return m.DataType!=='تجريبي'||S.includeTest});
   if(!S.mentorId)return '<div class="card welcome"><div class="lgs"><img src="'+document.querySelector('.lg-a').src+'" alt=""><img src="'+document.querySelector('.lg-s').src+'" alt=""></div><h2 style="margin:0">مرحبًا بك</h2><div class="sm mut" style="margin-bottom:8px">اختر اسمك قبل البدء، وتأكد أنه ليس اسم منتور آخر.</div>'+
-    mentorChoices().map(function(m){return mentorBtn(m,'bigbtn')}).join('')+'</div>';
+    mentorChoices().map(function(m){return mentorBtn(m,'bigbtn')}).join('')+'<div style="margin-top:14px;text-align:center"><button class="lnk" data-act="coachLoginBox">'+ico('user')+' دخول الكوتشز</button></div></div>';
   var me=S.boot.mentors.filter(function(m){return m.MentorID===S.mentorId})[0]||{};
   var q=normAr(S.q||''),mine=myProjects(),list=(mine.length?mine:S.projects).filter(function(p){return !q||normAr(p.OwnerName+' '+p.ProjectName+' '+(p.Governorate||'')+' '+(p.Location||'')).indexOf(q)>=0});
   var rank=function(p){return p.DraftSessionID?0:!p.LastSessionNo?1:2};
@@ -1384,7 +1474,9 @@ document.addEventListener('change',function(e){var t=e.target,a=t.getAttribute('
   if(b&&S.d){setP(S.d,b,t.value);S.dirty=true;if(t.tagName==='SELECT'||/Deadline|Date|planEnd/.test(b))keepScroll(render);}
   if(a==='mentor'){S.mentorId=t.value;if(window.ATHAR_API&&t.value)lsSet('athar_mentor',t.value);if(S.view==='dashboard')loadDash();else if(S.view==='projects')render();}
   if(a==='toggleTest'){S.includeTest=t.checked;if(S.view==='dashboard')loadDash();else if(S.view==='move')loadMove();else loadProjects();}
+  if(a==='coachQ'){S.cq=t.value;render();var q=document.querySelector('[data-act="coachQ"]');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length);}}
   if(a==='chainRole'){setChainRole(t.value);}
+  if((a==='cvf'||a==='cvn'||a==='cvv')&&S.cv)cvRead(t);
   if(t.id==='baseFile'){baseRead(t.files&&t.files[0]);}
   if(a==='netX'&&S.netUI&&S.netUI.ext){S.netUI.ext[t.getAttribute('data-k')]=t.value;}
   if(a==='netF'&&S.netUI){var k=t.getAttribute('data-k');S.netUI[k]=t.type==='checkbox'?t.checked:t.value;S.netUI.more=false;keepScroll(render);}
@@ -1430,7 +1522,14 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
     if(!String(x.name).trim()){toast('اكتب اسم الطرف الخارجي');return;}if(!String(x.item).trim()){toast('اكتب المنتج أو الخدمة');return;}
     var c=S.ctx&&S.ctx.project&&S.ctx.project.ProjectID===N.projectId?S.ctx:null;
     netApply(call('addNetLink',{projectId:N.projectId,ext:{name:x.name,phone:x.phone,type:x.type,place:x.place},extSupplies:!!x.sup,item:x.item,note:x.note,sessionId:c?c.session.SessionID:'',mentorId:c?c.session.MentorID:'',by:netWho()}),'حفظ الفرصة…').then(function(){S.netUI.ext=null;keepScroll(render);toast('اتسجلت الفرصة الخارجية')})},
-  baseImport:baseImportBox,baseTpl:baseTpl,baseDo:baseDo,
+  baseImport:baseImportBox,baseSheet:baseFromSheet,baseTpl:baseTpl,baseDo:baseDo,
+  coachLoginBox:coachLoginBox,coachLogin:coachLogin,coachLogout:function(){if(confirm('خروج من حساب الكوتش؟'))coachLogout()},coachOpen:function(){coachOpen(v,el.getAttribute('data-t'))},
+  coachBack:function(){S.cv=null;loadCoach()},coachTab:function(){S.ctab=v;render()},coachM:function(){S.cm=v;render()},
+  cvStart:function(){S.cv=cvNew();render()},cvCancel:function(){if(confirm('إلغاء الزيارة؟ اللي كتبته مش هيتحفظ.')){S.cv=null;render()}},cvSave:cvSave,
+  cvChip:function(){document.querySelectorAll('[data-act="cvf"],[data-act="cvn"],[data-act="cvv"]').forEach(cvRead);var k=el.getAttribute('data-k'),id=el.getAttribute('data-id'),o=(S.cv[k][id]=S.cv[k][id]||{});o.status=o.status===v?'':v;keepScroll(render)},
+  coachesBox:coachesBox,coOpen:function(){var c=v?(S.coaches||[]).filter(function(x){return x.CoachID===v})[0]:{};S.coEdit={CoachID:c.CoachID||'',CoachName:c.CoachName||'',Phone:c.Phone||'',Email:c.Email||'',Active:c.Active||'نعم',mids:String(c.MentorIDs||'').split(',').filter(Boolean)};coachesRender()},
+  coTogM:function(){['coN','coP','coE','coW'].forEach(function(id){var x=document.getElementById(id);if(x){var k={coN:'CoachName',coP:'Phone',coE:'Email',coW:'_pw'}[id];S.coEdit[k]=x.value;}});var m=S.coEdit.mids,i=m.indexOf(v);if(i>=0)m.splice(i,1);else m.push(v);var pw=S.coEdit._pw;coachesRender();var w=document.getElementById('coW');if(w&&pw)w.value=pw;},
+  coCancel:function(){S.coEdit=null;coachesRender()},coSave:coSave,
   netMore:function(){S.netUI.more=!S.netUI.more;keepScroll(render)},
   sProfile:function(){sProfile(v)},spTab:function(){S.sptab=v;render()},
   jtab:function(){S.jtab=v;if(v==='files'&&S.journey&&!S.journey.files){S.journey.files='…';loadProjFiles(S.journey.project.ProjectID).then(function(f){if(S.journey){S.journey.files=f;keepScroll(render);}},function(){if(S.journey)S.journey.files=null;});}render()},projFiles:function(){projFilesModal(v)},toggle:function(){S.openCards[v]=!S.openCards[v];keepScroll(render)},

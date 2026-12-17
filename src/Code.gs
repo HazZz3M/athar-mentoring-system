@@ -5,10 +5,11 @@
  */
 var DB = null;
 var REQUEST_USER_ = '';   // mentor chosen on the GitHub Pages app (no sign-in): used for «CreatedBy» and the history log
+var COACH_TOKEN_ = '';   // coach pass sent by the page (see coachFromToken_)
 var ADV_TOKEN_ = '';   // advanced-mode pass sent by the page (see advOk_)
 var WEB_REQUEST_ = false; // true inside doPost: never fall back to the script owner's account as «the user»
 // what the Apps Script still does itself after the switch (Google Drive and the sheets)
-var SUPA_LOCAL_FNS_ = ['reloadLibrary', 'uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
+var SUPA_LOCAL_FNS_ = ['baselineSheetRows', 'reloadLibrary', 'uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
 var APP_TITLE = 'أثر — نظام المنتورينج ومتابعة الأداء';
 
 function useSheets_() { DB = SheetDb_(); resetLibCache_(); return DB; }
@@ -73,6 +74,7 @@ function doPost(e) {
   WEB_REQUEST_ = true;
   REQUEST_USER_ = String(body.user || '').slice(0, 120);
   ADV_TOKEN_ = String(body.adv || '').slice(0, 200);
+  COACH_TOKEN_ = String(body.coach || '').slice(0, 200);
   if (body.fn !== 'sessionPing') { try { noteHost_(String(body.host || 'صفحة قديمة'), REQUEST_USER_); } catch (x) { /* counting visits never blocks a request */ } }
   var out = body.fn ? api(String(body.fn), JSON.stringify(body.args || [])) : JSON.stringify({ ok: false, error: 'طلب غير صالح' });
   return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
@@ -112,6 +114,10 @@ function api(fn, argsJson) {
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
     ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger; ext.supaWho = function () { var o = { effective: '', scopes: '' }; try { o.effective = Session.getEffectiveUser().getEmail(); } catch (e) { o.effective = 'ERR ' + e.message; } try { o.auth = String(ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus()); } catch (e) { o.auth = 'ERR ' + e.message; } return o; };
+    ext.coachLogin = apiCoachLogin; ext.baselineSheetRows = baselineSheetRows_;
+    COACH_ = coachFromToken_();
+    if (['coachHome', 'coachProject', 'coachSaveVisit'].indexOf(fn) >= 0 && !COACH_)
+      throw Object.assign(AppError('سجّل الدخول ككوتش من تاني.'), { details: ['COACH_AUTH'] });
     if (WEB_REQUEST_ && advOnly_(fn, args) && !advOk_())
       throw Object.assign(AppError('الوضع المتقدم محمي بكلمة سر — حدّث الصفحة واستخدم الوضع البسيط، أو ادخل الوضع المتقدم بكلمة السر.'), { details: ['ADV_AUTH'] });
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
@@ -378,7 +384,42 @@ function advOk_() { return !!ADV_TOKEN_ && ADV_TOKEN_ === advToken_(); }
 function advOnly_(fn, args) {
   if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
   return ['movePage', 'alignSessionMentors', 'createMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
-    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline'].indexOf(fn) >= 0;
+    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach'].indexOf(fn) >= 0;
+}
+/* ---------------- coaches' sign-in ---------------- */
+function coachToken_(c) {
+  advToken_();   // makes sure the secret exists
+  var secret = PropertiesService.getScriptProperties().getProperty('ADV_SECRET');
+  return c.CoachID + '.' + advHash_(secret + '|coach|' + c.CoachID + '|' + c.PwHash);
+}
+function coachFromToken_() {
+  var t = String(COACH_TOKEN_ || ''), id = t.split('.')[0];
+  if (!id) return null;
+  var c = coachById_(id);
+  return c && c.Active !== C.NO && c.PwHash && coachToken_(c) === t ? c : null;
+}
+function apiCoachLogin(coachId, pw) {
+  var c = coachById_(str_(coachId));
+  Utilities.sleep(400);
+  if (!c || c.Active === C.NO || !c.PwHash || coachHash_(pw) !== c.PwHash) throw AppError('الاسم أو كلمة السر غير صحيحة');
+  return { token: coachToken_(c), coach: coachPublic_(c) };
+}
+/** «استيراد بيانات الاستبيان» tab of the database sheet → rows for apiImportBaseline (same columns as the template). */
+var BASE_IMPORT_SHEET_ = 'استيراد بيانات الاستبيان';
+/** Only the questions the profile uses leave the sheet (never the ID number, address, income, savings or threats). */
+function baseKeep_(h) {
+  var m = /^(\d+)\./.exec(h);
+  if (!m) return ['_id', 'calculation_age', 'رقم التليفون', 'كود المشروع'].indexOf(h) >= 0;
+  return /^(105|107|108|109|110|111|113|114|116|118|175|177|178|184|185|190|191|192|193|194|195|196|197|198|199|200|201|203|204|205|206|207|208|209|210|211|212|216|219|220|225)$/.test(m[1]);
+}
+function baselineSheetRows_() {
+  var sh = getSpreadsheet_().getSheetByName(BASE_IMPORT_SHEET_);
+  if (!sh) throw AppError('مفيش تاب باسم «' + BASE_IMPORT_SHEET_ + '» في شيت الداتا بيز');
+  if (sh.getLastRow() < 2) throw AppError('تاب «' + BASE_IMPORT_SHEET_ + '» فاضي — الصق البيانات تحت صف العناوين');
+  var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), H = v[0].map(function (h) { return String(h).trim(); });
+  var rows = v.slice(1).filter(function (r) { return r.some(function (x) { return String(x).trim() !== ''; }); }).map(function (r) {
+    var o = {}; H.forEach(function (h, i) { if (h && baseKeep_(h)) o[h] = r[i] instanceof Date ? Utilities.formatDate(r[i], 'Africa/Cairo', 'yyyy-MM-dd') : r[i]; }); return o; });
+  return { rows: rows, sheet: BASE_IMPORT_SHEET_ };
 }
 function apiAdvLogin(pw) {
   var want = PropertiesService.getScriptProperties().getProperty('ADV_PW_HASH') || ADV_DEFAULT_HASH_;

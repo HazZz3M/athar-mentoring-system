@@ -36,7 +36,7 @@ async function loadEngine() {
   if (engine && (!build || build === engineBuild)) return;
   const src = await (await fetch(PAGES + "edge-engine.js?v=" + (build || Date.now()))).text();
   if (!/function runApi_/.test(src)) throw new Error("engine not found");
-  engine = new Function("HOST_", src + "\nreturn { runApi: runApi_, lib: lib_, LIB_TABLES: LIB_TABLES, SCHEMA: SCHEMA };")(HOST);
+  engine = new Function("HOST_", src + "\nreturn { runApi: runApi_, lib: lib_, LIB_TABLES: LIB_TABLES, SCHEMA: SCHEMA, PROXY_FNS: typeof EDGE_PROXY_FNS !== 'undefined' ? EDGE_PROXY_FNS : [] };")(HOST);
   engineBuild = build; libCache = null;
 }
 
@@ -189,7 +189,7 @@ Deno.serve(async (req) => {
   try {
     await config();
     await loadEngine();
-    if (PROXY.has(String(body.fn))) return json(await proxy(raw, body));
+    if (PROXY.has(String(body.fn)) || (engine.PROXY_FNS || []).indexOf(String(body.fn)) >= 0) return json(await proxy(raw, body));
     return json(await handle(body));
   } catch (e) {
     console.error(body.fn, e);

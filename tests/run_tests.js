@@ -199,5 +199,17 @@ const b3 = run(`DB.all('DB_ProjectBaseline').filter(b => b.ProjectID === '${n3}'
 ok(imp.saved === 1 && b3.SurveyID === '999' && b3.MonthProfit === 2000 && b3.StockValue === 0 && b3.Age === 40 && b3.Village === 'البورة', 'imported: numbers, age, village');
 ok(b3.CustomerTypes === 'تجار، أخرى: مطاعم' && b3.SalesChannels === 'وسطاء/جملة' && b3.ChainRoleSuggested === 'منتج', 'imported: multi-choice answers and suggested role');
 ok(b3.Offers === 'ملابس ومفروشات', 'confirmed networking lists kept');
+console.log('== Coach visits');
+const pA0 = projects[0];
+run(`DB.insert('DB_Coaches', [{ CoachID: 'CO01', CoachName: 'كوتش', MentorIDs: '${pA0.MentorID}', PwHash: 'x', Active: 'نعم' }]); COACH_ = coachById_('CO01');`);
+const jA0 = run(`apiCoachProject('${pA0.ProjectID}')`);
+const openT = jA0.assignments.filter(a => a.IsOpen === 'نعم')[0], actR = jA0.routines[0], kp = jA0.kpis[0];
+const vv = run(`apiCoachSaveVisit(${JSON.stringify({ projectId: pA0.ProjectID, summary: 'تمام', tasks: [{ id: openT && openT.AssignmentID, status: 'قيد التنفيذ', note: 'شفت الدفتر' }].filter(t => t.id), routines: actR ? [{ id: actR.RAID, status: 'ملتزم جزئيًا' }] : [], numbers: kp ? [{ id: kp.KPIID, value: '1,500' }] : [] })})`);
+ok(vv.length === 1 && vv[0].checks.length === (openT ? 1 : 0) + (actR ? 1 : 0) + (kp ? 1 : 0), 'visit saved with its checks');
+ok(!kp || vv[0].checks.filter(k => k.Kind === 'رقم')[0].Value === 1500, 'number read as a number');
+ok(run(`apiGetJourney('${pA0.ProjectID}')`).assignments.every(a => a.CurrentStatus !== 'x'), 'mentor records untouched');
+let bad6 = ''; try { run(`apiCoachSaveVisit({ projectId: '${pA0.ProjectID}' })`); } catch (e) { bad6 = e.message; }
+ok(/فاضية/.test(bad6), 'empty visit refused');
+run(`COACH_ = null`);
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

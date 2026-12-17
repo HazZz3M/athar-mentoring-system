@@ -666,7 +666,11 @@ function apiFinalizeSession(sessionId, P) {
     // 3) KPIs
     var pkExisting = DB.all('DB_ProjectKPIs').filter(function (k) { return k.ProjectID === p.ProjectID; });
     var pkIds = pkExisting.map(function (k) { return k.KPIID; });
-    var pkRows = [];
+    var pkRows = [], pkUpdates = [];
+    // a project number the mentor stopped following: its old values stay, it is no longer asked for
+    (P.stopKPIs || []).forEach(function (kid) {
+      pkExisting.filter(function (k) { return k.KPIID === kid && k.Active !== C.NO; }).forEach(function (k) { pkUpdates.push([k.PKID, { Active: C.NO }]); });
+    });
     (P.newProjectKPIs || []).forEach(function (k) {
       if (L.kpi[k.KPIID] && pkIds.indexOf(k.KPIID) < 0) { pkIds.push(k.KPIID);
         pkRows.push({ PKID: gPK(), ProjectID: p.ProjectID, KPIID: k.KPIID, BaselineValue: num_(k.BaselineValue), TargetValue: num_(k.TargetValue),
@@ -749,6 +753,7 @@ function apiFinalizeSession(sessionId, P) {
     var idsOf = function (rows, k) { return rows.map(function (r) { return r[k]; }); };
     var undo = { v: 1, asg: asgUpdates.map(function (u) { return [u[0], before('DB_TaskAssignments', 'AssignmentID', u[0], u[1])]; }),
       ra: raUpdates.map(function (u) { return [u[0], before('DB_RoutineAssignments', 'RAID', u[0], u[1])]; }),
+      pk: pkUpdates.map(function (u) { return [u[0], before('DB_ProjectKPIs', 'PKID', u[0], u[1])]; }),
       ses: before('DB_Sessions', 'SessionID', s.SessionID, sp),
       ins: { DB_TaskReviews: ['ReviewID', idsOf(reviews, 'ReviewID')], DB_TaskAssignments: ['AssignmentID', idsOf(newAsg, 'AssignmentID')],
         DB_RoutineOccurrences: ['OccurrenceID', idsOf(occRows, 'OccurrenceID')], DB_RoutineAssignments: ['RAID', idsOf(raRows, 'RAID')],
@@ -764,6 +769,7 @@ function apiFinalizeSession(sessionId, P) {
     if (occRows.length) DB.insert('DB_RoutineOccurrences', occRows);
     raUpdates.forEach(function (u) { DB.update('DB_RoutineAssignments', 'RAID', u[0], u[1]); });
     if (raRows.length) DB.insert('DB_RoutineAssignments', raRows);
+    pkUpdates.forEach(function (u) { DB.update('DB_ProjectKPIs', 'PKID', u[0], u[1]); });
     if (pkRows.length) DB.insert('DB_ProjectKPIs', pkRows);
     if (kvRows.length) DB.insert('DB_KPIValues', kvRows);
     if (dxRows.length) DB.insert('DB_Diagnoses', dxRows);
@@ -1029,6 +1035,7 @@ function apiReopenSession(sessionId) {
     });
     (undo.asg || []).forEach(function (u) { DB.update('DB_TaskAssignments', 'AssignmentID', u[0], u[1]); });
     (undo.ra || []).forEach(function (u) { DB.update('DB_RoutineAssignments', 'RAID', u[0], u[1]); });
+    (undo.pk || []).forEach(function (u) { DB.update('DB_ProjectKPIs', 'PKID', u[0], u[1]); });
     var patch = Object.assign({}, undo.ses || {}, { Status: C.SES_DRAFT, SavedAt: '', UndoJSON: C.REOPENED, DraftJSON: draft, UpdatedAt: DB.now() });
     DB.update('DB_Sessions', 'SessionID', s.SessionID, patch);
     DB.insert('DB_SessionHistory', [log_(nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), s.ProjectID, s.SessionID, 'فتح جلسة محفوظة للتعديل', 'Session', s.SessionID,

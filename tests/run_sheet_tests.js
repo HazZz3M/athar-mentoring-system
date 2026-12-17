@@ -223,11 +223,12 @@ console.log('== Editing a saved session (reopen → draft → save again)');
   const snap = () => JSON.stringify(TABLES.map(t => (X.DB.tables[t] || []).filter(r => r.ProjectID === pr.ProjectID).map(r => JSON.stringify(r)).sort()));
   const beforeSave = snap();
   const P2 = { profile: Object.assign({}, PF, { Finance: 'تغيّر' }), mode: 'simple', businessResultNote: 'لا يوجد تغيير بعد', diagnosis: {}, newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة الجلسة 2' }], newRoutines: [],
-    kpiValues: [{ KPIID: 'GR01', Value: 9 }, { KPIID: 'IN01', Value: 'تم السجل' }], mentorSummary: 'رأي أول',
+    kpiValues: [{ KPIID: 'GR01', Value: 9 }, { KPIID: 'IN01', Value: 'تم السجل' }], mentorSummary: 'رأي أول', stopKPIs: ['GR01'],
     reviews: a2.openAssignments.map((a, i) => ({ AssignmentID: a.AssignmentID, Status: i ? 'لم تبدأ' : 'مكتملة' })),
     routineReviews: a2.routines.map(r => ({ RAID: r.RAID, Decision: 'إيقاف مؤقت', occurrences: r.slots.map(o => ({ ...o, Status: 'تم' })) })), draftJSON: JSON.stringify({ note: 'page2' }) };
   run(`apiFinalizeSession('${a2.session.SessionID}', ${J(P2)})`);
   ok(snap() !== beforeSave, 'saving session 2 changed tasks, routines and numbers');
+  ok(X.DB.tables.DB_ProjectKPIs.find(k => k.ProjectID === pr.ProjectID && k.KPIID === 'GR01').Active === 'لا', 'a project number the mentor stopped following is no longer active (old values kept)');
   const recs = run(`apiListSessions({})`).filter(x => x.ProjectID === pr.ProjectID);
   ok(recs.find(x => x.SessionNo == 2).CanEdit === true && recs.find(x => x.SessionNo == 1).CanEdit === false, 'records: only the latest session of a project is editable');
   let e1 = ''; try { run(`apiReopenSession('${a1.session.SessionID}')`); } catch (e) { e1 = e.message; }

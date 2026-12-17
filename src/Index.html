@@ -147,7 +147,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
   .toast{bottom:auto;top:calc(var(--toph) + 56px);font-size:14px;padding:7px 14px;max-width:86vw;text-align:center}
 }
 @media print{.top,.foot,.noprint,#stimer{display:none!important}}
-.kpiNote{background:#fff8e1;border-right:4px solid #e0a106;padding:8px 10px;border-radius:8px;font-size:13.5px;margin:0 0 10px}.kpiHi{border:2px solid #e0a106;background:#fffbea;border-radius:12px;padding:8px 10px;box-shadow:0 0 0 3px #e0a10622}.kpiHi.done{border-color:#2e8b57;background:#effaf3;box-shadow:0 0 0 3px #2e8b5722}.kpiHi input{border-color:#e0a106;font-weight:700;font-size:16px}.kpiHi.done input{border-color:#2e8b57}.kpiHi.low{border-color:#c0392b;background:#fdecea;box-shadow:0 0 0 3px #c0392b22}.kpiWarn{font-size:13px;color:#8e2a1f;margin-top:6px;line-height:1.6}.kpiTip{font-size:12px;margin-top:4px;color:#8a6100;font-weight:600}.kpiHi.done .kpiTip{color:#2e7d4f}.tile.click{cursor:pointer;transition:transform .1s}.tile.click:hover{transform:translateY(-2px);box-shadow:0 3px 10px #0001}details.perf{margin:12px 0}details.perf>summary{cursor:pointer;padding:8px 0;font-size:15px}
+.kpiNote{background:#fff8e1;border-right:4px solid #e0a106;padding:8px 10px;border-radius:8px;font-size:13.5px;margin:0 0 10px}.kpiHi{border:2px solid #e0a106;background:#fffbea;border-radius:12px;padding:8px 10px;box-shadow:0 0 0 3px #e0a10622}.kpiHi.done{border-color:#2e8b57;background:#effaf3;box-shadow:0 0 0 3px #2e8b5722}.kpiHi input{border-color:#e0a106;font-weight:700;font-size:16px}.kpiHi.done input{border-color:#2e8b57}.kpiHi.low{border-color:#c0392b;background:#fdecea;box-shadow:0 0 0 3px #c0392b22}.kpiWarn{font-size:13px;color:#8e2a1f;margin-top:6px;line-height:1.6}.kpiHi,.kpiTxt{position:relative}.kpiHi>label.f,.kpiTxt>label.f{padding-left:30px}.kpiX{position:absolute;top:6px;left:6px;border:0;background:#0000000d;color:#8e2a1f;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:13px;line-height:26px;padding:0}.kpiX:hover{background:#c0392b;color:#fff}.kpiStop{border:2px dashed #bbb;border-radius:12px;padding:8px 10px;background:#f5f5f5;color:#666}.kpiTip{font-size:12px;margin-top:4px;color:#8a6100;font-weight:600}.kpiHi.done .kpiTip{color:#2e7d4f}.tile.click{cursor:pointer;transition:transform .1s}.tile.click:hover{transform:translateY(-2px);box-shadow:0 3px 10px #0001}details.perf{margin:12px 0}details.perf>summary{cursor:pointer;padding:8px 0;font-size:15px}
 #stimer{position:fixed;left:8px;top:calc(var(--toph) + 6px);z-index:15;pointer-events:none;font:800 21px/1 system-ui,sans-serif;padding:8px 14px;border-radius:12px;color:#fff;opacity:.9;letter-spacing:.5px;box-shadow:0 2px 8px #0002;font-variant-numeric:tabular-nums;direction:ltr;transition:background .6s}
 #stimer.shake{animation:tshake .5s infinite;background:#c62828!important;opacity:1;transform-origin:center}@keyframes tshake{0%,100%{transform:translateX(0) scale(1.08)}25%{transform:translateX(-6px) rotate(-3deg) scale(1.08)}75%{transform:translateX(6px) rotate(3deg) scale(1.08)}}
 #nudgeBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--toph) + 60px);z-index:60;width:min(440px,92vw);box-sizing:border-box;justify-content:space-between;background:#c62828;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 6px 24px #0004;display:flex;gap:12px;align-items:center;max-width:92vw;font-size:16px}
@@ -511,7 +511,11 @@ function routineCard(r){var rr=S.d.routineReviews[r.RAID],key='rr_'+r.RAID,P='ro
   return h+'</div>';}
 
 /* ---- step 3: performance */
-function trackedKpis(){var j=S.ctx.journey;var list=j.kpis.map(function(k){return k.KPIID});Object.keys(S.d.kpiValues).forEach(function(k){if(list.indexOf(k)<0)list.push(k)});return list;}
+function kpiOld(k){return S.ctx.journey.kpis.some(function(x){return x.KPIID===k});}
+function stopped(k){return (S.d.stopKPIs||[]).indexOf(k)>=0;}
+function kpiX(k){return '<button class="kpiX" data-act="kpiRemove" data-k="'+esc(k)+'" title="'+(kpiOld(k)?'إيقاف متابعة المؤشر ده':'حذف المؤشر ده')+'">✕</button>';}
+function stopCard(k,kp){return '<div class="kpiStop"><b>'+esc(kp.KPIName)+'</b><div class="sm">هيتوقف متابعة المؤشر ده من الجلسة دي (أرقامه القديمة هتفضل محفوظة).</div><button class="btn sm sec" data-act="kpiUndoStop" data-k="'+esc(k)+'">تراجع</button></div>';}
+function trackedKpis(){var j=S.ctx.journey;var list=j.kpis.filter(function(k){return k.Active!=='لا'}).map(function(k){return k.KPIID});Object.keys(S.d.kpiValues).forEach(function(k){if(list.indexOf(k)<0)list.push(k)});return list;}
 function st3(){var c=S.ctx,d=S.d,j=c.journey,L=S.L;var kmap=idx(j.kpis,'KPIID');var tracked=trackedKpis();
   var revs=c.openAssignments.map(function(a){return d.reviews[a.AssignmentID]});
   var acts=revs.filter(function(r){return r.Status&&r.Status!=='لم تبدأ'}).length,comp=revs.filter(function(r){return r.Status==='مكتملة'}).length,deliv=revs.filter(function(r){return r.Status==='مكتملة'&&(r.EvidenceLink||r.EvidenceNote)}).length;
@@ -893,16 +897,17 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
   // 4 numbers
   var tracked=trackedKpis(),kmap=idx(c.journey.kpis,'KPIID');
   h+=sec(++n,'أرقام المشروع',(tracked.length?'<div class="kpiNote">📈 الأرقام المميّزة باللون الأصفر هي اللي بتبيّن <b>تغيّر أداء المشروع</b> في لوحة المؤشرات (لما الرقم يتسجّل في جلستين أو أكتر). مش إجبارية — بس مهمة جدًا.<br>✍️ اكتب <b>الرقم الإجمالي الحالي</b> مش الزيادة: لو كانت 12,000 وزادت 1,000 اكتب <b>13,000</b>.</div><div class="grid g3">'+tracked.map(function(k){var kp=L.kpi[k]||{},hist=kmap[k]?kmap[k].values:[],last=hist.length?hist[hist.length-1].Value:null;
-      if(isTextKpi(kp))return '<div><label class="f">'+esc(kp.KPIName)+(last!==null&&last!==''?' <span class="mut">— القيمة السابقة '+esc(last)+'</span>':'')+'</label>'+inp('kpiValues|'+k+'|Value','text','اكتب ما تحقق فعليًا')+'</div>';
+      if(stopped(k))return stopCard(k,kp);
+      if(isTextKpi(kp))return '<div class="kpiTxt">'+kpiX(k)+'<label class="f">'+esc(kp.KPIName)+(last!==null&&last!==''?' <span class="mut">— القيمة السابقة '+esc(last)+'</span>':'')+'</label>'+inp('kpiValues|'+k+'|Value','text','اكتب ما تحقق فعليًا')+'</div>';
       var cur=num((d.kpiValues[k]||{}).Value),pts=hist.filter(function(v){return num(v.Value)!==null}).length+(cur!==null?1:0),done=cur!==null;
       var tip=done?(pts>=2?'✓ هيظهر في لوحة المؤشرات':'✓ اتسجّل — هيظهر في اللوحة من الجلسة الجاية'):(pts>=1?'سجّل الرقم علشان يبان التغيّر':'سجّل الرقم — أول قياس');
       var ln=num(last),low=done&&ln!==null&&ln>0&&cur<ln*0.5&&S.kpiFocus!=='kpiValues|'+k+'|Value'&&!(d.kpiValues[k]||{}).LowOk;
       if(low)tip='';
-      return '<div class="kpiHi'+(done&&!low?' done':'')+(low?' low':'')+'"><label class="f">📈 '+esc(kp.KPIName)+' <span class="mut">('+esc(kp.Unit)+')'+(last!==null&&last!==''?' — القيمة السابقة '+fmtN(last):'')+'</span></label>'+inp('kpiValues|'+k+'|Value','number',ln!==null?'الإجمالي الحالي (مش الزيادة)':'',ln!==null?'data-last="'+ln+'"':'')+
+      return (stopped(k)?stopCard(k,kp):'<div class="kpiHi'+(done&&!low?' done':'')+(low?' low':'')+'">'+kpiX(k)+'<label class="f">📈 '+esc(kp.KPIName)+' <span class="mut">('+esc(kp.Unit)+')'+(last!==null&&last!==''?' — القيمة السابقة '+fmtN(last):'')+'</span></label>'+inp('kpiValues|'+k+'|Value','number',ln!==null?'الإجمالي الحالي (مش الزيادة)':'',ln!==null?'data-last="'+ln+'"':'')+
         (low?'<div class="kpiWarn">⚠️ الرقم ده أقل بكتير من السابق ('+fmtN(ln)+'). لو ده <b>الزيادة</b> بس، الإجمالي يبقى <b>'+fmtN(ln+cur)+'</b>.<div class="row" style="margin-top:6px;gap:6px"><button class="btn sm" data-act="kpiAddPrev" data-k="'+esc(k)+'">ده زيادة — خليه '+fmtN(ln+cur)+'</button><button class="btn sm sec" data-act="kpiKeepLow" data-k="'+esc(k)+'">لا، الرقم صح (قلّ فعلًا)</button></div></div>':'')+
-        '<div class="kpiTip">'+tip+'</div></div>'}).join('')+'</div>':'<div class="sm mut">لا توجد أرقام متابعة بعد — أضف رقمًا أو رقمين.</div>')+
+        '<div class="kpiTip">'+tip+'</div></div>')}).join('')+'</div>':'<div class="sm mut">لا توجد أرقام متابعة بعد — أضف رقمًا أو رقمين.</div>')+
     '<div class="row" style="margin-top:6px"><select id="addKpi" class="grow" style="width:auto"><option value="">+ أضف مؤشرًا للمتابعة…</option>'+kpiGroups(L.LIB_KPIs.filter(function(k){return tracked.indexOf(k.KPIID)<0}))+'</select><button class="btn sm sec" data-act="addKpi">إضافة</button></div>'+
-    '<div id="kpi_brn">'+(c.isFirstSession?'<label class="f">ما الذي تغيّر في المشروع منذ الجلسة السابقة؟ (اختياري)</label>':'<label class="f req">ما الذي تغيّر في المشروع منذ الجلسة السابقة؟</label>')+ta('businessResultNote',c.isFirstSession?'مثال: زادت الطلبات من 9 إلى 12':'مثال: زادت الطلبات من 9 إلى 12 — أو: لا يوجد تغيير بعد لأن…')+'</div>','','sec_kpi');
+    '<div id="kpi_brn">'+(c.isFirstSession?'<label class="f">ما الذي تغيّر في المشروع منذ الجلسة السابقة؟ <span class="mut">(وما سبب هذا التغيير؟)</span> (اختياري)</label>':'<label class="f req">ما الذي تغيّر في المشروع منذ الجلسة السابقة؟ <span class="mut">(وما سبب هذا التغيير؟)</span></label>')+ta('businessResultNote',c.isFirstSession?'مثال: زادت الطلبات من 9 إلى 12 بسبب صفحة الفيسبوك الجديدة':'مثال: زادت الطلبات من 9 إلى 12 بسبب صفحة الفيسبوك الجديدة — أو: لا يوجد تغيير بعد لأن…')+'</div>','','sec_kpi');
   
   // 6 problem + tasks
   var D=d.diagnosis,prevP=c.previousSession&&c.previousSession.FocusProblemID;
@@ -1271,6 +1276,11 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   addSub:function(){var r=S.d.reviews[el.getAttribute('data-a')];r.SubTasks=r.SubTasks||[];r.SubTasks.push({name:'',deadline:S.d.planEnd});keepScroll(render)},
   delSub:function(){S.d.reviews[el.getAttribute('data-a')].SubTasks.splice(+el.getAttribute('data-i'),1);keepScroll(render)},
   occ:function(){var rr=S.d.routineReviews[el.getAttribute('data-ra')],k=el.getAttribute('data-k');var i=OCC_CYCLE.indexOf(rr.occ[k]||'');rr.occ[k]=OCC_CYCLE[(i+1)%OCC_CYCLE.length]||'تم';S.dirty=true;keepScroll(render)},
+  kpiRemove:function(){var k=el.getAttribute('data-k'),kp=S.L?((S.L.LIB_KPIs||[]).filter(function(x){return x.KPIID===k})[0]||{}):{};
+    if(kpiOld(k)){S.d.stopKPIs=S.d.stopKPIs||[];if(S.d.stopKPIs.indexOf(k)<0)S.d.stopKPIs.push(k);toast('هيتوقف متابعة المؤشر بعد الحفظ');}
+    else{delete S.d.kpiValues[k];if(S.d.newProjectKPIs)delete S.d.newProjectKPIs[k];toast('اتشال المؤشر');}
+    S.dirty=true;keepScroll(render)},
+  kpiUndoStop:function(){var k=el.getAttribute('data-k');S.d.stopKPIs=(S.d.stopKPIs||[]).filter(function(x){return x!==k});S.dirty=true;keepScroll(render)},
   kpiAddPrev:function(){var k=el.getAttribute('data-k'),kv=S.d.kpiValues[k],hist=(idx(S.ctx.journey.kpis,'KPIID')[k]||{}).values||[],last=hist.length?num(hist[hist.length-1].Value):null,cur=num(kv&&kv.Value);if(last===null||cur===null)return;kv.Value=String(last+cur);kv.LowOk=true;S.dirty=true;toast('اتعدّل للإجمالي '+fmtN(last+cur));keepScroll(render)},
   kpiKeepLow:function(){var kv=S.d.kpiValues[el.getAttribute('data-k')];if(kv){kv.LowOk=true;S.dirty=true;keepScroll(render)}},
   occAll:function(){var rr=S.d.routineReviews[el.getAttribute('data-ra')];Object.keys(rr.occ).forEach(function(k){if(rr.occ[k]!=='غير مستحق/إجازة')rr.occ[k]=v});S.dirty=true;keepScroll(render)},
@@ -1338,7 +1348,7 @@ function payload(){var d=S.d,c=S.ctx;return {files:(d.files||[]).map(function(f)
   reviews:c.openAssignments.map(function(a){var r=JSON.parse(JSON.stringify(d.reviews[a.AssignmentID]));r.AssignmentID=a.AssignmentID;return r}),
   routineReviews:c.routines.map(function(r){var rr=d.routineReviews[r.RAID];return {RAID:r.RAID,Decision:rr.Decision,Note:rr.Note,EvidenceLink:rr.EvidenceLink,NewNote:rr.NewNote,Responsible:rr.Responsible,EvidenceSeen:rr.EvidenceSeen||'',
     occurrences:r.slots.map(function(s){return {DueDate:s.DueDate,PeriodLabel:s.PeriodLabel,Status:rr.occ[s.DueDate+'#'+s.PeriodLabel]}})}}),
-  kpiValues:Object.keys(d.kpiValues).filter(function(k){return d.kpiValues[k].Value!==''&&d.kpiValues[k].Value!==undefined}).map(function(k){return {KPIID:k,Value:d.kpiValues[k].Value,Source:d.kpiValues[k].Source}}),
+  stopKPIs:(d.stopKPIs||[]).slice(),kpiValues:Object.keys(d.kpiValues).filter(function(k){return d.kpiValues[k].Value!==''&&d.kpiValues[k].Value!==undefined&&(d.stopKPIs||[]).indexOf(k)<0}).map(function(k){return {KPIID:k,Value:d.kpiValues[k].Value,Source:d.kpiValues[k].Source}}),
   newProjectKPIs:Object.keys(d.newProjectKPIs).map(function(k){return {KPIID:k,TargetValue:d.newProjectKPIs[k].TargetValue}}),
   diagnosis:{ProblemID:d.diagnosis.ProblemID,ContinuedFocus:d.diagnosis.ContinuedFocus,causes:Object.keys(d.diagnosis.causes).map(function(k){return {CauseID:k,Classification:d.diagnosis.causes[k].Classification,EvidenceNote:d.diagnosis.causes[k].EvidenceNote}})},
   strategy:d.strategy,newTasks:d.newTasks,newRoutines:d.newRoutines};}

@@ -19,7 +19,8 @@ if (redirectTo) {
   console.log('built forwarder to', redirectTo);
   return;
 }
-if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(apiUrl)) throw new Error('pages.config.json: apiUrl must be the Apps Script /exec URL');
+// the API: the Supabase server (since 2026-12-17) or the Apps Script web app
+if (!/^https:\/\/(script\.google\.com\/.+\/exec|[a-z0-9]+\.supabase\.co\/functions\/v1\/[a-z0-9-]+)$/.test(apiUrl)) throw new Error('pages.config.json: apiUrl must be the Supabase function or the Apps Script /exec URL');
 let html = fs.readFileSync(path.join(root, 'src', 'Index.html'), 'utf8');
 const build = String(process.env.GITHUB_SHA || Date.now()).slice(0, 12);
 // forwardToNewHome false: the GitHub copy stays here instead of sending visitors to athareg.com (e.g. while the new version is not uploaded there yet)

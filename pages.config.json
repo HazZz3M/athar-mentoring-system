@@ -1,4 +1,5 @@
 {
-  "apiUrl": "https://script.google.com/macros/s/AKfycbxUQNJLkmCIMxjdPmpX9T7hOQCJ1_J7n-EWUJYvPfWEe_PlgpctQlptozMqmK2FpdmV5A/exec",
-  "forwardToNewHome": false
+  "apiUrl": "https://dumtxdlgkcfqpaorjtau.supabase.co/functions/v1/athar-api",
+  "forwardToNewHome": false,
+  "appsScriptUrl": "https://script.google.com/macros/s/AKfycbxUQNJLkmCIMxjdPmpX9T7hOQCJ1_J7n-EWUJYvPfWEe_PlgpctQlptozMqmK2FpdmV5A/exec"
 }

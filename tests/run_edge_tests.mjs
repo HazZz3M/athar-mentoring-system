@@ -114,6 +114,18 @@ const te = edge('saveMentorTaskEdit', [{ mentorId: r1.MentorID, taskId: acts[0].
 ok(te.ok && te.data[acts[0].TaskID].name === 'اسمي', 'saved'); ok(edge('mentorTaskEdits', [r1.MentorID]).data[acts[0].TaskID].steps[0].text === 'ب', 'read back');
 ok(Object.keys(edge('saveMentorTaskEdit', [{ mentorId: r1.MentorID, taskId: acts[0].TaskID, reset: true }]).data).length === 0, 'reset removes it');
 
+console.log('== Problem reports');
+const rp1 = edge('reportProblem', [{ kind: 'خطأ في النظام', message: 'رسالة خطأ', errorText: 'finalize: x', page: 'الجلسة' }], 'منار (M-001)');
+ok(rp1.ok && rp1.data.id === 'RP-00001', 'report saved: ' + JSON.stringify(rp1));
+ok(edge('reportProblem', [{ message: 'تحدي', kind: 'مشكلة أو تحدٍّ في العمل' }], 'منار (M-001)').data.id === 'RP-00002', 'second report numbered');
+ok(!edge('reports', []).ok, 'the list needs the advanced mode');
+const RL = edge('reports', [], 'حازم', tok).data; ok(RL.list.length === 2 && RL.list[0].ID === 'RP-00002' && RL.counts['جديد'] === 2, 'listed for the advanced mode');
+ok(edge('reportsCount', [], 'حازم', tok).data.fresh === 2, 'badge count');
+const RU = edge('reportUpdate', [{ id: 'RP-00001', status: 'قيد المتابعة', reply: 'شغالين عليها' }], 'حازم', tok).data;
+ok(RU.Status === 'قيد المتابعة' && RU.Reply === 'شغالين عليها' && RU.HandledBy === 'حازم', 'followed up with a reply');
+const MY = edge('myReports', [], 'منار (M-001)').data; ok(MY.length === 2 && MY[1].Reply === 'شغالين عليها', 'the mentor sees the reply');
+ok(edge('myReports', [], 'غيره').data.length === 0, 'nobody else sees them');
+
 console.log('== Second call of the same kind runs once (what it needs is remembered)');
 let before = runs; edge('listProjects', [{}]); ok(runs - before === 1, 'listProjects ran once');
 before = runs; edge('getDraft', [sid2]); ok(runs - before <= 2, 'getDraft ran at most twice (' + (runs - before) + ')');

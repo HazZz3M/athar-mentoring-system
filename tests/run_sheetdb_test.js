@@ -280,6 +280,30 @@ fs.writeFileSync(path.join(__dirname, 'dashboard_sheet.json'), JSON.stringify(da
   ok(l2.data.pending.length === 1 && l2.data.done.length === 1 && l2.data.done[0].id === id, 'printed request moves to «printed today»');
   ok(sheets['طلبات الطباعة'].data[0][0] === 'الرقم', 'kept in the «طلبات الطباعة» sheet');
 }
+{ // problem reports: a mentor sends one, the advanced mode lists it, follows it up and replies; the mentor sees the reply
+  vm.runInContext("useSheets_(); WEB_REQUEST_=true; ADV_TOKEN_=''; REQUEST_USER_='منار (M-001)'", ctx);
+  ok(!call('reportProblem', { message: '' }).ok, 'an empty report is refused');
+  const r1 = call('reportProblem', { kind: 'خطأ في النظام', message: 'ظهرت رسالة وأنا بحفظ', errorText: 'finalize: النظام مشغول', page: 'الجلسة', project: 'سهير', sessionId: 'S1', device: 'Android', build: 'abc' });
+  ok(r1.ok && r1.data.id === 'RP-00001', 'report saved with a number: ' + (r1.error || JSON.stringify(r1.data)));
+  ok(call('reportProblem', { kind: 'خطأ في النظام', message: 'ظهرت رسالة وأنا بحفظ', errorText: 'finalize: النظام مشغول' }).data.duplicate === true, 'the same report sent twice is kept once');
+  ok(call('reportProblem', { kind: 'شيء آخر', message: 'صاحبة المشروع مش بترد' }).data.id === 'RP-00002', 'a problem the mentor faces (unknown kind → «مشكلة أو تحدٍّ في العمل»)');
+  vm.runInContext("REQUEST_USER_='حازم'", ctx);
+  ok(call('reportProblem', { message: 'اقتراح', kind: 'اقتراح' }).ok, 'another user');
+  vm.runInContext("WEB_REQUEST_=true; ADV_TOKEN_=''", ctx);
+  ok(!call('reports').ok && !call('reportsCount').ok && !call('reportUpdate', { id: 'RP-00001', status: 'تم الحل' }).ok, 'the list and the follow-up need the advanced mode');
+  vm.runInContext("ADV_TOKEN_=advToken_()", ctx);
+  const L = call('reports').data;
+  ok(L.list.length === 3 && L.list[0].ID === 'RP-00003' && L.counts['جديد'] === 3 && L.list[2].Kind === 'خطأ في النظام' && L.list[1].Kind === 'مشكلة أو تحدٍّ في العمل', 'listed newest first with counts');
+  const c = call('reportsCount').data; ok(c.fresh === 3 && c.lastId === 'RP-00003', 'count for the badge');
+  ok(!call('reportUpdate', { id: 'RP-00001', status: 'مش حالة' }).ok, 'unknown status refused');
+  const u = call('reportUpdate', { id: 'RP-00001', status: 'تم الحل', reply: 'اتصلح — جرب تاني' }).data;
+  ok(u.Status === 'تم الحل' && u.Reply === 'اتصلح — جرب تاني' && u.HandledBy === 'حازم', 'status and reply saved');
+  vm.runInContext("ADV_TOKEN_=''; REQUEST_USER_='منار (M-001)'", ctx);
+  const mine = call('myReports').data;
+  ok(mine.length === 2 && mine[1].ID === 'RP-00001' && mine[1].Reply === 'اتصلح — جرب تاني' && mine[1].Status === 'تم الحل', 'the mentor sees only their reports, with the reply');
+  ok(sheets['بلاغات المنتورز'].data[0][0] === 'الرقم' && sheets['بلاغات المنتورز'].data.length === 4, 'kept in the «بلاغات المنتورز» sheet');
+  vm.runInContext("REQUEST_USER_=''; WEB_REQUEST_=false", ctx);
+}
 { // tasks added to the library sheet without the edit trigger: noticed when the server copy is rebuilt → new version, browsers reload it
   vm.runInContext('useSheets_()', ctx);
   const b1 = call('bootstrap', { libVersion: 'none' }).data;

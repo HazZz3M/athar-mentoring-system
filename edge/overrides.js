@@ -47,6 +47,14 @@ function apiSaveMentorTaskEdit(e) {
     return apiMentorTaskEdits(mid);
   });
 }
+/* problem reports: table APP_Reports (copied to the sheet «بلاغات المنتورز»); the API functions are those of Code.gs */
+function reportRows_() { return DB.all('APP_Reports'); }
+function reportInsert_(o) { DB.insert('APP_Reports', [o]); }
+function reportUpdate_(id, patch) {
+  if (!DB.all('APP_Reports').some(function (r) { return r.ID === id; })) throw AppError('البلاغ غير موجود');
+  DB.update('APP_Reports', 'ID', id, patch);
+}
+SCHEMA.APP_Reports = REPORT_KEYS_.slice();
 SCHEMA.APP_PrintRequests = ['ID', 'SessionID', 'Owner', 'SessionNo', 'Mentor', 'RequestedAt', 'RequestedBy', 'Status', 'PrintedAt', 'PrintedBy'];
 SCHEMA.APP_MentorTaskEdits = ['EditID', 'MentorID', 'TaskID', 'EditedName', 'EditedSteps', 'UpdatedAt', 'LibraryName'];
 

@@ -114,6 +114,7 @@ function api(fn, argsJson) {
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
     ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger; ext.supaWho = function () { var o = { effective: '', scopes: '' }; try { o.effective = Session.getEffectiveUser().getEmail(); } catch (e) { o.effective = 'ERR ' + e.message; } try { o.auth = String(ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus()); } catch (e) { o.auth = 'ERR ' + e.message; } return o; };
+    ext.reportProblem = apiReportProblem; ext.myReports = apiMyReports; ext.reports = apiReports; ext.reportsCount = apiReportsCount; ext.reportUpdate = apiReportUpdate;
     ext.coachLogin = apiCoachLogin; ext.coachSetPassword = apiCoachSetPassword; ext.baselineSheetRows = baselineSheetRows_;
     COACH_ = coachFromToken_();
     if (['coachHome', 'coachProject', 'coachSaveVisit'].indexOf(fn) >= 0 && !COACH_)
@@ -384,7 +385,7 @@ function advOk_() { return !!ADV_TOKEN_ && ADV_TOKEN_ === advToken_(); }
 function advOnly_(fn, args) {
   if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
   return ['movePage', 'alignSessionMentors', 'createMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
-    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach', 'setProjectCoaches'].indexOf(fn) >= 0;
+    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach', 'setProjectCoaches', 'reports', 'reportsCount', 'reportUpdate'].indexOf(fn) >= 0;
 }
 /* ---------------- coaches' sign-in ---------------- */
 function coachToken_(c) {
@@ -481,6 +482,80 @@ function apiPrintClaim(id) {
     printSheet_().getRange(r.row, 8, 1, 3).setNumberFormat('@').setValues([['تمت الطباعة', DB.now(), DB.user()]]);
     return true;
   });
+}
+
+/* ------------------------------------------------------------------ problem reports: a mentor → «البلاغات» in the advanced mode */
+// Any user can send one (an error that appeared on the page, or a problem / difficulty they face with the system);
+// the advanced mode lists them, marks them followed up or solved, and writes a reply the mentor sees under «بلاغاتي».
+var REPORT_SHEET_ = 'بلاغات المنتورز';
+var REPORT_KEYS_ = ['ID', 'CreatedAt', 'Mentor', 'Kind', 'Message', 'ErrorText', 'Page', 'Project', 'SessionID', 'Device', 'Build', 'Status', 'Reply', 'HandledBy', 'HandledAt'];
+var REPORT_COLS_ = ['الرقم', 'الوقت', 'المنتور', 'النوع', 'الوصف', 'نص الخطأ', 'الشاشة', 'المشروع', 'كود الجلسة', 'الجهاز', 'نسخة الموقع', 'الحالة', 'الرد', 'تابعه', 'وقت المتابعة'];
+var REPORT_KINDS_ = ['خطأ في النظام', 'مشكلة أو تحدٍّ في العمل', 'اقتراح'];
+var REPORT_STATUS_ = ['جديد', 'قيد المتابعة', 'تم الحل'];
+function reportsSheet_() {
+  var ss = getSpreadsheet_(), sh = ss.getSheetByName(REPORT_SHEET_);
+  if (!sh) { sh = ss.insertSheet(REPORT_SHEET_); sh.getRange(1, 1, 1, REPORT_COLS_.length).setValues([REPORT_COLS_]).setFontWeight('bold'); sh.setFrozenRows(1); try { sh.setRightToLeft(true); } catch (e) {} }
+  return sh;
+}
+/** Storage (the Google Sheet here; the Supabase table APP_Reports in edge/overrides.js). Callers hold the lock for writes. */
+function reportRows_() {
+  var sh = reportsSheet_(), n = sh.getLastRow(); if (n < 2) return [];
+  return sh.getRange(2, 1, n - 1, REPORT_KEYS_.length).getDisplayValues().filter(function (r) { return r[0]; }).map(function (r, i) {
+    var o = { _row: i + 2 }; REPORT_KEYS_.forEach(function (k, j) { o[k] = r[j]; }); return o; });
+}
+function reportInsert_(o) {
+  var sh = reportsSheet_();
+  sh.getRange(sh.getLastRow() + 1, 1, 1, REPORT_KEYS_.length).setNumberFormat('@').setValues([REPORT_KEYS_.map(function (k) { return str_(o[k]); })]);
+}
+function reportUpdate_(id, patch) {
+  var r = reportRows_().filter(function (x) { return x.ID === id; })[0]; if (!r) throw AppError('البلاغ غير موجود');
+  var v = REPORT_KEYS_.map(function (k) { return k in patch ? str_(patch[k]) : r[k]; });
+  reportsSheet_().getRange(r._row, 1, 1, REPORT_KEYS_.length).setNumberFormat('@').setValues([v]);
+}
+function reportPublic_(r) { var o = {}; REPORT_KEYS_.forEach(function (k) { o[k] = r[k] || ''; }); return o; }
+/** A mentor sends a report. Returns its number. */
+function apiReportProblem(o) {
+  o = o || {};
+  var msg = str_(o.message).slice(0, 3000), err = str_(o.errorText).slice(0, 4000);
+  if (!msg && !err) throw AppError('اكتب وصفًا مختصرًا للمشكلة');
+  var kind = REPORT_KINDS_.indexOf(str_(o.kind)) >= 0 ? str_(o.kind) : (err ? REPORT_KINDS_[0] : REPORT_KINDS_[1]);
+  var who = DB.user();
+  return printLock_(function () {
+    var rows = reportRows_(), now = DB.now();
+    // the same text sent twice by mistake (double tap, a second try after a slow answer): the first one is kept
+    var dup = rows.filter(function (r) { return r.Mentor === who && r.Message === msg && r.ErrorText === err && r.CreatedAt.slice(0, 13) === now.slice(0, 13); })[0];
+    if (dup) return { id: dup.ID, duplicate: true };
+    var id = 'RP-' + pad_(rows.length + 1, 5);
+    reportInsert_({ ID: id, CreatedAt: now, Mentor: who, Kind: kind, Message: msg, ErrorText: err, Page: str_(o.page).slice(0, 120),
+      Project: str_(o.project).slice(0, 160), SessionID: str_(o.sessionId).slice(0, 40), Device: str_(o.device).slice(0, 200), Build: str_(o.build).slice(0, 20),
+      Status: REPORT_STATUS_[0], Reply: '', HandledBy: '', HandledAt: '' });
+    return { id: id };
+  });
+}
+/** The sender's own reports (newest first), with the status and the reply. */
+function apiMyReports() {
+  var who = DB.user();
+  return reportRows_().filter(function (r) { return r.Mentor === who; }).reverse().slice(0, 20).map(reportPublic_);
+}
+/** Advanced mode: every report, newest first, and how many are new or being followed up. */
+function apiReports() {
+  var rows = reportRows_();
+  return { list: rows.slice().reverse().slice(0, 300).map(reportPublic_),
+    counts: { 'جديد': rows.filter(function (r) { return r.Status === 'جديد'; }).length, 'قيد المتابعة': rows.filter(function (r) { return r.Status === 'قيد المتابعة'; }).length, all: rows.length } };
+}
+/** Advanced mode, polled: the number of new reports and the newest one (for the badge and the alert). */
+function apiReportsCount() {
+  var rows = reportRows_(), fresh = rows.filter(function (r) { return r.Status === 'جديد'; }), last = rows[rows.length - 1];
+  return { fresh: fresh.length, lastId: last ? last.ID : '', last: last ? { id: last.ID, mentor: last.Mentor, kind: last.Kind, at: last.CreatedAt } : null };
+}
+/** Advanced mode: status and / or reply for one report. */
+function apiReportUpdate(o) {
+  o = o || {}; var id = str_(o.id), p = {};
+  if (o.status !== undefined) { if (REPORT_STATUS_.indexOf(str_(o.status)) < 0) throw AppError('حالة غير معروفة'); p.Status = str_(o.status); }
+  if (o.reply !== undefined) p.Reply = str_(o.reply).slice(0, 2000);
+  if (!Object.keys(p).length) return true;
+  p.HandledBy = DB.user(); p.HandledAt = DB.now();
+  return printLock_(function () { reportUpdate_(id, p); return reportPublic_(reportRows_().filter(function (r) { return r.ID === id; })[0]); });
 }
 
 /* ------------------------------------------------------------------ a mentor's own version of library tasks (name and steps) */

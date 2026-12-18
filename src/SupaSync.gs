@@ -7,10 +7,12 @@
  * Settings (script properties): SUPA_URL, SUPA_ANON (public key), SUPA_KEY (sync key), SUPA_MODE (shadow | live),
  * SUPA_EDGE (the Supabase server address; old pages calling this script are passed on to it once live).
  */
-var SUPA_APP_SHEETS_ = { APP_PrintRequests: 'طلبات الطباعة', APP_MentorTaskEdits: 'تعديلات المهام للمنتورز' };
+var SUPA_APP_SHEETS_ = { APP_PrintRequests: 'طلبات الطباعة', APP_MentorTaskEdits: 'تعديلات المهام للمنتورز', APP_Reports: 'بلاغات المنتورز' };
 var SUPA_APP_KEYS_ = {
   APP_PrintRequests: ['ID', 'SessionID', 'Owner', 'SessionNo', 'Mentor', 'RequestedAt', 'RequestedBy', 'Status', 'PrintedAt', 'PrintedBy'],
-  APP_MentorTaskEdits: ['MentorID', 'TaskID', 'EditedName', 'EditedSteps', 'UpdatedAt', 'LibraryName'] };
+  APP_MentorTaskEdits: ['MentorID', 'TaskID', 'EditedName', 'EditedSteps', 'UpdatedAt', 'LibraryName'],
+  // the same columns as REPORT_KEYS_ in Code.gs (written out: files are loaded one after another)
+  APP_Reports: ['ID', 'CreatedAt', 'Mentor', 'Kind', 'Message', 'ErrorText', 'Page', 'Project', 'SessionID', 'Device', 'Build', 'Status', 'Reply', 'HandledBy', 'HandledAt'] };
 var SUPA_PROPS_ = ['ADV_SECRET', 'ADV_PW_HASH', 'MATCH_SETTINGS', 'RENAME_ALIAS', 'RENAME_ATT_DONE', 'HOST_SEEN'];
 
 function supaProps_() { var P = PropertiesService.getScriptProperties(); return { url: P.getProperty('SUPA_URL'), anon: P.getProperty('SUPA_ANON'), key: P.getProperty('SUPA_KEY'),
@@ -108,7 +110,9 @@ function supaSync_(force) {
   } finally { lock.releaseLock(); }
 }
 function supaApply_(ss, t, changes) {
-  var app = SUPA_APP_SHEETS_[t], sh = ss.getSheetByName(app || t); if (!sh) return;
+  var app = SUPA_APP_SHEETS_[t], sh = ss.getSheetByName(app || t);
+  if (!sh && t === 'APP_Reports') sh = reportsSheet_();   // made with its header row the first time a report arrives
+  if (!sh) return;
   var head = app ? 1 : SHEETDB_HEADER_ROWS;
   var keys = app ? SUPA_APP_KEYS_[t] : supaSheetKeys_(t), pkKey = app ? (t === 'APP_MentorTaskEdits' ? null : 'ID') : SCHEMA[t][0];
   var last = sh.getLastRow(), at = {};

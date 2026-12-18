@@ -11,7 +11,7 @@
 :root{--pri:#b72b35;--pri2:#96202a;--pri-l:#fbf1f1;--acc:#c7902b;--acc-l:#fbf3e3;--ok:#2f8a55;--ok-l:#e6f4ec;--warn:#b7791f;--warn-l:#fdf3e1;--bad:#c0392b;--bad-l:#fdecea;
 --ink:#1d1d1f;--mut:#6b6b70;--line:#ead9db;--bg:#faf6f6;--card:#fff;--r:14px;--toph:96px}
 *{box-sizing:border-box}html,body{margin:0;padding:0}
-body.simple .adv{display:none!important}body.coachm #nav-records,body.coachm #nav-blank,body.coachm #modeBtn{display:none!important}body:not(.simple) .smp{display:none!important}
+body.simple .adv{display:none!important}body.coachm #nav-records,body.coachm #nav-blank{display:none!important}body:not(.simple) .smp{display:none!important}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}.pcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px}
 .pcard .own{font-size:19px;font-weight:700;color:var(--pri)}.bigbtn{display:block;width:100%;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--pri);background:#fff;color:var(--pri);cursor:pointer;margin:6px 0}
 .bigbtn:hover{background:var(--pri-l)}.sh{display:flex;align-items:center;gap:8px;margin:0 0 6px}.sh .n{width:28px;height:28px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
@@ -1652,7 +1652,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   coachPw:coachPwBox,coachPwSave:coachPwSave,
   changeMentor:function(){S.welcomeRole='mentor';S.mentorId='';lsSet('athar_mentor','');S.view='home';render()},
   advLogin:function(){advLogin()},
-  uiMode:function(){if(S.mode==='simple'&&!lsGet('athar_adv')){advLoginBox();return;}if((S.view==='ss'||S.view==='session')&&S.ctx&&S.dirty)saveDraft(true);S.mode=S.mode==='simple'?'adv':'simple';lsSet('athar_mode',S.mode);S.ctx=null;S.d=null;S.plan=null;if(S.mode==='simple'){S.view='home';refreshHome();}else go('projects');},
+  uiMode:function(){if(S.mode==='simple'&&!lsGet('athar_adv')){advLoginBox();return;}if((S.view==='ss'||S.view==='session')&&S.ctx&&S.dirty)saveDraft(true);if(S.mode==='simple'&&lsGet('athar_coach')){lsSet('athar_coach','');S.coach=null;S.ch=null;S.cv=null;document.body.classList.remove('coachm');}S.mode=S.mode==='simple'?'adv':'simple';lsSet('athar_mode',S.mode);S.ctx=null;S.d=null;S.plan=null;if(S.mode==='simple'){S.view='home';refreshHome();}else go('projects');},
   ssStart:function(){ssStart(v,el.getAttribute('data-d'))},openSheet:function(){openSheet(v)},
   ssFinalize:ssFinalize,remTask:function(){S.d.newTasks=S.d.newTasks.filter(function(t){return t.TaskID!==v});S.dirty=true;keepScroll(render)},
   remRoutine:function(){S.d.newRoutines=S.d.newRoutines.filter(function(r){return r.RoutineID!==v});S.dirty=true;keepScroll(render)},

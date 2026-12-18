@@ -16,7 +16,11 @@ async function config() {
 const PROXY = new Set(["reloadLibrary", "uploadFile", "projectFolderUrl", "shareProjectFiles", "fileData", "tidyProjectFolders", "savePlanPdf", "refreshCoordinator", "renameProjects", "webAppUrl", "supaSetup", "supaImport", "supaSyncNow", "supaInstallTrigger"]);
 const LOCK_KEY = 4247001;
 // every data table is read with each call (small without the saved pages); the library is kept between calls
-const ALL_TABLES = ['DB_Mentors', 'DB_Projects', 'DB_Sessions', 'DB_Diagnoses', 'DB_TaskAssignments', 'DB_TaskReviews', 'DB_RoutineAssignments', 'DB_RoutineOccurrences', 'DB_ProjectKPIs', 'DB_KPIValues', 'DB_Evidence', 'DB_SessionHistory', 'DB_ProjectProfiles', 'APP_PrintRequests', 'APP_MentorTaskEdits'];
+const BASE_TABLES = ['DB_Mentors', 'DB_Projects', 'DB_Sessions', 'DB_Diagnoses', 'DB_TaskAssignments', 'DB_TaskReviews', 'DB_RoutineAssignments', 'DB_RoutineOccurrences', 'DB_ProjectKPIs', 'DB_KPIValues', 'DB_Evidence', 'DB_SessionHistory', 'DB_ProjectProfiles', 'DB_ProjectBaseline', 'DB_NetLinks', 'DB_Coaches', 'DB_CoachVisits', 'DB_CoachChecks', 'APP_PrintRequests', 'APP_MentorTaskEdits', 'APP_Reports'];
+// every data table the engine knows (new tables are picked up without a redeploy): each extra round trip re-runs the engine, and CPU time per request is limited
+const allTables = () => [...new Set(BASE_TABLES.concat(Object.keys((engine && engine.SCHEMA) || {}).filter((t) => /^(DB_|APP_)/.test(t))))];
+// calls that write: the lock is taken from the first run instead of after a failed one
+const WRITES = /^(save|finalize|start|discard|add|update|delete|set|report|import|coachSave|coachSet|create|move|reopen|drop|confirm|mark|close|edit|rename|bulk|assign|print|request|reply|resolve|apply|undo|remove|archive|restore|change|distribute|split|merge|toggle|record|log|sessionPing)/i;
 
 const HOST = {
   sha256Bytes: (s: string) => Array.from(createHash("sha256").update(s, "utf8").digest()),
@@ -121,8 +125,11 @@ async function flushKv(q: any, kvw: Record<string, { val: string | null; ttl?: n
 // deno-lint-ignore no-explicit-any
 async function handle(body: any): Promise<string> {
   const fn = String(body.fn || "");
-  const plan = plans[fn] || (plans[fn] = { tables: new Set(ALL_TABLES), heavy: false, lock: false });
+  const plan = plans[fn] || (plans[fn] = { tables: new Set(allTables()), heavy: false, lock: WRITES.test(fn) });
   const heavyPks: Record<string, string[]> = {};
+  // a session id among the arguments: its saved page (draft) is read up front
+  const a0 = body.args && body.args[0], sid = typeof a0 === "string" ? a0 : (a0 && typeof a0 === "object" ? a0.sessionId : "");
+  if (typeof sid === "string" && /-S\d+$/.test(sid)) heavyPks.DB_Sessions = [sid];
   let locked = plan.lock;
   for (let i = 0; i < 12; i++) {
     // deno-lint-ignore no-explicit-any

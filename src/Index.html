@@ -324,7 +324,7 @@ function vProjects(){var q=S.q.trim();var list=S.projects.filter(function(p){ret
   if(!list.length)h+='<div class="card mut">لا توجد مشروعات'+(S.mentorId?' لهذا المنتور':'')+'. '+(S.includeTest?'':'فعّل «عرض البيانات التجريبية» لرؤية مشروعات الاختبار.')+'</div>';
   h+='<div class="grid g3" style="margin-top:10px">'+list.map(function(p){return '<div class="card pcard" data-act="openProject" data-v="'+esc(p.ProjectID)+'" style="margin:0">'+
     '<div class="row"><b class="grow">'+esc(p.ProjectName)+'</b>'+(p.DataType==='تجريبي'?'<span class="testflag">تجريبي</span>':'')+'</div>'+
-    '<div class="mut sm">'+esc(p.OwnerName)+' — '+esc(p.BusinessType)+' — '+esc(p.Location||p.Governorate)+'</div><div>'+dayTag(p,true)+'</div>'+
+    '<div class="mut sm">'+esc(p.OwnerName)+' — '+esc(p.BusinessType)+' — '+esc(p.Location||p.Governorate)+'</div><div class="mut sm">المنتور: '+esc(p.MentorName||'—')+' · الكوتش: '+esc(p.CoachNames||'—')+'</div><div>'+dayTag(p,true)+'</div>'+
     '<div class="sm" style="margin-top:6px">المنتور: '+esc(p.MentorName)+' | '+esc(p.Round||'')+'</div>'+
     '<div class="row sm" style="margin-top:6px"><span class="tag">جلسات: '+p.SessionsCount+'</span><span class="tag '+(p.OpenTasks?'warn':'ok')+'">مهام مفتوحة: '+p.OpenTasks+'</span>'+
     (p.LastSessionDate?'<span class="tag gray">آخر جلسة: '+esc(p.LastSessionDate)+'</span>':'<span class="tag acc">لم تبدأ الجلسات</span>')+(p.DraftSessionID?'<span class="tag bad">مسودة مفتوحة</span>':'')+'</div>'+
@@ -498,7 +498,7 @@ function vNetTab(){return '<div class="card">'+vNet(S.journey.project.ProjectID)
 function sProfile(pid,tab){run(call('journey',pid),'فتح بروفايل المشروع…').then(function(j){S.journey=j;S.view='sprof';S.sptab=tab||'profile';S.bEdit=null;render();window.scrollTo(0,0)});}
 function vSProf(){var j=S.journey,p=j.project,saved=j.sessions.filter(function(s){return s.Status==='محفوظة'});
   var h='<div class="shead"><button class="btn ghost" data-act="home">→ رجوع</button><div class="grow"><div class="own">'+esc(p.OwnerName||p.ProjectName)+'</div>'+
-    '<div class="meta2">'+[p.OwnerName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate,p.MentorName?'المنتور: '+p.MentorName:'',p.CoachNames?'الكوتش: '+p.CoachNames:'',saved.length+' جلسات محفوظة'].filter(Boolean).map(esc).join(' · ')+'</div></div></div>';
+    '<div class="meta2">'+[p.OwnerName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate,'المنتور: '+(p.MentorName||'—'),'الكوتش: '+(p.CoachNames||'—'),saved.length+' جلسات محفوظة'].filter(Boolean).map(esc).join(' · ')+'</div></div></div>';
   h+='<div class="row" style="margin:6px 0 10px">'+[['profile',''+ico('user')+' البروفايل'],['sessions',''+ico('list')+' الجلسات'],['net',''+ico('link')+' فرص التشبيك'],['cvis',''+ico('calendar')+' زيارات الكوتش']].map(function(x){return '<span class="chip'+(S.sptab===x[0]?' on':'')+'" data-act="spTab" data-v="'+x[0]+'">'+x[1]+'</span>'}).join('')+'</div>';
   if(S.sptab==='sessions')return h+vSPSessions();
   if(S.sptab==='net')return h+vNetTab();
@@ -1012,7 +1012,8 @@ function vHome(){var ms=S.boot.mentors.filter(function(m){return m.DataType!=='�
     else if(!p.LastSessionNo){st='لم تبدأ الجلسات بعد';cls='new';}
     else{st='آخر جلسة: '+p.LastSessionDate+' (رقم '+p.LastSessionNo+')';cls='';}
     return '<div class="pcard"><span class="stt '+cls+'"><bdi>'+esc(st)+'</bdi></span><div class="own">'+esc(p.OwnerName||p.ProjectName)+'</div>'+
-      '<div class="act">'+[p.ProjectName&&p.OwnerName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate].filter(Boolean).map(esc).join(' · ')+'</div><div style="margin:2px 0 4px">'+dayTag(p,true)+'</div>'+
+      '<div class="act">'+[p.ProjectName&&p.OwnerName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location||p.Governorate].filter(Boolean).map(esc).join(' · ')+'</div>'+
+      '<div class="sm mut">'+['المنتور: '+(p.MentorName||'—'),'الكوتش: '+(p.CoachNames||'—')].map(esc).join(' · ')+'</div><div style="margin:2px 0 4px">'+dayTag(p,true)+'</div>'+
       (p.OpenTasks?'<div class="sm">'+p.OpenTasks+' مهام مفتوحة من الجلسة السابقة</div>':'')+
       '<button class="btn go" data-act="ssStart" data-v="'+esc(p.ProjectID)+'" data-d="'+esc(p.DraftSessionID||'')+'">'+(p.DraftSessionID?'استكمال الجلسة '+no:'بدء الجلسة '+no)+'</button>'+
       (p.LastSessionNo?'<button class="lnk" data-act="openSheet" data-v="'+esc(p.ProjectID+'-S'+(p.LastSessionNo<10?'0':'')+p.LastSessionNo)+'">ورقة الجلسة '+p.LastSessionNo+' (إعادة الطباعة)</button>'+

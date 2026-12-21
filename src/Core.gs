@@ -137,6 +137,7 @@ function apiListProjects(opts) {
   var sessions = group_(DB.all('DB_Sessions'), 'ProjectID');
   var asg = group_(DB.all('DB_TaskAssignments'), 'ProjectID');
   var files = {}; DB.all('DB_Evidence').forEach(function (e) { if (e.EvidenceType === C.EV_FILE) files[e.ProjectID] = (files[e.ProjectID] || 0) + 1; });
+  var coaches = index_(DB.all('DB_Coaches'), 'CoachID');
   return DB.all('DB_Projects').filter(function (p) { return opts.includeTest || p.DataType !== C.TEST; }).map(function (p) {
     var ss = (sessions[p.ProjectID] || []);
     var saved = ss.filter(function (s) { return s.Status === C.SES_SAVED; }).sort(function (a, b) { return a.SessionNo - b.SessionNo; });
@@ -145,6 +146,7 @@ function apiListProjects(opts) {
     var open = (asg[p.ProjectID] || []).filter(function (a) { return a.IsOpen === C.YES; }).length;
     return { ProjectID: p.ProjectID, ProjectName: p.ProjectName, OwnerName: p.OwnerName, BusinessType: p.BusinessType, Governorate: p.Governorate, Location: p.Location || '', GuidanceDay: str_(p.GuidanceDay), GuidanceTime: str_(p.GuidanceTime), Phone: str_(p.Phone),
       Round: p.Round, Status: p.Status, DataType: p.DataType, MentorID: p.MentorID, MentorName: (mentors[p.MentorID] || {}).MentorName || '',
+      CoachIDs: str_(p.CoachIDs), CoachNames: ids_(p.CoachIDs).map(function (x) { return (coaches[x] || {}).CoachName || ''; }).filter(String).join('، '),
       FilesCount: files[p.ProjectID] || 0, SessionsCount: saved.length, LastSessionNo: last ? last.SessionNo : 0, LastSessionDate: last ? last.SessionDate : '',
       NextSessionDate: last ? last.PlanEnd : '', OpenTasks: open, DraftSessionID: draft ? draft.SessionID : '',
       LastProblem: last && last.FocusProblemID ? (lib_().problem[last.FocusProblemID] || {}).ProblemName : '' };

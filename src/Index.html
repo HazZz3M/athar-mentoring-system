@@ -185,7 +185,6 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
     <button class="navb" data-act="blankSheet" id="nav-blank">نموذج فارغ للطباعة</button>
     <span class="grow"></span>
     <label class="sm adv">المنتور:</label><select id="mentorSel" data-act="mentor" class="adv"></select>
-    <label class="sm adv"><input type="checkbox" id="testChk" data-act="toggleTest"> البيانات التجريبية</label>
     <button class="navb mode" data-act="uiMode" id="modeBtn">وضع متقدم</button>
   </div>
 </div>
@@ -243,7 +242,7 @@ function advLoginBox(){modal('<h3>الوضع المتقدم</h3><div class="sm m
   '<div id="advErr" class="sm" style="color:var(--bad);min-height:18px;margin-top:4px"></div><div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn sec" data-act="closeModal">إلغاء</button><button class="btn" data-act="advLogin">دخول</button></div>');
   setTimeout(function(){var i=document.getElementById('advPw');if(i){i.focus();i.addEventListener('keydown',function(e){if(e.key==='Enter')advLogin();});}},50);}
 function advLogin(){var i=document.getElementById('advPw'),pw=i?i.value:'';if(!pw)return;var er=document.getElementById('advErr');if(er)er.textContent='جارٍ التحقق…';
-  call('advLogin',pw).then(function(tok){lsSet('athar_adv',tok);closeModal();window.__H.uiMode();},function(e){var er=document.getElementById('advErr');if(er)er.textContent=String(e&&e.message||e);});}
+  call('advLogin',pw).then(function(tok){lsSet('athar_adv',tok);closeModal();if(S.pendingRoute){routeAfterLogin();return;}window.__H.uiMode();},function(e){var er=document.getElementById('advErr');if(er)er.textContent=String(e&&e.message||e);});}
 /** The pass is missing or no longer valid (password changed): the draft being edited is saved, and the page goes back to the simple mode. */
 function leaveAdv(){lsSet('athar_adv','');if(S.mode!=='adv')return;var back=function(){S.mode='simple';lsSet('athar_mode','simple');S.ctx=null;S.d=null;S.plan=null;S.view='home';closeModal();refreshHome();toast('الوضع المتقدم يحتاج كلمة سر — رجعت للوضع البسيط، والمسودة محفوظة',5000);};
   if((S.view==='ss'||S.view==='session')&&S.ctx&&S.dirty){var p=saveDraft(true);(p&&p.then?p.then(back,back):back());}else back();}
@@ -280,19 +279,18 @@ function bootLib(){var v=lsGet('athar_libv'),cached=null;if(v){try{cached=JSON.p
 function init(){rpFab();rpPoll();
   var snapB=snapGet('boot'),snapP=snapGet('proj'),lib=null,lv=lsGet('athar_libv');
   if(lv){try{lib=JSON.parse(lsGet('athar_lib')||'null')}catch(e){lib=null}}
-  if(snapB&&lib&&!window.DEMO_MODE){   // opened before on this device: show the page now, fresh data follows in a few seconds
-    snapB.library=lib;snapB.today=localToday();snapB.projects=snapP||[];start(snapB);
+  if(snapB&&lib){   // opened before on this device: show the page now, fresh data follows in a few seconds
+    snapB.library=lib;snapB.today=localToday();snapB.projects=snapP||[];start(snapB);routeInit();
     bg(bootLib()).then(function(b){keep(b);S.boot=b;S.L=indexLib(b.library);fillMentorSel(b);setProjects(b.projects||[]);softRender();},function(){});
     return;}
-  run(bootLib(),'تحميل البيانات…').then(function(b){keep(b);start(b);});
+  run(bootLib(),'تحميل البيانات…').then(function(b){keep(b);start(b);routeInit();});
   function keep(b){snapSet('boot',{mentors:b.mentors,user:b.user,constants:b.constants,libVersion:b.libVersion});if(b.projects)setProjects(b.projects);}
 }
-function fillMentorSel(b){var sel=document.getElementById('mentorSel'),v=sel.value;sel.innerHTML='<option value="">كل المنتورين</option>'+b.mentors.map(function(m){return '<option value="'+esc(m.MentorID)+'">'+esc(m.MentorName)+(m.DataType==='تجريبي'?' (تجريبي)':'')+'</option>'}).join('');sel.value=v;}
+function fillMentorSel(b){var sel=document.getElementById('mentorSel'),v=sel.value;sel.innerHTML='<option value="">كل المنتورين</option>'+b.mentors.map(function(m){return '<option value="'+esc(m.MentorID)+'">'+esc(m.MentorName)+'</option>'}).join('');sel.value=v;}
 function start(b){(function(){S.boot=b;S.L=indexLib(b.library);
-    var sel=document.getElementById('mentorSel');sel.innerHTML='<option value="">كل المنتورين</option>'+b.mentors.map(function(m){return '<option value="'+esc(m.MentorID)+'">'+esc(m.MentorName)+(m.DataType==='تجريبي'?' (تجريبي)':'')+'</option>'}).join('');
+    var sel=document.getElementById('mentorSel');sel.innerHTML='<option value="">كل المنتورين</option>'+b.mentors.map(function(m){return '<option value="'+esc(m.MentorID)+'">'+esc(m.MentorName)+'</option>'}).join('');
     /* every visit starts with picking the name, so nobody keeps working under another mentor's name */
     var me=null;S.mentorId='';sel.value='';
-    if(window.DEMO_MODE){S.includeTest=true;document.getElementById('testChk').checked=true;}
     // the advanced mode needs its password (typed once on this device); without it the page opens in the simple mode
     S.mode=lsGet('athar_mode')==='adv'&&lsGet('athar_adv')&&b.advOk!==false?'adv':'simple';if(S.mode==='simple'){lsSet('athar_mode','simple');if(b.advOk===false)lsSet('athar_adv','');}
     if(lsGet('athar_rep')==='1'&&!lsGet('athar_coach')){S.mode='simple';S.projects=b.projects||[];openRepView();return;}
@@ -302,7 +300,8 @@ function start(b){(function(){S.boot=b;S.L=indexLib(b.library);
 }
 function go(v){if(S.view==='session'&&v!=='session'&&S.dirty){saveDraft(true);}S.view=v;['projects','dashboard','move'].forEach(function(n){document.getElementById('nav-'+n).classList.toggle('on',n===v||(n==='projects'&&(v==='journey'||v==='session'||v==='plan')))});
   if(v==='projects')loadProjects();else if(v==='move')loadMove();else if(v==='dashboard')loadDash();else if(v==='records')loadRecords();else render();window.scrollTo(0,0);}
-function render(){var a=document.getElementById('app'),f=document.getElementById('foot');f.innerHTML='';setTimeout(timerTick,0);
+function render(){render0();syncUrl();}
+function render0(){var a=document.getElementById('app'),f=document.getElementById('foot');f.innerHTML='';setTimeout(timerTick,0);
   document.body.classList.toggle('simple',S.mode==='simple');var mb=document.getElementById('modeBtn');if(mb)mb.textContent=S.mode==='simple'?'وضع متقدم':'الوضع البسيط';
   var who=document.getElementById('whoami');if(who&&S.coach){who.innerHTML='الكوتش: '+esc(S.coach.CoachName)+' · <a href="#" data-act="coachLogout">خروج</a>';}else if(who){var me=S.boot&&S.mentorId?S.boot.mentors.filter(function(m){return m.MentorID===S.mentorId})[0]:null;who.innerHTML=me?esc(me.MentorName)+' · <a href="#" data-act="changeMentor">تغيير</a>':'';}
   var tp=document.querySelector('.top');if(tp)document.documentElement.style.setProperty('--toph',tp.offsetHeight+'px');
@@ -322,9 +321,9 @@ function loadProjects(){var had=S.projects.length;if(had){render();if(S.needPick
 function vProjects(){var q=S.q.trim();var list=S.projects.filter(function(p){return (!S.mentorId||p.MentorID===S.mentorId)&&(!q||(p.ProjectName+' '+p.OwnerName+' '+p.BusinessType+' '+p.Governorate+' '+p.ProjectID).indexOf(q)>=0)});
   var h='<div class="row"><h2 class="grow">المشروعات ('+list.length+')</h2><button class="btn sec" data-act="coachesBox">'+ico('user')+' الكوتشز</button><button class="btn sec" data-act="baseImport">'+ico('file')+' بيانات الاستبيان (تمبلت / رفع)</button><button class="btn" data-act="newProject">+ مشروع جديد</button></div>';
   h+='<input type="text" placeholder="ابحث باسم المشروع أو صاحبه أو النشاط أو المحافظة…" value="'+esc(S.q)+'" data-act="searchProjects" id="pq">';
-  if(!list.length)h+='<div class="card mut">لا توجد مشروعات'+(S.mentorId?' لهذا المنتور':'')+'. '+(S.includeTest?'':'فعّل «عرض البيانات التجريبية» لرؤية مشروعات الاختبار.')+'</div>';
+  if(!list.length)h+='<div class="card mut">لا توجد مشروعات'+(S.mentorId?' لهذا المنتور':'')+'.</div>';
   h+='<div class="grid g3" style="margin-top:10px">'+list.map(function(p){return '<div class="card pcard" data-act="openProject" data-v="'+esc(p.ProjectID)+'" style="margin:0">'+
-    '<div class="row"><b class="grow">'+esc(p.ProjectName)+'</b>'+(p.DataType==='تجريبي'?'<span class="testflag">تجريبي</span>':'')+'</div>'+
+    '<div class="row"><b class="grow">'+esc(p.ProjectName)+'</b>'+'</div>'+
     '<div class="mut sm">'+esc(p.OwnerName)+' — '+esc(p.BusinessType)+' — '+esc(p.Location||p.Governorate)+'</div><div class="mut sm">المنتور: '+esc(p.MentorName||'—')+' · الكوتش: '+esc(p.CoachNames||'—')+'</div><div>'+dayTag(p,true)+'</div>'+
     '<div class="sm" style="margin-top:6px">المنتور: '+esc(p.MentorName)+' | '+esc(p.Round||'')+'</div>'+
     '<div class="row sm" style="margin-top:6px"><span class="tag">جلسات: '+p.SessionsCount+'</span><span class="tag '+(p.OpenTasks?'warn':'ok')+'">مهام مفتوحة: '+p.OpenTasks+'</span>'+
@@ -350,7 +349,7 @@ function openProject(id){run(call('journey',id),'فتح رحلة المشروع�
 function vJourney(){var j=S.journey,p=j.project,st=j.stats;var draft=j.sessions.filter(function(s){return s.Status==='مسودة'})[0];
   var saved=j.sessions.filter(function(s){return s.Status==='محفوظة'});var last=saved[saved.length-1];
   var h='<div class="row noprint"><button class="btn ghost" data-act="nav" data-v="projects">→ كل المشروعات</button></div>';
-  h+='<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">'+esc(p.ProjectName)+' '+(p.DataType==='تجريبي'?'<span class="testflag">بيانات تجريبية</span>':'')+'</h2>'+
+  h+='<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">'+esc(p.ProjectName)+''+'</h2>'+
     '<div class="mut">'+esc(p.OwnerName)+' — '+esc(p.BusinessType)+' — '+esc(p.Governorate)+(p.Location?'، '+esc(p.Location):'')+' | المنتور: '+esc(p.MentorName)+' | '+esc(p.Round||'')+'</div>'+
     '<div class="sm" style="margin-top:2px">الكوتش: <b>'+esc(p.CoachNames||'—')+'</b> <a href="#" data-act="projCoach">تغيير</a></div>'+
     (p.Description?'<div class="sm" style="margin-top:4px">'+esc(p.Description)+'</div>':'')+'</div>'+
@@ -562,7 +561,7 @@ function coachPickBox(id){var c=(S.coachNames||[]).filter(function(x){return x.C
   modal('<h3 style="margin-top:0">'+esc(c.CoachName||'')+'</h3><input type="hidden" id="coId" value="'+esc(id)+'"><label class="f">كلمة السر</label><input id="coPw" type="password" class="inp" style="width:100%" autocomplete="current-password"><div id="coErr" class="sm" style="color:var(--bad);min-height:18px;margin-top:4px"></div>'+
     '<div class="row" style="justify-content:flex-end"><button class="btn ghost" data-act="closeModal">إلغاء</button><button class="btn" data-act="coachLogin">دخول</button></div>');
   setTimeout(function(){var i=document.getElementById('coPw');if(i){i.focus();i.addEventListener('keydown',function(e){if(e.key==='Enter')coachLogin();});}},50);}
-function coachEnter(id,pw){run(call('coachLogin',id,pw),'دخول…').then(function(r){lsSet('athar_coach',r.token);lsSet('athar_coach_last',id);closeModal();S.mentorId='';document.body.classList.add('coachm');loadCoach();});}
+function coachEnter(id,pw){run(call('coachLogin',id,pw),'دخول…').then(function(r){lsSet('athar_coach',r.token);lsSet('athar_coach_last',id);closeModal();S.mentorId='';document.body.classList.add('coachm');if(!routeAfterLogin())loadCoach();});}
 function coachPwBox(){var has=S.coach&&S.coach.HasPassword;modal('<h3 style="margin-top:0">'+(has?'تغيير كلمة السر':'عمل كلمة سر')+'</h3><div class="sm mut" style="margin-bottom:8px">'+(has?'':'حسابك دلوقتي بيفتح من غير كلمة سر. ')+'بعد الحفظ، الدخول باسمك هيطلب كلمة السر دي.</div>'+
   '<label class="f">كلمة السر الجديدة</label><input id="cpw1" type="password" class="inp" style="width:100%" autocomplete="new-password"><label class="f">اكتبها تاني</label><input id="cpw2" type="password" class="inp" style="width:100%" autocomplete="new-password">'+
   '<div id="cpwErr" class="sm" style="color:var(--bad);min-height:18px;margin-top:4px"></div><div class="row" style="justify-content:flex-end"><button class="btn ghost" data-act="closeModal">إلغاء</button><button class="btn" data-act="coachPwSave">حفظ</button></div>');}
@@ -755,7 +754,7 @@ function saveDraft(silent){if(!S.ctx)return;S.d.step=S.step;var sid=S.ctx.sessio
   if(!silent)run(p,'حفظ المسودة…');return p;}
 setInterval(function(){if((S.view==='session'||S.view==='ss')&&S.dirty)saveDraft(true);},45000);
 /* New version published while the page is open → a banner; the draft is saved before reloading. */
-function checkUpdate(){if(!window.ATHAR_BUILD||S.updateShown)return;fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(v){
+function checkUpdate(){if(!window.ATHAR_BUILD||S.updateShown)return;fetch(ROOT+'version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(v){
   if(v&&v.build&&v.build!==window.ATHAR_BUILD&&!S.updateShown){S.updateShown=true;var b=document.createElement('div');b.className='updbar';b.setAttribute('data-act','appReload');
     b.innerHTML='<b>يتوفر تحديث جديد للموقع</b> — اضغط هنا للتحديث (سيتم حفظ المسودة أولًا)';document.body.appendChild(b);}}).catch(function(){});}
 setInterval(checkUpdate,120000);
@@ -769,7 +768,7 @@ function vFoot(){return '<div class="foot"><button class="btn sec" data-act="pre
 function reviewProgress(){var c=S.ctx,d=S.d;var n=c.openAssignments.filter(function(a){var r=d.reviews[a.AssignmentID];return r.Status&&r.Decision}).length;
   var rn=c.routines.filter(function(r){var rr=d.routineReviews[r.RAID];return rr.Decision&&Object.keys(rr.occ).every(function(k){return rr.occ[k]})}).length;return {done:n,total:c.openAssignments.length,rdone:rn,rtotal:c.routines.length};}
 function stepAllowed(n){if(n<=2)return true;var p=reviewProgress();return p.done===p.total&&p.rdone===p.rtotal;}
-function vSession(){var c=S.ctx,p=c.project;var h='<div class="row"><button class="btn ghost" data-act="backToJourney">→ رحلة المشروع</button><h2 class="grow" style="margin:0">'+esc(p.ProjectName)+' — جلسة '+c.session.SessionNo+' '+(p.DataType==='تجريبي'?'<span class="testflag">تجريبي</span>':'')+'</h2></div>';
+function vSession(){var c=S.ctx,p=c.project;var h='<div class="row"><button class="btn ghost" data-act="backToJourney">→ رحلة المشروع</button><h2 class="grow" style="margin:0">'+esc(p.ProjectName)+' — جلسة '+c.session.SessionNo+' '+'</h2></div>';
   h+='<div class="stepper">'+STEPS.map(function(s,i){var n=i+1;return '<span class="stp '+(n===S.step?'on':'')+(n<S.step?' done':'')+(!stepAllowed(n)?' lock':'')+'" data-act="goStep" data-v="'+n+'">'+n+'. '+s+'</span>'}).join('')+'</div>';
   h+=[null,st1,st2,st3,st4,st5,st6,st7,st8,st9,st10][S.step]();return h;}
 /** Typed number → plain digits: Arabic-Indic digits, Arabic comma/decimal marks and thousands separators are accepted. */
@@ -1026,7 +1025,7 @@ function vDash(){var D=S.dash;if(!D)return '';var m=D.metrics,f=S.df;var ps=S.pr
   '<div><label class="f">المجال</label><select data-act="df" data-k="areaId"><option value="">الكل</option>'+areasWithTasks().map(function(a){return '<option value="'+a.AreaID+'"'+(f.areaId===a.AreaID?' selected':'')+'>'+esc(a.AreaName)+'</option>'}).join('')+'</select></div>'+
   '<div><label class="f">رقم الجلسة</label><input type="number" min="1" data-act="dfi" data-k="sessionNo" value="'+esc(f.sessionNo||'')+'"></div>'+
   '<div><label class="f">من تاريخ</label><input type="date" data-act="dfi" data-k="dateFrom" value="'+esc(f.dateFrom||'')+'"></div><div><label class="f">إلى تاريخ</label><input type="date" data-act="dfi" data-k="dateTo" value="'+esc(f.dateTo||'')+'"></div>'+
-  '<div style="align-self:end"><button class="btn" data-act="applyDash">تطبيق</button> <button class="btn sec" data-act="resetDash">مسح</button></div></div><div class="sm mut">المنتور يُختار من الشريط العلوي. البيانات التجريبية '+(S.includeTest?'مضمّنة':'مستبعدة')+'.</div></div>';
+  '<div style="align-self:end"><button class="btn" data-act="applyDash">تطبيق</button> <button class="btn sec" data-act="resetDash">مسح</button></div></div><div class="sm mut">المنتور يُختار من الشريط العلوي.</div></div>';
   h+='<h4>جودة عملية المنتورينج</h4><div class="tiles">'+tile(m.activeProjects,'مشروعات نشطة','','activeProjects')+tile(m.sessions,'جلسات','','sessions')+tile(m.tasksAssigned,'مهام أسندت','','tasksAssigned')+tile(m.completed,'مهام مكتملة (مراجعات)','ok','completed')+tile(m.partial,'جزئية','warn','partial')+tile(m.notImplemented,'لم تنفذ/متعثرة','bad','notImplemented')+tile(m.carriedForward,'رُحلت','warn','carriedForward')+'</div><div class="sm mut noprint" style="margin-top:4px">اضغط على أي رقم لعرض تفاصيله.</div>';
   h+='<div class="tiles" style="margin-top:8px">'+rateTile(m.completionRate,'معدل إنجاز المهام',m.dueCompleted+' من '+m.dueCount+' مهمة مستحقة','completionRate')+rateTile(m.routineAdherence,'الالتزام بالروتين',m.routineDone+' من '+m.routinePlanned+' مرة مخططة','routineAdherence')+rateTile(m.evidenceCoverage,'تغطية الأدلة',m.completedWithEvidence+' من '+m.completed+' مكتملة','evidenceCoverage')+rateTile(m.outcomeCoverage,'قياس النتائج',m.outcomeRecorded+' من '+m.outcomeDue+' مستحقة','outcomeCoverage')+'</div>';
   h+='<div class="grid g3" style="margin-top:10px">'+barCard('أكثر عوائق التنفيذ',D.barriers)+barCard('أكثر المشكلات اختيارًا',D.topProblems)+barCard('أكثر الاستراتيجيات اختيارًا',D.topStrategies)+'</div>';
@@ -1107,7 +1106,7 @@ function vRecords(){var r=S.rec;if(!r||!r.list)return '<div class="card">جار�
   if(!r.list.length)return h+'<div class="card mut">لا توجد جلسات بعد.</div>';
   if(!list.length)return h+'<div class="card mut">لا توجد نتائج — عدّل البحث أو التصفية.</div>';
   return h+list.map(function(x){var on=!!r.sel[x.SessionID];return '<div class="rec'+(on?' on':'')+'"><label class="ck"><input type="checkbox" data-act="recSel" data-v="'+esc(x.SessionID)+'"'+(on?' checked':'')+'></label><div class="grow" style="min-width:0">'+
-    '<div class="own">'+esc(x.OwnerName||x.ProjectName)+(x.IsDraft?' <span class="tag warn">مسودة — لم تُحفظ بعد</span>':'')+(x.DataType==='تجريبي'?' <span class="testflag">تجريبي</span>':'')+'</div>'+
+    '<div class="own">'+esc(x.OwnerName||x.ProjectName)+(x.IsDraft?' <span class="tag warn">مسودة — لم تُحفظ بعد</span>':'')+'</div>'+
     '<div class="sm">الجلسة '+esc(x.SessionNo)+' · <bdi>'+esc(x.SessionDate)+'</bdi>'+(x.MentorName?' · '+esc(x.MentorName):'')+(x.Location?' · '+esc(x.Location):'')+'</div>'+
     (x.ProblemName?'<div class="sm mut">التركيز: '+esc(x.ProblemName)+'</div>':'')+
     '<div class="sm"><span class="tag">مهام جديدة: '+x.NewTasks+'</span>'+'</div>'+
@@ -1292,7 +1291,7 @@ var SS_STATUS=[['مكتملة','تمت'],['مكتملة جزئيًا','جزئي�
 function stepsOf(a){var st=a.Origin==='جديدة (معدّلة من المنتور)'?[]:S.L.steps[a.TaskID]||[];if(st.length)return '<ol class="steps sm">'+st.map(function(x){return '<li><b>'+esc(x.StepTitle)+':</b> '+esc(x.Instruction)+'</li>'}).join('')+'</ol>';
   return a.StepsSnapshot||a.CustomInstructions?'<div class="sm" style="white-space:pre-line">'+esc(a.StepsSnapshot||a.CustomInstructions)+'</div>':'';}
 function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
-  h+='<div class="shead"><button class="btn ghost" data-act="home">→ رجوع</button><div class="grow"><div class="own">'+esc(p.OwnerName||p.ProjectName)+(p.DataType==='تجريبي'?' <span class="testflag">تجريبي</span>':'')+'</div>'+
+  h+='<div class="shead"><button class="btn ghost" data-act="home">→ رجوع</button><div class="grow"><div class="own">'+esc(p.OwnerName||p.ProjectName)+'</div>'+
     '<div class="meta2">الجلسة '+c.session.SessionNo+[p.OwnerName?p.ProjectName:'',p.BusinessType].filter(Boolean).map(function(x){return ' · '+esc(x)}).join('')+'</div></div></div>';
   if(c.session.UndoJSON==='REOPENED'||S.editingSid===c.session.SessionID)h+='<div class="box warn"><b>تعديل جلسة محفوظة:</b> عدّل ما تريد ثم اضغط «احفظ وأرسل طلب طباعة» لحفظ التعديلات.</div>';
   h+='<div class="prog">'+P0.list.map(function(x,i){return '<span class="pg '+x[2]+'" data-act="jumpErr" data-v="'+x[0]+'">'+(i+1)+'. '+esc(x[1])+(x[2]==='done'?' '+ico('check'):x[2]==='todo'?' •':'')+'</span>'}).join('')+'</div>';
@@ -1656,7 +1655,6 @@ document.addEventListener('change',function(e){var t=e.target,a=t.getAttribute('
   if(b&&S.d&&t.getAttribute('data-num')){var nv=numIn(t.value);setP(S.d,b,nv);if(t.value!==nv)t.value=nv;S.dirty=true;}
   if(b&&S.d){setP(S.d,b,t.value);S.dirty=true;if(t.tagName==='SELECT'||/Deadline|Date|planEnd/.test(b))keepScroll(render);}
   if(a==='mentor'){S.mentorId=t.value;if(window.ATHAR_API&&t.value)lsSet('athar_mentor',t.value);if(S.view==='dashboard')loadDash();else if(S.view==='projects')render();}
-  if(a==='toggleTest'){S.includeTest=t.checked;if(S.view==='dashboard')loadDash();else if(S.view==='move')loadMove();else loadProjects();}
   if(a==='coSel'&&S.coProj){S.coProj.sel[t.getAttribute('data-v')]=t.checked;var y=document.querySelector('.modal .card');var sc=y?y.scrollTop:0;coachesRender();var y2=document.querySelector('.modal .card');if(y2)y2.scrollTop=sc;}
   if(a==='coQ'&&S.coProj){S.coProj.q=t.value;coachesRender();var qq=document.getElementById('coQ');if(qq){qq.focus();qq.setSelectionRange(qq.value.length,qq.value.length);}}
   if(a==='coachQ'){S.cq=t.value;render();var q=document.querySelector('[data-act="coachQ"]');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length);}}
@@ -1825,13 +1823,81 @@ function payload(){var d=S.d,c=S.ctx;return {files:(d.files||[]).map(function(f)
   diagnosis:{ProblemID:d.diagnosis.ProblemID,ContinuedFocus:d.diagnosis.ContinuedFocus,causes:Object.keys(d.diagnosis.causes).map(function(k){return {CauseID:k,Classification:d.diagnosis.causes[k].Classification,EvidenceNote:d.diagnosis.causes[k].EvidenceNote}})},
   strategy:d.strategy,newTasks:d.newTasks,newRoutines:d.newRoutines};}
 function finalize(){var sid=S.ctx.session.SessionID,pid=S.ctx.project.ProjectID,P=payload();P.draftJSON=JSON.stringify(S.d);run(call('finalize',sid,P),'حفظ الجلسة…').then(function(){S.dirty=false;toast('تم حفظ الجلسة');return call('journey',pid)}).then(function(j){S.journey=j;S.ctx=null;S.d=null;openPlan(sid);});}
+/* ============================================================ addresses: every page has its own link
+   /mentoring/ (name list) · /mentoring/project-as2-85 · /mentoring/session-as2-85-s03 (open draft or saved sheet) · /mentoring/records · /mentoring/blank
+   /coach/ · /coach/project-as2-85 · /reports/ · /reports/projects|feed|dash · /reports/project-as2-85
+   /advanced/ · /advanced/project-… · /advanced/session-… · /advanced/sheet-… · /advanced/dashboard|move|records|problems
+   Only on the website copies (GitHub Pages, athareg.com): the Apps Script copy runs in a frame and keeps one address. */
+var ROUTE_ON=!!window.ATHAR_API&&!!(window.history&&history.pushState),ROUTE_BUSY=false,ROUTE_SKIP=0;
+var ROOT=(function(){var p=location.pathname,m=p.match(/^(.*?\/)(mentoring|coach|reports|advanced)(\/.*)?$/);return m?m[1]:p.replace(/[^\/]*$/,'');})();
+function slugId(id){return String(id||'').replace(/^R4G_/i,'').toLowerCase();}
+function unslug(x){x=String(x||'').toUpperCase();return /^R4G_/.test(x)?x:'R4G_'+x;}
+function routeRel(){return location.pathname.indexOf(ROOT)===0?decodeURIComponent(location.pathname.slice(ROOT.length)).replace(/^index\.html$/,''):'';}
+/** The address that names what is on the screen now. */
+function routeOf(){var v=S.view;
+  if(document.body.classList.contains('coachm')||S.coach){if(v==='cproj'&&S.journey)return 'coach/project-'+slugId(S.journey.project.ProjectID);return 'coach/';}
+  if(v==='rep'){if(S.rp&&S.journey)return 'reports/project-'+slugId(S.journey.project.ProjectID);return 'reports/'+(S.rt&&S.rt!=='overview'?S.rt:'');}
+  if(S.mode==='adv'){var b='advanced/';
+    if(v==='journey'&&S.journey)return b+'project-'+slugId(S.journey.project.ProjectID);
+    if(v==='session'&&S.ctx)return b+'session-'+slugId(S.ctx.session.SessionID);
+    if(v==='plan'&&S.plan)return S.plan.blank?b+'blank':S.plan.sid?b+'sheet-'+slugId(S.plan.sid):b;
+    if(v==='dashboard'||v==='move'||v==='records')return b+v;if(v==='reports')return b+'problems';return b;}
+  if(v==='home'){if(S.mentorId||S.welcomeRole==='mentor')return 'mentoring/';if(S.welcomeRole==='coach')return 'coach/';return '';}
+  if(v==='sprof'&&S.journey)return 'mentoring/project-'+slugId(S.journey.project.ProjectID);
+  if(v==='ss'&&S.ctx)return 'mentoring/session-'+slugId(S.ctx.session.SessionID);
+  if(v==='plan'&&S.plan)return S.plan.blank?'mentoring/blank':S.plan.sid?'mentoring/session-'+slugId(S.plan.sid):'mentoring/';
+  if(v==='records')return 'mentoring/records';if(v==='reports')return 'mentoring/problems';
+  return 'mentoring/';}
+/** After every screen change: the address bar follows (a new history step, so «back» on the phone returns to the previous screen). */
+function syncUrl(){if(!ROUTE_ON||ROUTE_BUSY||!S.boot)return;var rel=routeOf(),want=ROOT+rel;if(want===location.pathname)return;
+  try{if(ROUTE_SKIP>0){ROUTE_SKIP--;history.replaceState({r:rel},'',want+location.search+location.hash);}else history.pushState({r:rel},'',want+location.search+location.hash);}catch(e){}}
+function leaveDraft(){if((S.view==='ss'||S.view==='session')&&S.ctx&&S.dirty)saveDraft(true);}
+function leaveSpecial(keep){if(keep!=='rep'&&lsGet('athar_rep')==='1'){lsSet('athar_rep','');document.body.classList.remove('repm');S.rep=null;S.rp=null;}
+  if(keep!=='coach'&&document.body.classList.contains('coachm')){document.body.classList.remove('coachm');S.coach=null;S.ch=null;S.cv=null;}}
+function simpleMode(){if(S.mode!=='simple'){S.mode='simple';lsSet('athar_mode','simple');}}
+/** Opens the screen an address names (a shared link, a bookmark, or the phone's «back»). */
+function routeTo(rel,fromHistory){rel=String(rel||'').replace(/^\/+|\/+$/g,'');var seg=rel.split('/'),area=seg[0]||'',page=seg[1]||'',m;
+  if(fromHistory)ROUTE_SKIP=1;leaveDraft();
+  var idOf=function(pre){return page.indexOf(pre)===0?unslug(page.slice(pre.length)):''};
+  if(area==='reports'){leaveSpecial('rep');simpleMode();var after=function(){if(idOf('project-'))repOpenProject(idOf('project-'));else{S.rp=null;S.rt=/^(projects|feed|dash)$/.test(page)?page:'overview';render();}};
+    if(S.view==='rep'&&S.rep){after();return;}lsSet('athar_rep','1');document.body.classList.add('repm');S.view='rep';S.rt='overview';S.rf=S.rf||{q:'',mentor:'',coach:'',kind:'',more:0};S.rp=null;
+    run(call('reportsOverview',{}),'تجهيز التقارير…').then(function(d){S.rep=d;after();});return;}
+  if(area==='coach'){leaveSpecial('coach');simpleMode();
+    if(!lsGet('athar_coach')){S.pendingRoute=rel;S.mentorId='';S.welcomeRole='coach';S.coachNames=null;S.view='home';render();return;}
+    document.body.classList.add('coachm');if(idOf('project-'))coachOpen(idOf('project-'));else loadCoach();return;}
+  if(area==='advanced'){leaveSpecial();
+    if(S.mode!=='adv'){if(!lsGet('athar_adv')){S.pendingRoute=rel;advLoginBox();return;}S.mode='adv';lsSet('athar_mode','adv');}
+    if(idOf('project-'))openProject(idOf('project-'));else if(idOf('sheet-'))openPlan(idOf('sheet-'));
+    else if(idOf('session-')){var sid=idOf('session-');S.view='session';openSessionAdv(sid);}
+    else if(page==='problems')openReports();else if(page==='blank')blankFromRoute('projects');
+    else go(/^(dashboard|move|records)$/.test(page)?page:'projects');return;}
+  // the mentors' pages (and the welcome screen)
+  leaveSpecial();if(S.mode==='adv'&&area==='mentoring')simpleMode();
+  if(area!=='mentoring'){S.ctx=null;S.d=null;S.plan=null;S.mentorId='';S.welcomeRole='';S.view='home';render();return;}
+  if(idOf('project-')){sProfile(idOf('project-'));return;}
+  if(idOf('session-')){var s2=idOf('session-'),pid=s2.replace(/-S\d+$/,'');
+    run(call('journey',pid),'فتح الجلسة…').then(function(j){var x=j.sessions.filter(function(q){return q.SessionID===s2})[0];
+      if(!x){toast('الجلسة دي مش موجودة',3500);S.journey=j;S.view='sprof';S.sptab='sessions';render();return;}
+      if(x.Status==='مسودة')ssStart(pid,s2);else openSheet(s2);});return;}
+  if(page==='records'){S.ctx=null;S.d=null;S.plan=null;S.view='records';loadRecords();return;}
+  if(page==='problems'){openReports();return;}
+  if(page==='blank'){blankFromRoute('home');return;}
+  S.ctx=null;S.d=null;S.plan=null;S.view='home';if(!S.mentorId)S.welcomeRole='mentor';refreshHome();window.scrollTo(0,0);}
+function blankFromRoute(back){run(call('blankSheetHtml'),'تجهيز النموذج…').then(function(h){S.plan={a4:h,mode:'a4',blank:true,back:back};S.view='plan';render();window.scrollTo(0,0);});}
+function openSessionAdv(sid){var pid=sid.replace(/-S\d+$/,'');run(call('journey',pid),'فتح الجلسة…').then(function(j){S.journey=j;var x=j.sessions.filter(function(q){return q.SessionID===sid})[0];
+  if(x&&x.Status==='مسودة')startSession();else if(x)openPlan(sid);else{S.view='journey';render();}});}
+/** Called once the page has its data: a link that named a page opens that page; otherwise the address is set to what is shown. */
+function routeInit(){if(!ROUTE_ON)return;var rel=routeRel().replace(/\/+$/,'');ROUTE_SKIP=1;
+  if(rel&&rel!==routeOf().replace(/\/+$/,''))routeTo(rel,true);else syncUrl();}
+function routeAfterLogin(){var r=S.pendingRoute;if(r){S.pendingRoute=null;routeTo(r);return true;}return false;}
+window.addEventListener('popstate',function(){if(!ROUTE_ON||!S.boot)return;closeModal();routeTo(routeRel(),true);});
 /* The app moved to athareg.com: the GitHub copy sends visitors there once that page is live. Checked only when the page
    opens (never mid-session): live.js on the new site sets ATHAR_NEW_LIVE; if it is missing or slow, the page opens here as usual. */
 var NEW_HOME='https://athareg.com/R4G-Mentoring/';
 (function(){var started=false,start=function(){if(!started){started=true;init();}};
   if(!/github\.io$/.test(location.hostname)||window.ATHAR_NO_FORWARD){start();return;}
   var sc=document.createElement('script');sc.src=NEW_HOME+'live.js?t='+Date.now();
-  sc.onload=function(){if(window.ATHAR_NEW_LIVE&&!started){started=true;location.replace(NEW_HOME+location.search+location.hash);}else start();};
+  sc.onload=function(){if(window.ATHAR_NEW_LIVE&&!started){started=true;location.replace(NEW_HOME+routeRel()+location.search+location.hash);}else start();};
   sc.onerror=start;setTimeout(start,4000);document.head.appendChild(sc);})();
 </script>
 </body>

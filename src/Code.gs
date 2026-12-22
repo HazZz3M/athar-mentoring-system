@@ -24,8 +24,6 @@ function onOpen() {
     .addItem('إعداد / فحص النظام (أول مرة)', 'setupSystem')
     .addItem('فحص سلامة البيانات', 'menuIntegrity')
     .addSeparator()
-    .addItem('تحميل البيانات التجريبية (3 مشروعات)', 'menuLoadTestData')
-    .addItem('حذف البيانات التجريبية فقط', 'menuDeleteTestData')
     .addToUi();
 }
 

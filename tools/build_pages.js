@@ -30,6 +30,10 @@ if (i < 0) throw new Error('src/Index.html: no <script> found');
 html = html.slice(0, i) + cfg + html.slice(i);
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'index.html'), html);
+// every page has its own address (/mentoring/session-as2-85-s03 …): GitHub Pages answers an unknown address with 404.html, so that is the app too
+fs.writeFileSync(path.join(out, '404.html'), html);
+// the athareg.com copy (Apache / LiteSpeed): the same addresses are served by index.html
+fs.writeFileSync(path.join(out, '.htaccess'), 'DirectoryIndex index.html\nErrorDocument 404 /R4G-Mentoring/index.html\n<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule ^(mentoring|coach|reports|advanced)(/.*)?$ index.html [L]\n</IfModule>\n');
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 // open pages compare this with their own build and offer a reload when a newer version is published
 fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify({ build: build }));

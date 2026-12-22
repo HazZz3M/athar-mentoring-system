@@ -163,6 +163,28 @@ input:focus,select:focus,textarea:focus{outline:2px solid #b72b3540;border-color
 .rpMsg{white-space:pre-wrap;margin:6px 0;line-height:1.7}.rpErr{white-space:pre-wrap;direction:ltr;text-align:left;font:12px/1.5 ui-monospace,Consolas,monospace;background:#f6f2f2;border-radius:8px;padding:6px 8px;margin-top:4px;max-height:220px;overflow:auto}
 .rpMine{border-top:1px solid var(--line);margin-top:12px;padding-top:8px;max-height:240px;overflow:auto}.rpMine .it{padding:6px 0;border-bottom:1px dashed var(--line)}.rpReply{background:var(--ok-l);border-radius:8px;padding:6px 8px;margin-top:4px;white-space:pre-wrap}
 .updbar{position:fixed;left:10px;right:10px;bottom:84px;z-index:9999;background:#b72b35;color:#fff;padding:12px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;font-size:14px;text-align:center}
+/* ---- text, number, date fields and lists: one look everywhere (fields without a type attribute included) ---- */
+:root{--fld:#e2d3d5;--fld-h:#cdb7ba;--ph:#aaa0a2}
+.wrap input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]),
+.wrap select,.wrap textarea,#overlay input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]),#overlay select,#overlay textarea{
+  display:block;width:100%;min-height:44px;padding:10px 13px;border:1.5px solid var(--fld);border-radius:12px;background:#fff;color:var(--ink);font:inherit;font-size:15px;line-height:1.5;
+  box-shadow:inset 0 1px 2px #0000000a;transition:border-color .15s,box-shadow .15s,background .15s;-webkit-appearance:none;appearance:none}
+.wrap input:hover,.wrap select:hover,.wrap textarea:hover,#overlay input:hover,#overlay select:hover,#overlay textarea:hover{border-color:var(--fld-h)}
+.wrap input:focus,.wrap select:focus,.wrap textarea:focus,#overlay input:focus,#overlay select:focus,#overlay textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 4px #b72b351f;background:#fff}
+.wrap input::placeholder,.wrap textarea::placeholder,#overlay input::placeholder,#overlay textarea::placeholder{color:var(--ph);opacity:1}
+.wrap textarea,#overlay textarea{min-height:96px;resize:vertical}
+.wrap input[type=number],.wrap input[inputmode=decimal],.wrap input[inputmode=numeric],#overlay input[type=number],#overlay input[inputmode=decimal]{font-variant-numeric:tabular-nums;font-weight:600}
+.wrap input[type=number]::-webkit-inner-spin-button,#overlay input[type=number]::-webkit-inner-spin-button{opacity:.35}
+.wrap input[type=date],#overlay input[type=date]{min-height:44px}
+.wrap select,#overlay select{padding-left:36px;cursor:pointer;text-overflow:ellipsis;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23b72b35' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:left 13px center}
+.wrap input:disabled,.wrap select:disabled,.wrap textarea:disabled,.wrap input[readonly],.wrap textarea[readonly]{background:#f7f2f2;color:var(--mut);cursor:not-allowed}
+.wrap .row>input,.wrap .row>select{width:auto;flex:1 1 160px}
+label.f{font-size:13.5px;font-weight:600;color:#4a4044;margin:12px 0 5px}label.f.req::after{content:' *';color:var(--pri)}
+.wrap .t input,.wrap .t select,.wrap .tbl input,.wrap .tbl select{min-height:38px;padding:7px 10px;border-radius:10px}
+.wrap .t select,.wrap .tbl select{padding-left:30px;background-position:left 10px center}
+@media (max-width:640px){.wrap input:not([type=checkbox]):not([type=radio]):not([type=hidden]),.wrap select,.wrap textarea,#overlay input:not([type=checkbox]):not([type=radio]):not([type=hidden]),#overlay select,#overlay textarea{font-size:16px;min-height:48px}}
 </style>
 </head>
 <body>
@@ -647,7 +669,7 @@ function vCoachVisit(){var j=S.journey,h='';
   else if(S.cv.report){var v0=S.cv;h+='<div class="card" style="border-right:4px solid var(--pri)"><h3 style="margin-top:0">تقرير مكتوب</h3><div class="sm mut" style="margin-bottom:6px">تقرير حر عن المشروع — مش مربوط بالمهام أو الروتينات.</div>'+
       '<div class="grid g2"><div><label class="f">التاريخ</label><input type="date" data-act="cvf" data-k="date" value="'+esc(v0.date)+'" max="'+esc((S.ch&&S.ch.today)||'')+'"></div><div><label class="f">العنوان (اختياري)</label><input data-act="cvf" data-k="title" value="'+esc(v0.title||'')+'" placeholder="مثلًا: متابعة المبيعات"></div></div>'+
       '<label class="f req">التقرير</label><textarea data-act="cvf" data-k="summary" style="min-height:180px" placeholder="اكتب تقريرك هنا">'+esc(v0.summary)+'</textarea>'+
-      '<label class="f">الخطوة الجاية</label><input data-act="cvf" data-k="nextStep" value="'+esc(v0.nextStep)+'" placeholder="اختياري">'+
+      '<label class="f">الخطوة الجاية</label><textarea data-act="cvf" data-k="nextStep" placeholder="إيه اللي المفروض يحصل لحد الزيارة الجاية؟ (اختياري)">'+esc(v0.nextStep)+'</textarea>'+
       '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-act="cvCancel">إلغاء</button><button class="btn" data-act="cvSave">حفظ التقرير</button></div></div>';}
   else{var v=S.cv,open=j.assignments.filter(function(a){return a.IsOpen==='نعم'}),rts=j.routines.filter(function(r){return r.Status==='نشط'}),ks=(j.kpis||[]).filter(function(k){return k.Active!=='لا'});
     var chips=function(list,cur,kind,id){return list.map(function(st){return '<span class="chip '+(CHIP_CLS[st]||(st==='ملتزم'?'ok':st==='غير ملتزم'?'bad':'warn'))+(cur===st?' on':'')+'" data-act="cvChip" data-k="'+kind+'" data-id="'+esc(id)+'" data-v="'+esc(st)+'">'+esc(st)+'</span>'}).join('')};
@@ -658,7 +680,7 @@ function vCoachVisit(){var j=S.journey,h='';
       '<div style="margin:4px 0"><span class="sm">الالتزام: </span>'+chips(CV_RT,t.status,'routines',r.RAID)+'</div><input data-act="cvn" data-k="routines" data-id="'+esc(r.RAID)+'" value="'+esc(t.note||'')+'" placeholder="ملاحظة (اختياري)"></div>'}).join(''):'<div class="sm mut">مفيش روتينات نشطة.</div>');
     h+='<h4>أرقام المشروع ('+ks.length+')</h4>'+(ks.length?'<div class="grid g2">'+ks.map(function(k){var t=v.numbers[k.KPIID]||{},last=(k.values||[]).length?k.values[k.values.length-1].Value:'';return '<div><label class="f">'+esc(k.KPIName)+' <span class="mut">('+esc(k.Unit||'')+')'+(last!==''?' — آخر رقم عند المنتور '+esc(isNaN(Number(last))?last:fmtN(last)):'')+'</span></label>'+
       '<input data-act="cvv" data-id="'+esc(k.KPIID)+'" value="'+esc(t.value||'')+'" inputmode="decimal" placeholder="الرقم اللي شفته"></div>'}).join('')+'</div>':'<div class="sm mut">مفيش أرقام متابعة.</div>');
-    h+='<label class="f">ملاحظات الزيارة</label><textarea data-act="cvf" data-k="summary" placeholder="اللي شفته على أرض الواقع">'+esc(v.summary)+'</textarea><label class="f">الخطوة الجاية</label><input data-act="cvf" data-k="nextStep" value="'+esc(v.nextStep)+'" placeholder="اختياري">'+
+    h+='<label class="f">ملاحظات الزيارة</label><textarea data-act="cvf" data-k="summary" placeholder="اللي شفته على أرض الواقع">'+esc(v.summary)+'</textarea><label class="f">الخطوة الجاية</label><textarea data-act="cvf" data-k="nextStep" placeholder="إيه اللي المفروض يحصل لحد الزيارة الجاية؟ (اختياري)">'+esc(v.nextStep)+'</textarea>'+
       '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" data-act="cvCancel">إلغاء</button><button class="btn" data-act="cvSave">حفظ الزيارة</button></div></div>';}
   return h+vCoachVisitList(j.coachVisits||[]);}
 function vCoachVisitList(L){if(!L.length)return '<div class="card mut">مفيش زيارات كوتش متسجلة للمشروع ده.</div>';

@@ -287,5 +287,17 @@ const pmD = run(`apiDeleteProject({ projectId: '${pidDel}', confirm: '${pidDel}'
 ok(pmD.rows > 0 && run(`DB_TABLES.filter(function(t){return SCHEMA[t].indexOf('ProjectID')>=0 && t!=='DB_SessionHistory'}).every(function(t){return DB.all(t).every(function(r){return r.ProjectID!=='${pidDel}'})})`), 'delete removes the project and everything recorded for it');
 const rAll = run(`apiListSessions({includeTest:true})`), rM = rAll[0].MentorID, rOwn = run(`apiListSessions({includeTest:true, mentorId:'${rM}'})`);
 ok(rOwn.length === rAll.filter(x => x.MentorID === rM).length && rOwn.every(x => x.MentorID === rM), 'records: a mentor gets only own sessions');
+console.log('== Mentors and attendance');
+const ma = run(`apiMentorsAdmin({includeTest:true})`), m0 = ma.mentors.filter(x => x.Sessions)[0] || ma.mentors[0];
+ok(ma.mentors.length > 0 && Object.values(m0.days).reduce((a, x) => a + x.length, 0) === m0.Sessions, 'attendance days come from the sessions');
+const mk = run(`apiSetMentorDay({mentorId:'${m0.MentorID}', date:'2020-01-05', on:true, includeTest:true})`).mentors.filter(x => x.MentorID === m0.MentorID)[0];
+ok(mk.days['2020-01-05'] && mk.days['2020-01-05'].length === 0 && mk.Extra.length === 1, 'a day without sessions can be marked');
+ok(!run(`apiSetMentorDay({mentorId:'${m0.MentorID}', date:'2020-01-05', on:false, includeTest:true})`).mentors.filter(x => x.MentorID === m0.MentorID)[0].days['2020-01-05'], 'and unmarked');
+let fe = ''; try { run(`apiSetMentorDay({mentorId:'${m0.MentorID}', date:'2999-01-05', on:true, includeTest:true})`); } catch (e) { fe = String(e.message || e); } ok(/لسه/.test(fe), 'no future attendance');
+const sm = run(`apiSaveMentor({MentorName:'منتور تجربة جديد', Phone:'0100', PlanDays:[C.DAYS[0]]})`).mentors.filter(x => x.MentorName === 'منتور تجربة جديد')[0];
+ok(sm && sm.PlanDays.length === 1 && sm.PlanSince, 'new mentor with agreed days');
+let de = ''; try { run(`apiSaveMentor({MentorName:'منتور تجربه جديد'})`); } catch (e) { de = String(e.message || e); } ok(/بنفس الاسم/.test(de), 'same name refused');
+run(`apiSaveMentor({MentorID:'${sm.MentorID}', MentorName:'منتور تجربة جديد', Active:C.NO})`);
+ok(run(`apiBootstrap({})`).mentors.every(m => m.MentorID !== sm.MentorID && m.Phone === undefined), 'stopped mentor leaves the sign-in list; no phones sent to devices');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

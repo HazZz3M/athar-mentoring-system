@@ -174,9 +174,10 @@ function apiCreateProject(p) {
     var all = DB.all('DB_Projects');
     var dup = all.filter(function (x) { return str_(x.ProjectName) === str_(p.ProjectName) && str_(x.OwnerName) === str_(p.OwnerName); });
     if (dup.length) throw AppError('يوجد مشروع بنفس الاسم وصاحب المشروع بالفعل');
-    var isTest = p.DataType === C.TEST;
+    var isTest = p.DataType === C.TEST, code = projCode_(p.ProjectID);
+    if (code && all.some(function (x) { return String(x.ProjectID).toUpperCase() === code.toUpperCase(); })) throw AppError('الكود ' + code + ' مستخدم لمشروع تاني');
     var gen = nextId_('DB_Projects', 'ProjectID', isTest ? 'TEST-PRJ-' : 'PRJ-', 4);
-    var row = { ProjectID: gen(), ProjectName: str_(p.ProjectName), OwnerName: str_(p.OwnerName), Phone: str_(p.Phone),
+    var row = { ProjectID: code || gen(), GuidanceTime: str_(p.GuidanceTime), CoachIDs: ids_(p.CoachIDs).join(','), ProjectName: str_(p.ProjectName), OwnerName: str_(p.OwnerName), Phone: str_(p.Phone),
       BusinessType: str_(p.BusinessType), Governorate: str_(p.Governorate), Location: str_(p.Location), Round: str_(p.Round),
       MentorID: str_(p.MentorID), StartDate: isDate_(p.StartDate) ? p.StartDate : DB.today(), Status: str_(p.Status) || 'نشط',
       Description: str_(p.Description), GuidanceDay: C.DAYS.indexOf(str_(p.GuidanceDay)) >= 0 ? str_(p.GuidanceDay) : '',
@@ -186,6 +187,75 @@ function apiCreateProject(p) {
     DB.insert('DB_SessionHistory', [log_(lg, row.ProjectID, '', 'إنشاء مشروع', 'Project', row.ProjectID, row.ProjectName, row.DataType)]);
     return row;
   });
+}
+
+/** A project code typed by the coordinator: «AS2-200» or «R4G_AS2-200» → R4G_AS2-200 (letters, digits and dashes only). */
+function projCode_(x) {
+  x = str_(x).replace(/\s+/g, '').toUpperCase();
+  if (!x) return '';
+  if (!/^[A-Z0-9_-]{3,30}$/.test(x)) throw AppError('كود المشروع: حروف إنجليزي وأرقام وشرطة بس، زي R4G_AS2-200');
+  return /^R4G_/.test(x) ? x : 'R4G_' + x;
+}
+
+/** «إدارة المشروعات»: changes a project's details. The mentor is changed the same way «نقل المشروعات» does it (open drafts follow). */
+function apiUpdateProject(o) {
+  o = o || {};
+  var f = o.fields || {}, id = str_(o.projectId), moveTo = '';
+  var out = DB.withLock(function () {
+    var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === id; })[0];
+    if (!p) throw AppError('المشروع مش موجود');
+    var ch = {}, said = [];
+    ['ProjectName', 'OwnerName', 'Phone', 'BusinessType', 'Governorate', 'Location', 'Round', 'StartDate', 'Status', 'Description', 'GuidanceTime'].forEach(function (k) {
+      if (!(k in f)) return;
+      var v = str_(f[k]);
+      if (k === 'StartDate' && v && !isDate_(v)) throw AppError('تاريخ البدء مش صحيح');
+      if (v !== str_(p[k])) { ch[k] = v; said.push(SCHEMA_LABELS.DB_Projects[SCHEMA.DB_Projects.indexOf(k)]); }
+    });
+    if ('GuidanceDay' in f) { var d = str_(f.GuidanceDay); if (d && C.DAYS.indexOf(d) < 0) throw AppError('يوم التوجيه مش صحيح'); if (d !== str_(p.GuidanceDay)) { ch.GuidanceDay = d; said.push('يوم التوجيه'); } }
+    if ('CoachIDs' in f) { var cs = ids_(f.CoachIDs).join(','); if (cs !== ids_(p.CoachIDs).join(',')) { ch.CoachIDs = cs; said.push('الكوتش'); } }
+    if ('OwnerName' in ch && !ch.OwnerName) throw AppError('اسم صاحب المشروع مطلوب');
+    if ('MentorID' in f && str_(f.MentorID) && f.MentorID !== p.MentorID) moveTo = str_(f.MentorID);
+    if (Object.keys(ch).length) {
+      DB.update('DB_Projects', 'ProjectID', id, ch);
+      var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
+      DB.insert('DB_SessionHistory', [log_(lg, id, '', 'تعديل بيانات المشروع', 'Project', id, said.join('، '), p.DataType)]);
+    }
+    return { ok: true, changed: said };
+  });
+  if (moveTo) { apiMoveProjects([id], moveTo); out.changed.push('المنتور'); }
+  return out;
+}
+
+/**
+ * «إدارة المشروعات»: deletes a project and everything recorded for it (sessions, tasks, routines, numbers, files' records,
+ * profile, survey data, opportunities, coach visits, history). Needs the project's code typed again as confirmation.
+ */
+function apiDeleteProject(o) {
+  o = o || {};
+  var id = str_(o.projectId);
+  if (!id || str_(o.confirm).toUpperCase() !== id.toUpperCase()) throw AppError('اكتب كود المشروع زي ما هو علشان تأكد الحذف');
+  return DB.withLock(function () {
+    var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === id; })[0];
+    if (!p) throw AppError('المشروع مش موجود');
+    var n = {};
+    DB_TABLES.forEach(function (t) {
+      if (t === 'DB_Projects' || t === 'DB_Mentors' || t === 'DB_Coaches') return;
+      var k = SCHEMA[t];
+      if (t === 'DB_NetLinks') n[t] = DB.removeWhere(t, function (r) { return r.SupplierID === id || r.BuyerID === id; });
+      else if (k.indexOf('ProjectID') >= 0) n[t] = DB.removeWhere(t, function (r) { return r.ProjectID === id; });
+    });
+    DB.remove('DB_Projects', 'ProjectID', id);
+    var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
+    DB.insert('DB_SessionHistory', [log_(lg, '', '', 'حذف مشروع', 'Project', id, 'اتحذف المشروع وكل بياناته', p.DataType)]);
+    var total = 0; Object.keys(n).forEach(function (t) { total += n[t] || 0; });
+    return { ok: true, projectId: id, rows: total, byTable: n };
+  });
+}
+
+/** The programme's rounds in use (for the round list in the project forms). */
+function apiRounds() {
+  var r = {}; DB.all('DB_Projects').forEach(function (p) { if (str_(p.Round)) r[str_(p.Round)] = 1; });
+  return Object.keys(r).sort(function (a, b) { return (parseInt(a.replace(/\D/g, ''), 10) || 0) - (parseInt(b.replace(/\D/g, ''), 10) || 0) || a.localeCompare(b); });
 }
 
 function apiCreateMentor(m) {
@@ -2096,7 +2166,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

@@ -228,5 +228,18 @@ ok(ro.projects.length === run(`DB.all('DB_Projects').length`) && ro.totals.sessi
 const roP = ro.projects.filter(p => p.kpis.length)[0];
 ok(!roP || roP.kpis[0].Values.length >= 0, 'indicators listed per project');
 ok(ro.feed.every((f, i) => i === 0 || String(ro.feed[i - 1].date) >= String(f.date)), 'feed newest first');
+console.log('== Project management');
+const pm0 = run(`apiCreateProject({ ProjectID: 'AS2-990', ProjectName: 'مشروع إدارة', OwnerName: 'تجربة إدارة', BusinessType: 'خياطة', MentorID: DB.all('DB_Mentors')[0].MentorID, Round: 'R9' })`);
+ok(pm0.ProjectID === 'R4G_AS2-990', 'create with a typed code');
+let dupErr = ''; try { run(`apiCreateProject({ ProjectID: 'r4g_as2-990', ProjectName: 'x', OwnerName: 'y', BusinessType: 'z', MentorID: DB.all('DB_Mentors')[0].MentorID })`); } catch (e) { dupErr = String(e.message || e); }
+ok(/مستخدم/.test(dupErr), 'a used code is refused');
+const pmU = run(`apiUpdateProject({ projectId: 'R4G_AS2-990', fields: { Phone: '01000000000', Round: 'R8', GuidanceDay: 'الخميس' } })`);
+ok(pmU.changed.length === 3 && run(`DB.all('DB_Projects').filter(function(p){return p.ProjectID==='R4G_AS2-990'})[0].Round`) === 'R8', 'edit details');
+ok(run(`apiRounds()`).indexOf('R8') >= 0, 'rounds list');
+const pidDel = run(`DB.all('DB_Sessions').filter(function(s){return s.Status===C.SES_SAVED})[0].ProjectID`);
+let cErr = ''; try { run(`apiDeleteProject({ projectId: '${pidDel}', confirm: 'nope' })`); } catch (e) { cErr = String(e.message || e); }
+ok(/اكتب كود/.test(cErr), 'delete needs the code typed again');
+const pmD = run(`apiDeleteProject({ projectId: '${pidDel}', confirm: '${pidDel}' })`);
+ok(pmD.rows > 0 && run(`DB_TABLES.filter(function(t){return SCHEMA[t].indexOf('ProjectID')>=0 && t!=='DB_SessionHistory'}).every(function(t){return DB.all(t).every(function(r){return r.ProjectID!=='${pidDel}'})})`), 'delete removes the project and everything recorded for it');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

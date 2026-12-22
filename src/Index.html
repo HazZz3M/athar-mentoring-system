@@ -295,7 +295,7 @@ function start(b){(function(){S.boot=b;S.L=indexLib(b.library);
     if(window.DEMO_MODE){S.includeTest=true;document.getElementById('testChk').checked=true;}
     // the advanced mode needs its password (typed once on this device); without it the page opens in the simple mode
     S.mode=lsGet('athar_mode')==='adv'&&lsGet('athar_adv')&&b.advOk!==false?'adv':'simple';if(S.mode==='simple'){lsSet('athar_mode','simple');if(b.advOk===false)lsSet('athar_adv','');}
-    if(lsGet('athar_rep')==='1'&&!lsGet('athar_coach')){S.mode='simple';S.projects=b.projects||[];openReports();return;}
+    if(lsGet('athar_rep')==='1'&&!lsGet('athar_coach')){S.mode='simple';S.projects=b.projects||[];openRepView();return;}
     if(lsGet('athar_coach')){S.mode='simple';document.body.classList.add('coachm');S.projects=b.projects||[];loadCoach();return;}
     if(S.mode==='simple'){S.projects=b.projects||[];S.view='home';render();return;}
     S.needPick=true;go('projects');})();
@@ -671,7 +671,7 @@ function projCoachBox(){var p=S.journey.project;run(call('coaches'),'تحميل 
 function coSave(){var e=S.coEdit;var g=function(id){var x=document.getElementById(id);return x?x.value:''};var a=document.getElementById('coA');
   run(call('saveCoach',{CoachID:e.CoachID||'',CoachName:g('coN'),Phone:g('coP'),Email:g('coE'),password:g('coW'),MentorIDs:e.mids,Active:a&&!a.checked?'لا':'نعم'}),'حفظ الكوتش…').then(function(L){S.coaches=L;S.coEdit=null;coachesRender();toast('اتحفظ');});}
 /* ============================================================ «التقارير»: read-only reporting screen (third sign-in choice) */
-function openReports(){lsSet('athar_rep','1');S.mentorId='';document.body.classList.add('repm');S.view='rep';S.rt=S.rt||'overview';S.rf=S.rf||{q:'',mentor:'',coach:'',kind:'',more:0};S.rp=null;
+function openRepView(){lsSet('athar_rep','1');S.mentorId='';document.body.classList.add('repm');S.view='rep';S.rt=S.rt||'overview';S.rf=S.rf||{q:'',mentor:'',coach:'',kind:'',more:0};S.rp=null;
   if(S.rep){render();return;}run(call('reportsOverview',{}),'تجهيز التقارير…').then(function(d){S.rep=d;render();window.scrollTo(0,0);});}
 function leaveReports(){lsSet('athar_rep','');document.body.classList.remove('repm');S.rep=null;S.rp=null;S.welcomeRole='';S.view='home';render();}
 function repNum(x){return x===null||x===undefined||x===''?'—':typeof x==='number'?fmtN(x):esc(x);}
@@ -1060,7 +1060,7 @@ function vHome(){var ms=S.boot.mentors.filter(function(m){return m.DataType!=='�
     if(S.welcomeRole==='coach'){if(!S.coachNames){call('coachNames').then(function(l){S.coachNames=l;if(S.view==='home'&&!S.mentorId)render();},function(){S.coachNames=[];render();});return head+'<div class="mut">جارٍ تحميل الأسماء…</div></div>';}
       var last=lsGet('athar_coach_last');
       return head+'<div class="sm mut" style="margin-bottom:8px">مدرّب (Coach) — اختر اسمك.</div>'+(S.coachNames.length?S.coachNames.slice().sort(function(a,b){return (b.CoachID===last)-(a.CoachID===last)}).map(function(c){return '<button class="bigbtn'+(c.CoachID===last?' lastme':'')+'" data-act="coachPick" data-v="'+esc(c.CoachID)+'">'+esc(c.CoachName)+(c.CoachID===last?' <span class="sm">(آخر استخدام)</span>':'')+'</button>'}).join(''):'<div class="mut">مفيش مدربين متسجلين لسه.</div>')+back+'</div>';}
-    return head+'<div class="sm mut" style="margin-bottom:10px">إنت داخل بصفتك إيه؟</div><button class="bigbtn" data-act="welcomeRole" data-v="mentor">موجّه <span class="sm">(Mentor)</span></button><button class="bigbtn" data-act="welcomeRole" data-v="coach">مدرّب <span class="sm">(Coach)</span></button><button class="bigbtn" data-act="openReports">التقارير <span class="sm">(Reports)</span></button></div>';}
+    return head+'<div class="sm mut" style="margin-bottom:10px">إنت داخل بصفتك إيه؟</div><button class="bigbtn" data-act="welcomeRole" data-v="mentor">موجّه <span class="sm">(Mentor)</span></button><button class="bigbtn" data-act="welcomeRole" data-v="coach">مدرّب <span class="sm">(Coach)</span></button><button class="bigbtn" data-act="openRepView">التقارير <span class="sm">(Reports)</span></button></div>';}
   var me=S.boot.mentors.filter(function(m){return m.MentorID===S.mentorId})[0]||{};
   var q=normAr(S.q||''),mine=myProjects(),list=(mine.length?mine:S.projects).filter(function(p){return !q||normAr(p.OwnerName+' '+p.ProjectName+' '+(p.Governorate||'')+' '+(p.Location||'')).indexOf(q)>=0});
   var rank=function(p){return p.DraftSessionID?0:!p.LastSessionNo?1:2};
@@ -1724,7 +1724,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   coRemove:function(){var X=S.coProj,ids=Object.keys(X.sel).filter(function(k){return X.sel[k]});if(confirm('إزالة '+ids.length+' مشروع من الكوتش ده؟'))coSetP(ids,X.cid,'remove')},
   coAdd:function(){coSetP([v],S.coProj.cid,'add','إضافة المشروع…')},
   projCoach:projCoachBox,pcSave:function(){var p=S.journey.project,cid=(document.getElementById('pcSel')||{}).value;run(call('setProjectCoaches',{projectIds:[p.ProjectID],coachId:cid,mode:'set'}),'حفظ…').then(function(L){closeModal();p.CoachIDs=cid;p.CoachNames=cid?(L.filter(function(c){return c.CoachID===cid})[0]||{}).CoachName:'';toast('اتحفظ');render();})},
-  openReports:openReports,repLeave:leaveReports,repTab:function(){S.rt=v;S.rf.more=0;render()},repReload:function(){S.rep=null;S.dash=null;openReports()},
+  openRepView:openRepView,repLeave:leaveReports,repTab:function(){S.rt=v;S.rf.more=0;render()},repReload:function(){S.rep=null;S.dash=null;openRepView()},
   repOpen:function(){repOpenProject(v)},repBack:function(){S.rp=null;render()},repPTab:function(){S.rp.tab=v;render()},repMore:function(){S.rf.more=(S.rf.more||0)+1;keepScroll(render)},
   repFilter:function(){S.rf[el.getAttribute('data-k')]=v;S.rt='projects';render();window.scrollTo(0,0)},
   netMore:function(){S.netUI.more=!S.netUI.more;keepScroll(render)},

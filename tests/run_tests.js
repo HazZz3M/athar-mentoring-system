@@ -139,7 +139,7 @@ fs.writeFileSync(path.join(__dirname, 'db_after_tests.json'), JSON.stringify(Obj
 console.log('== Baseline / chain role');
 ok(run(`apiGetJourney('${pA}')`).baseline === null, 'no baseline before the survey import');
 const br = run(`apiSetChainRole({ projectId: '${pA}', role: 'منتج وتاجر', by: 'اختبار' })`);
-ok(br && br.ChainRole === 'منتج وتاجر' && br.ChainRoleBy === 'اختبار', 'chain role saved (row created when missing)');
+ok(br && br.ChainRole === 'منتج، تاجر أو موزّع' && br.ChainRoleBy === 'اختبار', 'chain role saved (row created when missing)');
 run(`apiSetChainRole({ projectId: '${pA}', role: 'منتج' })`);
 ok(run(`apiGetJourney('${pA}')`).baseline.ChainRole === 'منتج' && run(`DB.all('DB_ProjectBaseline').length`) === 1, 'changing the role updates the same row');
 let bad = ''; try { run(`apiSetChainRole({ projectId: '${pA}', role: 'xx' })`); } catch (e) { bad = e.message; }
@@ -241,6 +241,14 @@ run(`apiFeedback({ role: 'منتور', ease: 4, speed: 5, note: 'تمام' })`);
 ok(run(`feedbackOf_(DB.today().slice(0,7))`).length === 1, 'monthly opinion kept');
 let fbErr = ''; try { run(`apiFeedback({ ease: 9, speed: 1 })`); } catch (e) { fbErr = String(e.message || e); }
 ok(/1 لـ 5/.test(fbErr), 'opinion out of range refused');
+console.log('== Several roles, outside parties list');
+const rr = run(`apiSetChainRole({ projectId: '${pA}', roles: ['مقدم خدمة', 'منتج'] })`);
+ok(rr.ChainRole === 'منتج، مقدم خدمة', 'several roles, kept in the list order');
+run(`apiSetChainRole({ projectId: '${pA}', role: 'منتج' })`);
+const ec = run(`apiSaveExtContact({ name: 'مصنع زينب', phone: '01127072020', type: 'مورّد', offers: 'تصنيع ملابس', by: 'اختبار' })`);
+ok(ec.length >= 1 && ec.some(c => c.Name === 'مصنع زينب' && c.Phone === '01127072020'), 'a party added to the list');
+const ec2 = run(`apiSaveExtContact({ name: 'مصنع زينب للملابس', phone: '1127072020', buys: 'قماش' })`);
+ok(ec2.filter(c => /زينب/.test(c.Name)).length === 1 && /قماش/.test(ec2.find(c => /زينب/.test(c.Name)).Buys), 'same phone = same party, details added');
 console.log('== Project management');
 const pm0 = run(`apiCreateProject({ ProjectID: 'AS2-990', ProjectName: 'مشروع إدارة', OwnerName: 'تجربة إدارة', BusinessType: 'خياطة', MentorID: DB.all('DB_Mentors')[0].MentorID, Round: 'R9' })`);
 ok(pm0.ProjectID === 'R4G_AS2-990', 'create with a typed code');

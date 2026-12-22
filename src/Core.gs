@@ -36,7 +36,17 @@ C.PROFILE = [
   ['Legal', 'القانوني والتراخيص', 'هل يوجد سجل تجاري أو تراخيص؟ وما الناقص؟'],
   ['Growth', 'النمو والشراكات', 'هل توجد شراكات أو فرص توسع قريبة؟']];
 /** The project's place in the value chain (used to link producers with traders). */
-C.CHAIN_ROLES = ['منتج', 'تاجر أو موزّع', 'منتج وتاجر', 'مقدم خدمة'];
+/* ------------------------------------------------------------------ the project's role(s) in the value chain */
+C.CHAIN_ROLES = ['منتج', 'تاجر أو موزّع', 'مقدم خدمة'];
+C.CHAIN_ROLE_INFO = { 'منتج': 'بيصنّع أو يربّي أو يزرع المنتج بنفسه — زي تربية الفراخ، الخياطة، عمل الجبن.',
+  'تاجر أو موزّع': 'بيشتري بضاعة جاهزة ويبيعها لغيره، جملة أو قطاعي، من غير ما يصنّعها.',
+  'مقدم خدمة': 'بيبيع شغل أو خدمة مش منتج — زي التفصيل حسب الطلب، الصيانة، النقل، أو الخدمة البيطرية.' };
+/** «منتج، تاجر أو موزّع» (and the old «منتج وتاجر») → the separate roles, in the list's order. */
+function chainRoles_(v) {
+  var s = str_(v); if (!s) return [];
+  if (/منتج وتاجر/.test(s)) s = s.replace('منتج وتاجر', 'منتج، تاجر أو موزّع');
+  return C.CHAIN_ROLES.filter(function (r) { return s.indexOf(r) >= 0; });
+}
 C.PROFILE_KEYS = C.PROFILE.map(function (a) { return a[0]; });
 C.CLOSING_DECISIONS = [C.DEC_DONE, C.DEC_CANCEL, C.DEC_SPLIT];
 C.ORIGIN_EDITED = 'جديدة (معدّلة من المنتور)';
@@ -366,7 +376,7 @@ function apiGetJourney(projectId) {
   stats.stableRoutines = ras.filter(function (r) { return r.stable && r.Status === C.RS_ACTIVE; }).length;
   var base = DB.all('DB_ProjectBaseline').filter(function (b) { return b.ProjectID === projectId; })[0] || null;
   return { project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, stats: stats, evidence: evid,
-    baseline: base, profileNow: latestProfile_(projectId), profileAspects: C.PROFILE, chainRoles: C.CHAIN_ROLES, baselineFields: C.BASELINE_EDIT.map(function (k) { return [k, SCHEMA_LABELS.DB_ProjectBaseline[SCHEMA.DB_ProjectBaseline.indexOf(k)], NUMBER_FIELDS.indexOf(k) >= 0]; }) };
+    baseline: base, profileNow: latestProfile_(projectId), profileAspects: C.PROFILE, chainRoles: C.CHAIN_ROLES, chainRoleInfo: C.CHAIN_ROLE_INFO, baselineFields: C.BASELINE_EDIT.map(function (k) { return [k, SCHEMA_LABELS.DB_ProjectBaseline[SCHEMA.DB_ProjectBaseline.indexOf(k)], NUMBER_FIELDS.indexOf(k) >= 0]; }) };
 }
 
 /* ------------------------------------------------------------------ session start / draft */
@@ -437,8 +447,10 @@ function latestProfile_(projectId) {
 /** Confirms (or changes) the project's role in the value chain. One baseline row per project; created if the survey had none. */
 function apiSetChainRole(o) {
   o = o || {};
-  var role = str_(o.role);
-  if (role && C.CHAIN_ROLES.indexOf(role) < 0) throw AppError('دور غير معروف');
+  var list = Array.isArray(o.roles) ? o.roles.map(str_) : chainRoles_(o.role);
+  if (!Array.isArray(o.roles) && str_(o.role) && !list.length) throw AppError('دور غير معروف');
+  list.forEach(function (r) { if (C.CHAIN_ROLES.indexOf(r) < 0) throw AppError('دور غير معروف'); });
+  var role = C.CHAIN_ROLES.filter(function (r) { return list.indexOf(r) >= 0; }).join('، ');
   return DB.withLock(function () {
     var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === o.projectId; })[0];
     if (!p) throw AppError('المشروع غير موجود');
@@ -506,7 +518,7 @@ function netDerive_(b, p) {
     live = has(/مواشي|ماشيه|البان|جاموس|بقر|عجول|اغنام|خراف|ماعز/); sew = has(/خياط|تفصيل|مفروشات|منسوجات|ملابس|تطريز/);
   }
   if (!feed && has(/(بيع|تجاره|توزيع)\s*(ال)?(اعلاف|علف|ردة|رده)/)) feed = true;
-  var role = str_(b && (b.ChainRole || b.ChainRoleSuggested)), trader = role === 'تاجر أو موزّع';
+  var rl = chainRoles_(b && (b.ChainRole || b.ChainRoleSuggested)), role = rl.join('، '), trader = rl.indexOf('تاجر أو موزّع') >= 0 && rl.indexOf('منتج') < 0;
   if (poultry) {
     var hatch = has(/تفريخ|فقاس|فقاسه|ماكينه تفريخ/);
     if (has(/بيض(?!اء|ا(\s|$))/)) add(off, 'بيض');   // «بيضاء» (white broilers) is not eggs
@@ -605,6 +617,7 @@ function apiAddNetLink(o) {
       ExtName: ext ? str_(ext.name) : '', ExtPhone: ext ? str_(ext.phone) : '', ExtType: ext ? str_(ext.type) : '', ExtPlace: ext ? str_(ext.place) : '' };
     var s = { ProjectID: sid }, b = { ProjectID: bid };
     DB.insert('DB_NetLinks', [row]);
+    if (ext) { if (!DB.all('DB_ExtContacts').length) extSeed_(); extUpsert_({ name: ext.name, phone: ext.phone, type: ext.type, place: ext.place, offers: o.extSupplies ? item : '', buys: o.extSupplies ? '' : item }, by, row.MentorID); }
     var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
     DB.insert('DB_SessionHistory', [log_(lg, me.ProjectID, row.SessionID, 'تسجيل فرصة تشبيك', 'NetLink', row.LinkID, s.ProjectID + ' ← ' + item + ' → ' + b.ProjectID + (row.ExtName ? ' (' + row.ExtName + ')' : ''), me.DataType)]);
     return apiNetMatches(me.ProjectID);
@@ -680,6 +693,55 @@ function netRoleSuggest_(desc) {
   var pr = /تربي|انتاج|إنتاج|خياط|تفصيل|تصنيع|خلط|فقاس|تسمين|حلب|ألبان|البان|بيض|مفروشات|تطريز/.test(d.replace(/تجار[هة] [^،.]*/g, ''));
   return tr && pr ? 'منتج وتاجر' : tr ? 'تاجر أو موزّع' : 'منتج';
 }
+/* ------------------------------------------------------------------ outside traders, suppliers and customers: one list for every mentor */
+function extKey_(name, phone) { var d = phone_(phone).replace(/\D/g, ''); return d.length >= 9 ? 'p' + d.slice(-9) : 'n' + normAr_(name).replace(/\s+/g, ''); }
+/** Adds a party to the list (or completes the one with the same phone or name). Callers hold the lock. */
+function extUpsert_(o, by, mentorId) {
+  var name = str_(o.name); if (!name) return null;
+  var key = extKey_(name, o.phone), all = DB.all('DB_ExtContacts'), cur = all.filter(function (c) { return extKey_(c.Name, c.Phone) === key; })[0], now = DB.now();
+  var add = function (a, b) { var L = str_(a).split(/[،,]\s*/).filter(String); str_(b).split(/[،,]\s*/).forEach(function (x) { x = str_(x); if (x && L.indexOf(x) < 0) L.push(x); }); return L.join('، '); };
+  if (cur) {
+    var ch = { UpdatedAt: now };
+    if (!str_(cur.Phone) && str_(o.phone)) ch.Phone = phone_(o.phone);
+    if (!str_(cur.Place) && str_(o.place)) ch.Place = str_(o.place);
+    if (!str_(cur.Type) && str_(o.type)) ch.Type = str_(o.type);
+    if (str_(o.offers)) ch.Offers = add(cur.Offers, o.offers);
+    if (str_(o.buys)) ch.Buys = add(cur.Buys, o.buys);
+    if (str_(o.note) && str_(cur.Note).indexOf(str_(o.note)) < 0) ch.Note = (str_(cur.Note) ? str_(cur.Note) + '\n' : '') + str_(o.note);
+    DB.update('DB_ExtContacts', 'ExtID', cur.ExtID, ch);
+    return cur.ExtID;
+  }
+  var id = nextId_('DB_ExtContacts', 'ExtID', 'EX-', 4)();
+  DB.insert('DB_ExtContacts', [{ ExtID: id, Name: name, Phone: phone_(o.phone), Type: str_(o.type), Place: str_(o.place), Offers: str_(o.offers), Buys: str_(o.buys), Note: str_(o.note),
+    AddedBy: by || DB.user(), MentorID: str_(mentorId), DataType: C.REAL || 'فعلي', CreatedAt: now, UpdatedAt: now }]);
+  return id;
+}
+/** The list: every party a mentor added, with how many projects deal with it. */
+function apiExtContacts() {
+  var links = DB.all('DB_NetLinks').filter(function (l) { return str_(l.ExtName) && l.Status !== 'غير مناسبة'; }), P = index_(DB.all('DB_Projects'), 'ProjectID');
+  return DB.all('DB_ExtContacts').map(function (c) {
+    var key = extKey_(c.Name, c.Phone), mine = links.filter(function (l) { return extKey_(l.ExtName, l.ExtPhone) === key; });
+    var o = {}; Object.keys(c).forEach(function (k) { o[k] = c[k]; });
+    o.Projects = mine.map(function (l) { var p = P[l.RecordedFor] || {}; return str_(p.OwnerName || p.ProjectName); }).filter(String).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    return o;
+  }).sort(function (a, b) { return b.Projects.length - a.Projects.length || String(b.UpdatedAt).localeCompare(String(a.UpdatedAt)); });
+}
+/** A mentor adds a party to the list (without a project yet), or adds details to it. */
+function apiSaveExtContact(o) {
+  o = o || {};
+  if (!str_(o.name)) throw AppError('اكتب الاسم');
+  if (str_(o.type) && C.NET_EXT_TYPES.indexOf(str_(o.type)) < 0) throw AppError('نوع غير معروف');
+  DB.withLock(function () { if (!DB.all('DB_ExtContacts').length) extSeed_(); extUpsert_(o, str_(o.by), str_(o.mentorId)); });
+  return apiExtContacts();
+}
+/** Once: the outside parties already recorded on projects join the list. */
+function extSeed_() {
+  DB.all('DB_NetLinks').filter(function (l) { return str_(l.ExtName); }).forEach(function (l) {
+    var supplies = l.SupplierID === C.NET_EXT;
+    extUpsert_({ name: l.ExtName, phone: l.ExtPhone, type: l.ExtType, place: l.ExtPlace, offers: supplies ? l.Item : '', buys: supplies ? '' : l.Item }, l.CreatedBy, l.MentorID);
+  });
+}
+
 /** One survey row ({column name: value}) → baseline fields. Columns are found by their question number, so a raw survey export works too. */
 function baseRowValues_(row) {
   var clean = function (v) { v = str_(v); return v === '0' || v === '#N/A' || v === '#REF!' ? '' : v; };
@@ -2262,7 +2324,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

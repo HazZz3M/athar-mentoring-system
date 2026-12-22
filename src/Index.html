@@ -257,7 +257,7 @@ function snapGet(k){try{return JSON.parse(lsGet('athar_snap_'+k)||'null')}catch(
 function snapSet(k,v){try{localStorage.setItem('athar_snap_'+k,JSON.stringify(v))}catch(e){}}
 function localToday(){var d=new Date(),p=function(n){return (n<10?'0':'')+n};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());}
 /** Re-draws only the list screens after a quiet refresh, never a form the mentor is filling. */
-function softRender(){if(['home','projects','records','move','journey','reports'].indexOf(S.view)<0||document.querySelector('#overlay .modal'))return;
+function softRender(){if(['home','projects','records','move','journey','reports','tpl'].indexOf(S.view)<0||document.querySelector('#overlay .modal'))return;
   var a=document.activeElement,id=a&&a.id&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)?a.id:'',pos=id&&a.selectionStart!=null?a.selectionStart:null;
   keepScroll(render);if(id){var x=document.getElementById(id);if(x){x.focus();try{if(pos!=null)x.setSelectionRange(pos,pos)}catch(e){}}}}
 function setProjects(p){S.projects=p;if(!S.includeTest)snapSet('proj',p);}

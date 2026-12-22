@@ -1624,10 +1624,11 @@ function nbRef(k){var l=nbLast(k);return l?num(l[k]):nbForm(S.ctx.journey,k);}
 function nbMissing(){return NB.filter(function(x){return x[0]!=='MonthProfit'&&nbVal(x[0])===null});}
 function nbState(k){var v=nbVal(k),f=nbForm(S.ctx.journey,k);if(v===null)return '';if(f===null)return '<span class="tag ok">'+ico('check')+' اتسجّل</span>';if(v===f)return '<span class="tag ok">'+ico('check')+' زي الاستمارة</span>';
   return '<span class="tag warn">'+(v>f?'أعلى':'أقل')+' من الاستمارة بـ '+fmtN(Math.abs(v-f))+'</span>';}
+function fmtL(v){return '<bdi dir="ltr">'+fmtN(v)+'</bdi>';}
 function vNumbers(){var j=S.ctx.journey;
   return '<div class="nb">'+NB.map(function(x){var k=x[0],f=nbForm(j,k),l=nbLast(k),ref=nbRef(k),v=nbVal(k),pr=k==='MonthProfit';
     return '<div class="nbc'+(v!==null?' done':'')+'" id="nb_'+k+'"><div class="nbt"><b>'+x[1]+'</b><span>'+x[2]+'</span></div>'+
-      '<div class="nbf"><span>الاستمارة <b>'+(f===null?'—':fmtN(f))+'</b>'+(l?' · آخر جلسة <b>'+fmtN(l[k])+'</b>':'')+'</span>'+(!pr&&ref!==null?'<button type="button" class="nbsame" data-act="nbSame" data-k="'+k+'" title="نفس رقم '+(l?'آخر جلسة':'الاستمارة')+'" aria-label="'+x[1]+': نفس رقم '+(l?'آخر جلسة':'الاستمارة')+'">نفس الرقم</button>':'')+'</div>'+
+      '<div class="nbf"><span>الاستمارة <b>'+fmtL(f)+'</b>'+(l?' · آخر جلسة <b>'+fmtL(l[k])+'</b>':'')+'</span>'+(!pr&&ref!==null?'<button type="button" class="nbsame" data-act="nbSame" data-k="'+k+'" title="نفس رقم '+(l?'آخر جلسة':'الاستمارة')+'" aria-label="'+x[1]+': نفس رقم '+(l?'آخر جلسة':'الاستمارة')+'">نفس الرقم</button>':'')+'</div>'+
       (pr?'<output id="nbProfit">'+(v===null?'—':fmtN(v))+'</output>':inp('numbers|'+k,'number','رصدك النهارده','aria-label="'+x[1]+' — رصد المنتور"'))+
       '<div class="nbs">'+nbState(k)+'</div></div>'}).join('')+'</div>';}
 /** While typing: the row's note and the profit follow without redrawing the page. */
@@ -1636,7 +1637,7 @@ function nbLive(){NB.forEach(function(x){var r=document.getElementById('nb_'+x[0
 /** Project page: the survey's six numbers and what mentors found in each session. */
 function vNbHistory(j){var L=(j.numbers||[]).slice(-4);if(!L.length)return '';
   return '<div class="card"><h3 style="margin-top:0">رصد المنتور للأرقام <span class="sm mut">(آخر '+L.length+' جلسات اتسجّل فيها)</span></h3><div class="tbl"><table class="t"><tr><th>الرقم</th><th>الاستمارة</th>'+L.map(function(x){return '<th>الجلسة '+esc(x.SessionNo)+'<div class="sm mut">'+esc(x.SessionDate||'')+'</div></th>'}).join('')+'</tr>'+
-    NB.map(function(x){return '<tr><td>'+x[1]+'</td><td>'+fmtN(nbForm(j,x[0]))+'</td>'+L.map(function(r){return '<td><b>'+fmtN(num(r[x[0]]))+'</b></td>'}).join('')+'</tr>'}).join('')+'</table></div></div>';}
+    NB.map(function(x){return '<tr><td>'+x[1]+'</td><td>'+fmtL(nbForm(j,x[0]))+'</td>'+L.map(function(r){return '<td><b>'+fmtL(num(r[x[0]]))+'</b></td>'}).join('')+'</tr>'}).join('')+'</table></div></div>';}
 
 /* ---------------- the session in 5 short steps (the whole page stays available: «كل الخطوات في صفحة واحدة») ---------------- */
 var SS_GROUPS=[{k:'s1',t:'مراجعة اللي فات',ids:['sec_profile','sec_prev','sec_rt']},{k:'s2',t:'الأرقام والتغيير',ids:['sec_kpi','sec_change']},{k:'s3',t:'المشكلة والخطة',ids:['sec_problem','sec_newrt']},{k:'s4',t:'رأيك والملفات',ids:['sec_note','sec_files','sec_net']},{k:'s5',t:'مراجعة وحفظ',ids:[]}];
@@ -1658,7 +1659,7 @@ function vSSReview(){var c=S.ctx,d=S.d,L=S.L,e=ssChecks(),blk=function(k,title,b
   h+=blk('s1','1. مراجعة اللي فات',rv?'<ul class="rvl">'+rv+'</ul>':'<div class="sm mut">مفيش مهام من الجلسة اللي فاتت.</div>');
   var km=idx(c.journey.kpis,'KPIID'),kv=Object.keys(d.kpiValues||{}).filter(function(k){var v=d.kpiValues[k].Value;return !NB_KPI[k]&&v!==''&&v!==undefined&&v!==null}).map(function(k){var kp=L.kpi[k]||{},hist=km[k]?km[k].values:[],last=hist.length?hist[hist.length-1].Value:'';
     return '<li>'+esc(kp.KPIName||k)+': '+(isTextKpi(kp)?'<b>'+esc(d.kpiValues[k].Value)+'</b>':(last!==''?fmtN(last)+' ← ':'')+'<b>'+fmtN(d.kpiValues[k].Value)+'</b> '+esc(kp.Unit||''))+'</li>'}).join('');
-  var nbl=NB.map(function(x){var v=nbVal(x[0]),f=nbForm(c.journey,x[0]);return '<li>'+x[1]+': <b>'+fmtN(v)+'</b>'+(v!==null&&f!==null&&v!==f?' <span class="sm mut">(في الاستمارة '+fmtN(f)+')</span>':'')+'</li>'}).join('');
+  var nbl=NB.map(function(x){var v=nbVal(x[0]),f=nbForm(c.journey,x[0]);return '<li>'+x[1]+': <b>'+fmtL(v)+'</b>'+(v!==null&&f!==null&&v!==f?' <span class="sm mut">(في الاستمارة '+fmtL(f)+')</span>':'')+'</li>'}).join('');
   h+=blk('s2','2. الأرقام والتغيير','<ul class="rvl">'+nbl+'</ul>'+(kv?'<ul class="rvl">'+kv+'</ul>':'')+(String(d.businessResultNote||'').trim()?'<div class="sm"><b>اللي اتغيّر:</b> '+esc(d.businessResultNote)+'</div>':''));
   var pr=d.diagnosis&&d.diagnosis.ProblemID?(L.problem[d.diagnosis.ProblemID]||{}).ProblemName:'',nt=d.newTasks.map(function(t){return '<li>'+esc(t.TaskID==='CUSTOM'?(t.TaskName||'مهمة يدوية'):(t.EditedName||(L.action[t.TaskID]||{}).TaskName||''))+'</li>'}).join(''),nr=d.newRoutines.map(function(r){return '<li>'+esc(nrLib(r).RoutineName||'')+'</li>'}).join('');
   h+=blk('s3','3. المشكلة والخطة',(pr?'<div class="sm"><b>المشكلة:</b> '+esc(pr)+'</div>':'')+(nt?'<div class="sm"><b>مهام جديدة:</b></div><ul class="rvl">'+nt+'</ul>':'<div class="sm mut">مفيش مهام جديدة.</div>')+(nr?'<div class="sm"><b>روتين جديد:</b></div><ul class="rvl">'+nr+'</ul>':''));

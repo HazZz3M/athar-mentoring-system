@@ -473,7 +473,7 @@ function tplPrintNow(id){if(id==='BLANK')return call('blankSheetHtml').then(func
   if(t.FileID)return go(t.FileID);
   return call('templates').then(function(r){tplSet(r);var x=tplBy(id);if(!x.FileID)throw new Error('النموذج اتحذف من المكتبة');return go(x.FileID);});}
 function tplPrint(id){TPL.busy[id]=1;keepScroll(render);var end=function(){delete TPL.busy[id];if(S.view==='tpl')keepScroll(render);};tplPrintNow(id).then(end,function(e){end();showErr(e);});}
-function tplReqBox(id){var t=id==='BLANK'?{Title:'ورقة جلسة فاضية'}:tplBy(id);modal('<h3 style="margin-top:0">طلب طباعة</h3><p><b>'+esc(t.Title)+'</b></p><label class="f">كام نسخة؟</label><input type="number" id="tplCp" min="1" max="100" value="1"><div class="sm mut" style="margin-top:6px">الطلب بيوصل لقايمة «طلبات الطباعة» في السجلات.</div><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn sec" data-act="closeModal">إلغاء</button><button class="btn" data-act="tplReqGo" data-v="'+esc(id)+'">ابعت الطلب</button></div>');}
+function tplReqBox(id){var t=id==='BLANK'?{Title:'ورقة جلسة فاضية'}:tplBy(id);modal('<h3 style="margin-top:0">طلب طباعة</h3><p><b>'+esc(t.Title)+'</b></p><label class="f">كام نسخة؟</label><input type="number" id="tplCp" min="1" max="100" value="1"><div class="sm mut" style="margin-top:6px">الطلب بيوصل للمنسّق علشان يطبعه.</div><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn sec" data-act="closeModal">إلغاء</button><button class="btn" data-act="tplReqGo" data-v="'+esc(id)+'">ابعت الطلب</button></div>');}
 function prIsTpl(x){return /^TPL:/.test(x.sid||'');}
 function prWhat(x){return prIsTpl(x)?(+x.no>1?x.no+' نسخ':'نسخة واحدة'):'الجلسة '+x.no;}
 
@@ -1373,21 +1373,26 @@ function openSheet(sid,fromRec){run(call('sessionSheetHtml',sid),'تجهيز و�
 
 
 /* ============================================================ RECORDS: every saved session — search, filter, print one or many */
-function loadRecords(){S.rec=S.rec||{q:'',mentor:'',from:'',to:'',sel:{}};S.view='records';prPoll();
-  if(!S.rec.list&&!S.includeTest)S.rec.list=snapGet('recs');   // last copy on this device, shown while the fresh list loads
-  var had=!!S.rec.list,p=call('listSessions',{includeTest:S.includeTest});
+/** Mentors see their own sessions only; the advanced mode sees everyone's. '' = the simple mode with no name picked yet. */
+function recScope(){return S.mode==='adv'?'all':S.mentorId||'';}
+function loadRecords(){var sc=recScope(),own=sc!=='all',key=own?'recs_'+sc:'recs';if(!S.rec||S.rec.scope!==sc)S.rec={q:'',mentor:'',from:'',to:'',sel:{},scope:sc};S.view='records';
+  if(own){try{localStorage.removeItem('athar_snap_recs')}catch(e){}}else prPoll();
+  if(!sc){render();window.scrollTo(0,0);return;}
+  if(!S.rec.list&&!S.includeTest)S.rec.list=snapGet(key);   // last copy on this device, shown while the fresh list loads
+  var had=!!S.rec.list,p=call('listSessions',{includeTest:S.includeTest,mentorId:own?sc:''});
   if(had){render();window.scrollTo(0,0);}
-  (had?bg(p):run(p,'تحميل السجلات…')).then(function(l){if(!S.includeTest)snapSet('recs',l);if(!S.rec)return;S.rec.list=l;if(had)softRender();else{render();window.scrollTo(0,0);}},function(){});}
+  (had?bg(p):run(p,'تحميل السجلات…')).then(function(l){if(own)l=l.filter(function(x){return x.MentorID===sc});if(!S.includeTest)snapSet(key,l);if(!S.rec||S.rec.scope!==sc)return;S.rec.list=l;if(had)softRender();else{render();window.scrollTo(0,0);}},function(){});}
 function recFiltered(){var r=S.rec,q=normAr(r.q||'');return (r.list||[]).filter(function(x){
   return (!r.mentor||x.MentorID===r.mentor)&&(!r.from||String(x.SessionDate)>=r.from)&&(!r.to||String(x.SessionDate)<=r.to)&&
     (!q||normAr([x.OwnerName,x.ProjectName,x.MentorName,x.ProblemName,x.Location,x.Governorate,x.SessionID].join(' ')).indexOf(q)>=0)});}
 function recSelIds(){var sel=S.rec.sel;return recFiltered().filter(function(x){return sel[x.SessionID]}).map(function(x){return x.SessionID});}
-function vRecords(){var r=S.rec;if(!r||!r.list)return '<div class="card">بنحمّل…</div>';var list=recFiltered(),ms=S.boot.mentors;
-  var h='<div class="row"><h2 class="grow" style="margin:6px 0">السجلات — كل الجلسات ('+list.length+(list.length!==r.list.length?' من '+r.list.length:'')+')</h2><button class="btn sm sec" data-act="records">تحديث</button></div>'+
-    '<input type="text" id="rq" data-act="rq" value="'+esc(r.q)+'" placeholder="ابحث باسم صاحب المشروع أو المنتور أو المشكلة أو القرية" style="margin:4px 0 8px">'+
-    '<div class="recfil"><div><label class="f">المنتور</label><select data-act="recf" data-k="mentor"><option value="">الكل</option>'+ms.map(function(m){return '<option value="'+esc(m.MentorID)+'"'+(r.mentor===m.MentorID?' selected':'')+'>'+esc(m.MentorName)+'</option>'}).join('')+'</select></div>'+
+function vRecords(){var r=S.rec,own=S.mode!=='adv';if(own&&!S.mentorId)return '<div class="card"><p>اختار اسمك الأول علشان تشوف جلساتك.</p><button class="btn" data-act="changeMentor">اختار اسمك</button></div>';
+  if(!r||!r.list||r.scope!==recScope())return '<div class="card">بنحمّل…</div>';var list=recFiltered(),ms=S.boot.mentors;
+  var h='<div class="row"><h2 class="grow" style="margin:6px 0">'+(own?'جلساتي':'السجلات — كل الجلسات')+' ('+list.length+(list.length!==r.list.length?' من '+r.list.length:'')+')</h2><button class="btn sm sec" data-act="records">تحديث</button></div>'+
+    '<input type="text" id="rq" data-act="rq" value="'+esc(r.q)+'" placeholder="'+(own?'ابحث باسم صاحب المشروع أو المشكلة أو القرية':'ابحث باسم صاحب المشروع أو المنتور أو المشكلة أو القرية')+'" style="margin:4px 0 8px">'+
+    '<div class="recfil">'+(own?'':'<div><label class="f">المنتور</label><select data-act="recf" data-k="mentor"><option value="">الكل</option>'+ms.map(function(m){return '<option value="'+esc(m.MentorID)+'"'+(r.mentor===m.MentorID?' selected':'')+'>'+esc(m.MentorName)+'</option>'}).join('')+'</select></div>')+
     '<div><label class="f">من تاريخ</label><input type="date" data-act="recf" data-k="from" value="'+esc(r.from)+'"></div><div><label class="f">إلى تاريخ</label><input type="date" data-act="recf" data-k="to" value="'+esc(r.to)+'"></div></div>';
-  h=vOpenNow()+vPrintReq()+h;
+  if(!own)h=vOpenNow()+vPrintReq()+h;
   if(!r.list.length)return h+'<div class="card mut">لا توجد جلسات بعد.</div>';
   if(!list.length)return h+'<div class="card mut">مفيش نتايج — غيّر البحث أو الفلتر.</div>';
   return h+list.map(function(x){var on=!!r.sel[x.SessionID];return '<div class="rec'+(on?' on':'')+'"><label class="ck"><input type="checkbox" data-act="recSel" data-v="'+esc(x.SessionID)+'"'+(on?' checked':'')+'></label><div class="grow" style="min-width:0">'+
@@ -1396,7 +1401,7 @@ function vRecords(){var r=S.rec;if(!r||!r.list)return '<div class="card">بنح�
     (x.ProblemName?'<div class="sm mut">التركيز: '+esc(x.ProblemName)+'</div>':'')+
     '<div class="sm"><span class="tag">مهام جديدة: '+x.NewTasks+'</span>'+'</div>'+
     '<div class="acts"><button class="btn sm" data-act="recOpen" data-v="'+esc(x.SessionID)+'">ورقة الجلسة / طباعة</button>'+(x.CanEdit?'<button class="btn sm sec" data-act="editSession" data-v="'+esc(x.SessionID)+'">'+ico('edit')+' تعديل الجلسة</button>':'')+(x.IsDraft?'<button class="btn sm sec" data-act="recResume" data-v="'+esc(x.SessionID)+'" data-p="'+esc(x.ProjectID)+'">استكمال الجلسة</button>':'')+'</div></div></div>'}).join('')+'<div style="height:60px"></div>';}
-function vRecBar(){if(!S.rec||!S.rec.list||!S.rec.list.length)return '';var n=recSelIds().length;
+function vRecBar(){if(!S.rec||S.rec.scope!==recScope()||!S.rec.list||!S.rec.list.length)return '';var n=recSelIds().length;
   return '<div class="recbar"><button class="btn" data-act="recPrint"'+(n?'':' disabled')+'>اطبع المحدد ('+n+')</button><button class="btn sec" data-act="recAll">حدد كل الظاهر</button>'+(n?'<button class="btn sec" data-act="recNone">إلغاء التحديد</button>':'')+'<span class="grow sm mut cnt">حدد جلسة أو أكثر لطباعتها معًا، وتبدأ كل جلسة في صفحة مستقلة.</span></div>';}
 /* ============================================================ problem reports: the «الإبلاغ عن مشكلة» button on every page → «البلاغات» in the advanced mode */
 var RP={draft:{},errs:[],errAt:0,kind:'',sending:false,list:null,counts:null,f:'',lastId:null,fresh:0,timer:null,replyAt:''};
@@ -1477,7 +1482,7 @@ function rpSet(id,st){var t=document.getElementById('rpR_'+id),o={id:id};if(t)o.
 /* ============================================================ print requests: «احفظ وأرسل طلب طباعة» on a mentor's phone → this list on «السجلات» */
 var PR={list:null,done:[],seen:null,busy:{},timer:null};
 function prAuto(){return lsGet('athar_prauto')==='1';}
-function prPoll(){if(!window.ATHAR_API&&!window.LocalAPI)return;if(!PR.timer)PR.timer=setInterval(function(){if(S.view==='records'){prFetch();onFetch();}},20000);prFetch();}
+function prPoll(){if(!window.ATHAR_API&&!window.LocalAPI)return;if(!PR.timer)PR.timer=setInterval(function(){if(S.view==='records'&&S.mode==='adv'){prFetch();onFetch();}},20000);prFetch();}
 function prFetch(){if(PR.loading)return;PR.loading=true;call('printRequests').then(function(r){PR.loading=false;var fresh=[];
   if(PR.seen)r.pending.forEach(function(x){if(!PR.seen[x.id])fresh.push(x)});PR.seen=PR.seen||{};r.pending.forEach(function(x){PR.seen[x.id]=1});
   PR.list=r.pending;PR.done=r.done;if(S.view==='records')softRender();

@@ -285,5 +285,7 @@ let cErr = ''; try { run(`apiDeleteProject({ projectId: '${pidDel}', confirm: 'n
 ok(/اكتب كود/.test(cErr), 'delete needs the code typed again');
 const pmD = run(`apiDeleteProject({ projectId: '${pidDel}', confirm: '${pidDel}' })`);
 ok(pmD.rows > 0 && run(`DB_TABLES.filter(function(t){return SCHEMA[t].indexOf('ProjectID')>=0 && t!=='DB_SessionHistory'}).every(function(t){return DB.all(t).every(function(r){return r.ProjectID!=='${pidDel}'})})`), 'delete removes the project and everything recorded for it');
+const rAll = run(`apiListSessions({includeTest:true})`), rM = rAll[0].MentorID, rOwn = run(`apiListSessions({includeTest:true, mentorId:'${rM}'})`);
+ok(rOwn.length === rAll.filter(x => x.MentorID === rM).length && rOwn.every(x => x.MentorID === rM), 'records: a mentor gets only own sessions');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

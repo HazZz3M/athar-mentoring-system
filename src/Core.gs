@@ -2363,7 +2363,8 @@ function apiListSessions(opts) {
   var projects = index_(DB.all('DB_Projects'), 'ProjectID'), mentors = index_(DB.all('DB_Mentors'), 'MentorID');
   var tasks = group_(DB.all('DB_TaskAssignments'), 'SessionID'), all = DB.all('DB_Sessions');
   return all.filter(function (s) {
-    return (s.Status === C.SES_SAVED || s.Status === C.SES_DRAFT) && (opts.includeTest || s.DataType !== C.TEST);
+    return (s.Status === C.SES_SAVED || s.Status === C.SES_DRAFT) && (opts.includeTest || s.DataType !== C.TEST) &&
+      (!opts.mentorId || s.MentorID === opts.mentorId);
   }).map(function (s) {
     var draft = s.Status === C.SES_DRAFT, dj = {};
     if (draft) { try { dj = s.DraftJSON ? JSON.parse(s.DraftJSON) : {}; } catch (e) { dj = {}; } }

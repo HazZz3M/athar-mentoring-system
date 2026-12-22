@@ -117,6 +117,7 @@ function api(fn, argsJson) {
     ext.reportProblem = apiReportProblem; ext.myReports = apiMyReports; ext.reports = apiReports; ext.reportsCount = apiReportsCount; ext.reportUpdate = apiReportUpdate;
     ext.coachLogin = apiCoachLogin; ext.coachSetPassword = apiCoachSetPassword; ext.baselineSheetRows = baselineSheetRows_;
     ext.repLogin = apiRepLogin; ext.repSetPassword = apiRepSetPassword;
+    ext.uxTrack = apiUxTrack; ext.feedback = apiFeedback;
     COACH_ = coachFromToken_();
     if (['coachHome', 'coachProject', 'coachSaveVisit'].indexOf(fn) >= 0 && !COACH_)
       throw Object.assign(AppError('سجّل الدخول ككوتش من تاني.'), { details: ['COACH_AUTH'] });
@@ -370,6 +371,33 @@ function moveProjectsFromDialog(projectIds, mentorId) {
   try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); }
   return r;
 }
+
+/* ------------------------------------------------------------------ where people stop: step counts per month */
+/** The page sends «area:step» names (opened a step, saved…); kept as counts per month in one setting, never per person. */
+function apiUxTrack(q) {
+  q = (q || []).slice(0, 60).map(function (x) { return String(x).slice(0, 40); }).filter(function (x) { return /^[a-z0-9]+:[a-z0-9_]+$/i.test(x); });
+  if (!q.length) return true;
+  var P = PropertiesService.getScriptProperties(), k = 'UX:' + DB.today().slice(0, 7), o = {};
+  try { o = JSON.parse(P.getProperty(k) || '{}'); } catch (e) { o = {}; }
+  q.forEach(function (x) { o[x] = (o[x] || 0) + 1; });
+  P.setProperty(k, JSON.stringify(o));
+  return true;
+}
+function uxStats_(month) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('UX:' + month) || '{}'); } catch (e) { return {}; } }
+/* ------------------------------------------------------------------ the users' monthly opinion (3 questions) */
+function apiFeedback(o) {
+  o = o || {};
+  var ease = Math.round(Number(o.ease)), speed = Math.round(Number(o.speed));
+  if (!(ease >= 1 && ease <= 5) || !(speed >= 1 && speed <= 5)) throw AppError('اختار رقم من 1 لـ 5');
+  var P = PropertiesService.getScriptProperties(), k = 'FB:' + DB.today().slice(0, 7), L = [];
+  try { L = JSON.parse(P.getProperty(k) || '[]'); } catch (e) { L = []; }
+  var who = String(REQUEST_USER_ || '').slice(0, 80) || 'مستخدم';
+  L = L.filter(function (x) { return x.who !== who; });   // one answer per person per month (the latest)
+  L.push({ who: who, role: String(o.role || '').slice(0, 20), ease: ease, speed: speed, note: String(o.note || '').slice(0, 500), at: DB.now() });
+  P.setProperty(k, JSON.stringify(L.slice(-200)));
+  return true;
+}
+function feedbackOf_(month) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('FB:' + month) || '[]'); } catch (e) { return []; } }
 
 /* ------------------------------------------------------------------ advanced mode password */
 var ADV_DEFAULT_HASH_ = 'bb99054614e24abf17fd8b0374e47f03a63b1cc441b2a8e95847e9b0d0a478a1';

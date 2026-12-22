@@ -8,7 +8,7 @@ const { apiUrl, redirectTo, forwardToNewHome } = JSON.parse(fs.readFileSync(path
 if (redirectTo) {
   const build = String(process.env.GITHUB_SHA || Date.now()).slice(0, 12);
   const to = JSON.stringify(redirectTo);
-  const stub = '<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>متابعة المنتورينج</title>' +
+  const stub = '<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>جذور النمو — Roots For Growth</title>' +
     '<meta name="robots" content="noindex"><script>location.replace(' + to + '+location.search+location.hash);</script></head>' +
     '<body style="font-family:Tahoma,Arial;text-align:center;padding:40px">انتقل الموقع إلى <a href=' + to + '>' + redirectTo + '</a></body></html>';
   fs.mkdirSync(out, { recursive: true });

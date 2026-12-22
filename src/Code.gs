@@ -113,7 +113,7 @@ function api(fn, argsJson) {
       reloadLibrary: function () { invalidateLibCache_(); if (supaProps_().mode === 'live') { var n = DB_TABLES.length; apiSupaImport({ from: n, count: LIB_TABLES.length, force: true }); return 'supabase'; } return libVersion_(); },
       // only ever sets a session's mentor to its project's current mentor
       alignSessionMentors: function (ids) { var r = apiAlignSessionMentors(ids); try { refreshCoordinatorSheets_(); } catch (e) { console.error(e); } return r; } };
-    ext.advLogin = apiAdvLogin; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger; ext.supaWho = function () { var o = { effective: '', scopes: '' }; try { o.effective = Session.getEffectiveUser().getEmail(); } catch (e) { o.effective = 'ERR ' + e.message; } try { o.auth = String(ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus()); } catch (e) { o.auth = 'ERR ' + e.message; } return o; };
+    ext.advLogin = apiAdvLogin; ext.requestPrint = apiRequestPrint; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger; ext.supaWho = function () { var o = { effective: '', scopes: '' }; try { o.effective = Session.getEffectiveUser().getEmail(); } catch (e) { o.effective = 'ERR ' + e.message; } try { o.auth = String(ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus()); } catch (e) { o.auth = 'ERR ' + e.message; } return o; };
     ext.reportProblem = apiReportProblem; ext.myReports = apiMyReports; ext.reports = apiReports; ext.reportsCount = apiReportsCount; ext.reportUpdate = apiReportUpdate;
     ext.coachLogin = apiCoachLogin; ext.coachSetPassword = apiCoachSetPassword; ext.baselineSheetRows = baselineSheetRows_;
     COACH_ = coachFromToken_();
@@ -470,6 +470,14 @@ function printRows_() {
     return { row: i + 2, id: r[0], sid: r[1], owner: r[2], no: r[3], mentor: r[4], at: r[5], by: r[6], status: r[7], printedAt: r[8], printedBy: r[9] }; });
 }
 /** Waiting requests (oldest first) and the last ones printed today. */
+/** «طلب طباعة» for a session already saved (the save itself no longer sends one). */
+function apiRequestPrint(sid) {
+  var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sid; })[0];
+  if (!s) throw AppError('الجلسة غير موجودة');
+  if (s.Status !== C.SES_SAVED) throw AppError('احفظ الجلسة الأول، وبعدين اطلب طباعتها');
+  addPrintRequest_(sid);
+  return { ok: true };
+}
 function apiPrintRequests() {
   var rows = printRows_(), today = DB.today();
   return { pending: rows.filter(function (r) { return r.status === 'جديد'; }),

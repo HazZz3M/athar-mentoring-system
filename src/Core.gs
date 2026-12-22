@@ -733,13 +733,16 @@ function apiCoachSaveVisit(o) {
     nums = (o.numbers || []).filter(function (n) { return str_(n.value) !== '' || str_(n.note); });
   tasks.forEach(function (t) { if (str_(t.status) && C.COACH_TASK.indexOf(str_(t.status)) < 0) throw AppError('حالة مهمة غير معروفة'); });
   routines.forEach(function (r) { if (str_(r.status) && C.COACH_ROUTINE.indexOf(str_(r.status)) < 0) throw AppError('حالة روتين غير معروفة'); });
+  var isReport = o.kind === 'تقرير';
+  if (isReport && !str_(o.summary)) throw AppError('اكتب التقرير');
   if (!tasks.length && !routines.length && !nums.length && !str_(o.summary)) throw AppError('الزيارة فاضية — سجّل حاجة واحدة على الأقل');
   return DB.withLock(function () {
     var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === o.projectId; })[0], now = DB.now();
     var asg = index_(DB.all('DB_TaskAssignments').filter(function (a) { return a.ProjectID === p.ProjectID; }), 'AssignmentID');
     var ras = index_(DB.all('DB_RoutineAssignments').filter(function (r) { return r.ProjectID === p.ProjectID; }), 'RAID'), L = lib_();
     var v = { VisitID: nextId_('DB_CoachVisits', 'VisitID', 'CV-', 5)(), CoachID: c.CoachID, ProjectID: p.ProjectID, MentorID: p.MentorID, VisitDate: date, Summary: str_(o.summary), NextStep: str_(o.nextStep),
-      TasksChecked: tasks.length, RoutinesChecked: routines.length, NumbersChecked: nums.length, DataType: p.DataType, CreatedAt: now, UpdatedAt: now };
+      TasksChecked: tasks.length, RoutinesChecked: routines.length, NumbersChecked: nums.length, DataType: p.DataType, CreatedAt: now, UpdatedAt: now,
+      VisitType: isReport ? 'تقرير' : 'زيارة', Title: str_(o.title) };
     var gen = nextId_('DB_CoachChecks', 'CheckID', 'CK-', 6), rows = [];
     tasks.forEach(function (t) { var a = asg[t.id]; if (!a) throw AppError('مهمة غير موجودة'); rows.push({ CheckID: gen(), VisitID: v.VisitID, ProjectID: p.ProjectID, CoachID: c.CoachID, Kind: 'مهمة', RefID: a.AssignmentID, RefName: a.TaskName, Status: str_(t.status), Value: '', Note: str_(t.note), DataType: p.DataType, CreatedAt: now }); });
     routines.forEach(function (r) { var a = ras[r.id]; if (!a) throw AppError('روتين غير موجود'); rows.push({ CheckID: gen(), VisitID: v.VisitID, ProjectID: p.ProjectID, CoachID: c.CoachID, Kind: 'روتين', RefID: a.RAID, RefName: a.RoutineName, Status: str_(r.status), Value: '', Note: str_(r.note), DataType: p.DataType, CreatedAt: now }); });
@@ -748,7 +751,7 @@ function apiCoachSaveVisit(o) {
     DB.insert('DB_CoachVisits', [v]);
     if (rows.length) DB.insert('DB_CoachChecks', rows);
     var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
-    DB.insert('DB_SessionHistory', [log_(lg, p.ProjectID, '', 'زيارة كوتش', 'CoachVisit', v.VisitID, c.CoachName + ' — ' + date, p.DataType)]);
+    DB.insert('DB_SessionHistory', [log_(lg, p.ProjectID, '', isReport ? 'تقرير كوتش' : 'زيارة كوتش', 'CoachVisit', v.VisitID, c.CoachName + ' — ' + date + (str_(o.title) ? ' — ' + str_(o.title) : ''), p.DataType)]);
     return coachVisits_(p.ProjectID);
   });
 }

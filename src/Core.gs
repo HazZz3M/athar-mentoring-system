@@ -919,12 +919,106 @@ function apiReportsOverview(opts) {
     });
   });
   feed.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+  // a period (from–to) and the same length just before it: sessions, tasks done, coach visits, sessions with numbers, comments
+  var period = null;
+  if (isDate_(opts.from) && isDate_(opts.to) && opts.from <= opts.to) {
+    var len = Math.round((Date.parse(opts.to) - Date.parse(opts.from)) / 864e5) + 1, pTo = dAdd_(opts.from, -1), pFrom = dAdd_(opts.from, -len);
+    var allSes = DB.all('DB_Sessions').filter(function (s) { return s.Status === C.SES_SAVED && inP[s.ProjectID]; }), kvs = {};
+    DB.all('DB_KPIValues').forEach(function (v) { if (str_(v.Value) !== '') kvs[v.ProjectID + '#' + v.SessionNo] = 1; });
+    var rvs = DB.all('DB_TaskReviews').filter(function (r) { return inP[r.ProjectID] && r.Status === 'مكتملة'; }), vis2 = DB.all('DB_CoachVisits').filter(function (v) { return inP[v.ProjectID]; });
+    var cnt = function (f, t) {
+      var ss = allSes.filter(function (s) { return str_(s.SessionDate) >= f && str_(s.SessionDate) <= t; });
+      return { sessions: ss.length, projects: Object.keys(index_(ss, 'ProjectID')).length, withNumbers: ss.filter(function (s) { return kvs[s.ProjectID + '#' + s.SessionNo]; }).length,
+        withOpinion: ss.filter(function (s) { return str_(s.MentorSummary).length >= 10; }).length,
+        tasksDone: rvs.filter(function (r) { return str_(r.ReviewDate) >= f && str_(r.ReviewDate) <= t; }).length,
+        visits: vis2.filter(function (v) { return str_(v.VisitDate) >= f && str_(v.VisitDate) <= t; }).length };
+    };
+    period = { from: opts.from, to: opts.to, prevFrom: pFrom, prevTo: pTo, now: cnt(opts.from, opts.to), prev: cnt(pFrom, pTo) };
+    feed = feed.filter(function (f) { return str_(f.date) >= opts.from && str_(f.date) <= opts.to; });
+  }
   var sum = function (k) { return projects.reduce(function (t, x) { return t + (x[k] || 0); }, 0); };
-  return { today: DB.today(), projects: projects, feed: feed.slice(0, 1500), feedTotal: feed.length,
+  return { today: DB.today(), period: period, projects: projects, feed: feed.slice(0, 1500), feedTotal: feed.length,
     totals: { projects: projects.length, sessions: sum('Sessions'), tasks: sum('Tasks'), done: sum('TasksDone'), open: sum('TasksOpen'), visits: sum('Visits'), reports: sum('Reports'), links: sum('Links'),
       withBaseline: projects.filter(function (x) { return x.Revenue !== null; }).length, noSession: projects.filter(function (x) { return !x.Sessions; }).length },
     mentors: DB.all('DB_Mentors').filter(function (m) { return m.DataType !== C.TEST; }).map(function (m) { return { MentorID: m.MentorID, MentorName: m.MentorName }; }),
     coaches: DB.all('DB_Coaches').filter(function (c) { return c.Active !== C.NO; }).map(function (c) { return { CoachID: c.CoachID, CoachName: c.CoachName }; }) };
+}
+
+/* ------------------------------------------------------------------ where people stop: step counts per month */
+/** The page sends «area:step» names (opened a step, saved…); kept as counts per month in one setting, never per person. */
+function apiUxTrack(q) {
+  q = (q || []).slice(0, 60).map(function (x) { return String(x).slice(0, 40); }).filter(function (x) { return /^[a-z0-9]+:[a-z0-9_]+$/i.test(x); });
+  if (!q.length) return true;
+  var P = PropertiesService.getScriptProperties(), k = 'UX:' + DB.today().slice(0, 7), o = {};
+  try { o = JSON.parse(P.getProperty(k) || '{}'); } catch (e) { o = {}; }
+  q.forEach(function (x) { o[x] = (o[x] || 0) + 1; });
+  P.setProperty(k, JSON.stringify(o));
+  return true;
+}
+function uxStats_(month) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('UX:' + month) || '{}'); } catch (e) { return {}; } }
+/* ------------------------------------------------------------------ the users' monthly opinion (3 questions) */
+function apiFeedback(o) {
+  o = o || {};
+  var ease = Math.round(Number(o.ease)), speed = Math.round(Number(o.speed));
+  if (!(ease >= 1 && ease <= 5) || !(speed >= 1 && speed <= 5)) throw AppError('اختار رقم من 1 لـ 5');
+  var P = PropertiesService.getScriptProperties(), k = 'FB:' + DB.today().slice(0, 7), L = [];
+  try { L = JSON.parse(P.getProperty(k) || '[]'); } catch (e) { L = []; }
+  var who = String((typeof REQUEST_USER_ !== 'undefined' && REQUEST_USER_) || '').slice(0, 80) || 'مستخدم';
+  L = L.filter(function (x) { return x.who !== who; });   // one answer per person per month (the latest)
+  L.push({ who: who, role: String(o.role || '').slice(0, 20), ease: ease, speed: speed, note: String(o.note || '').slice(0, 500), at: DB.now() });
+  P.setProperty(k, JSON.stringify(L.slice(-200)));
+  return true;
+}
+function feedbackOf_(month) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('FB:' + month) || '[]'); } catch (e) { return []; } }
+
+/* ------------------------------------------------------------------ «النهارده»: what needs the coordinator today */
+/**
+ * Open sessions (with their age), projects without a session for 14 days, projects with more than one coach, coaches
+ * without a visit this week, the last moves between mentors (with the mentor to move back to), and the experience
+ * indicators of the improvement plan. Read only.
+ */
+function apiToday() {
+  var today = DB.today(), mentors = index_(DB.all('DB_Mentors'), 'MentorID'), coaches = index_(DB.all('DB_Coaches'), 'CoachID');
+  var P = DB.all('DB_Projects').filter(function (p) { return p.DataType !== C.TEST; }), inP = index_(P, 'ProjectID');
+  var days = function (d) { return d ? Math.round((Date.parse(today) - Date.parse(String(d).slice(0, 10))) / 864e5) : null; };
+  var S = DB.all('DB_Sessions').filter(function (s) { return inP[s.ProjectID]; }), byP = group_(S, 'ProjectID');
+  var mName = function (id) { return (mentors[id] || {}).MentorName || ''; };
+  var drafts = S.filter(function (s) { return s.Status === C.SES_DRAFT; }).map(function (s) { var p = inP[s.ProjectID];
+    return { SessionID: s.SessionID, ProjectID: s.ProjectID, Owner: str_(p.OwnerName || p.ProjectName), SessionNo: s.SessionNo, MentorID: s.MentorID, MentorName: mName(s.MentorID), Date: str_(s.SessionDate), Days: days(s.SessionDate) || 0 }; })
+    .sort(function (a, b) { return b.Days - a.Days; });
+  var stale = P.filter(function (p) { return str_(p.Status || C.ACTIVE || 'نشط') !== 'متوقف' && str_(p.Status) !== 'منتهي'; }).map(function (p) {
+    var ss = (byP[p.ProjectID] || []), saved = ss.filter(function (s) { return s.Status === C.SES_SAVED; }).sort(function (a, b) { return String(a.SessionDate).localeCompare(String(b.SessionDate)); });
+    var last = saved[saved.length - 1], d = last ? days(last.SessionDate) : null;
+    return { ProjectID: p.ProjectID, Owner: str_(p.OwnerName || p.ProjectName), MentorName: mName(p.MentorID), Last: last ? str_(last.SessionDate) : '', Days: d, Draft: ss.some(function (s) { return s.Status === C.SES_DRAFT; }) };
+  }).filter(function (x) { return !x.Draft && (x.Days === null || x.Days >= 14); }).sort(function (a, b) { return (b.Days === null ? 9999 : b.Days) - (a.Days === null ? 9999 : a.Days); });
+  var multi = P.filter(function (p) { return ids_(p.CoachIDs).length > 1; }).map(function (p) { return { ProjectID: p.ProjectID, Owner: str_(p.OwnerName || p.ProjectName), Coaches: ids_(p.CoachIDs).map(function (id) { return { CoachID: id, CoachName: (coaches[id] || {}).CoachName || id }; }) }; });
+  var visits = DB.all('DB_CoachVisits'), wk = dAdd_(today, -6);
+  var coachRows = DB.all('DB_Coaches').filter(function (c) { return c.Active !== C.NO; }).map(function (c) {
+    var mine = visits.filter(function (v) { return v.CoachID === c.CoachID; }), last = mine.map(function (v) { return str_(v.VisitDate); }).sort().pop() || '';
+    return { CoachID: c.CoachID, CoachName: c.CoachName, Projects: P.filter(function (p) { return ids_(p.CoachIDs).indexOf(c.CoachID) >= 0; }).length, Week: mine.filter(function (v) { return str_(v.VisitDate) >= wk; }).length, Total: mine.length, Last: last, HasPassword: !!str_(c.PwHash) };
+  }).sort(function (a, b) { return a.Week - b.Week || a.Total - b.Total; });
+  var H = DB.all('DB_SessionHistory'), since14 = dAdd_(today, -14), since30 = dAdd_(today, -30);
+  var byName = {}; Object.keys(mentors).forEach(function (id) { byName[str_(mentors[id].MentorName)] = id; });
+  var moves = H.filter(function (h) { return h.Action === 'نقل المشروع لمنتور آخر' && str_(h.Timestamp).slice(0, 10) >= since14 && inP[h.ProjectID]; })
+    .sort(function (a, b) { return String(b.Timestamp).localeCompare(String(a.Timestamp)); }).slice(0, 40).map(function (h) {
+      var m = /^من (.+?) إلى (.+)$/.exec(str_(h.Details)) || [], from = m[1] ? byName[m[1]] || '' : '', to = m[2] ? byName[m[2]] || '' : '', p = inP[h.ProjectID];
+      return { ProjectID: h.ProjectID, Owner: str_(p.OwnerName || p.ProjectName), At: str_(h.Timestamp), FromID: from, FromName: m[1] || '', ToName: m[2] || '', Now: mName(p.MentorID), CanUndo: !!from && p.MentorID === to && from !== p.MentorID }; });
+  // the plan's indicators (last 30 days where it says so)
+  var saved30 = S.filter(function (s) { return s.Status === C.SES_SAVED && str_(s.SessionDate) >= since30; }), n30 = saved30.length || 1;
+  var kv = {}; DB.all('DB_KPIValues').forEach(function (v) { if (str_(v.Value) !== '') kv[v.ProjectID + '#' + v.SessionNo] = 1; });
+  var starts = {}, ends = {}; H.forEach(function (h) { if (!h.SessionID || str_(h.Timestamp).slice(0, 10) < since30) return; if (h.Action === 'بدء جلسة' && !starts[h.SessionID]) starts[h.SessionID] = h.Timestamp; if (h.Action === 'حفظ جلسة' && !ends[h.SessionID]) ends[h.SessionID] = h.Timestamp; });
+  var mins = Object.keys(ends).filter(function (k) { return starts[k] && ends[k] >= starts[k]; }).map(function (k) { return (Date.parse(String(ends[k]).replace(' ', 'T')) - Date.parse(String(starts[k]).replace(' ', 'T'))) / 60000; }).filter(function (x) { return x >= 0 && x < 24 * 60; }).sort(function (a, b) { return a - b; });
+  var fb = feedbackOf_(today.slice(0, 7)), avg = function (k) { return fb.length ? Math.round(fb.reduce(function (t, x) { return t + x[k]; }, 0) / fb.length * 10) / 10 : null; };
+  var ind = {
+    openOverDay: drafts.filter(function (d) { return d.Days >= 1; }).length,
+    medianMinutes: mins.length ? Math.round(mins[Math.floor(mins.length / 2)]) : null,
+    opinionPct: Math.round(saved30.filter(function (s) { return str_(s.MentorSummary).length >= 10; }).length / n30 * 100),
+    kpiPct: Math.round(saved30.filter(function (s) { return kv[s.ProjectID + '#' + s.SessionNo]; }).length / n30 * 100),
+    mentorChanges30: H.filter(function (h) { return h.Action === 'تغيير منتور الجلسة' && str_(h.Timestamp).slice(0, 10) >= since30; }).length,
+    coachesActive: coachRows.filter(function (c) { return c.Week > 0; }).length, coachesAll: coachRows.length,
+    satisfaction: avg('ease'), speed: avg('speed'), answers: fb.length, sessions30: saved30.length };
+  var newReports = 0; try { newReports = reportRows_().filter(function (r) { return r.Status === 'جديد'; }).length; } catch (e) { newReports = 0; }
+  return { today: today, drafts: drafts, stale: stale, multi: multi, coaches: coachRows, moves: moves, indicators: ind, feedback: fb.slice(-30).reverse(), ux: uxStats_(today.slice(0, 7)), newReports: newReports };
 }
 
 function apiStartSession(projectId, mentorId, sessionDate) {
@@ -2168,7 +2262,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

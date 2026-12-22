@@ -228,6 +228,19 @@ ok(ro.projects.length === run(`DB.all('DB_Projects').length`) && ro.totals.sessi
 const roP = ro.projects.filter(p => p.kpis.length)[0];
 ok(!roP || roP.kpis[0].Values.length >= 0, 'indicators listed per project');
 ok(ro.feed.every((f, i) => i === 0 || String(ro.feed[i - 1].date) >= String(f.date)), 'feed newest first');
+console.log('== UX plan: today, period, step counts, opinion');
+run(`var __P = {}; var PropertiesService = { getScriptProperties: function () { return { getProperty: function (k) { return __P[k] === undefined ? null : __P[k]; }, setProperty: function (k, v) { __P[k] = String(v); } }; } };`);
+const td = run(`apiToday()`);
+ok(Array.isArray(td.drafts) && Array.isArray(td.stale) && td.indicators && typeof td.indicators.opinionPct === 'number', 'today: open sessions, stale projects, indicators');
+const per = run(`apiReportsOverview({ includeTest: true, from: '2020-01-01', to: DB.today() })`);
+ok(per.period && per.period.now.sessions >= 1 && per.period.prev, 'reports: a period compared with the one before');
+run(`apiUxTrack(['ss:open','ss:s2','ss:open','bad key!'])`);
+const ux = run(`uxStats_(DB.today().slice(0,7))`);
+ok(ux['ss:open'] === 2 && ux['ss:s2'] === 1 && !ux['bad key!'], 'step counts per month');
+run(`apiFeedback({ role: 'منتور', ease: 4, speed: 5, note: 'تمام' })`);
+ok(run(`feedbackOf_(DB.today().slice(0,7))`).length === 1, 'monthly opinion kept');
+let fbErr = ''; try { run(`apiFeedback({ ease: 9, speed: 1 })`); } catch (e) { fbErr = String(e.message || e); }
+ok(/1 لـ 5/.test(fbErr), 'opinion out of range refused');
 console.log('== Project management');
 const pm0 = run(`apiCreateProject({ ProjectID: 'AS2-990', ProjectName: 'مشروع إدارة', OwnerName: 'تجربة إدارة', BusinessType: 'خياطة', MentorID: DB.all('DB_Mentors')[0].MentorID, Round: 'R9' })`);
 ok(pm0.ProjectID === 'R4G_AS2-990', 'create with a typed code');

@@ -375,7 +375,9 @@ function apiGetJourney(projectId) {
   p.CoachNames = ids_(p.CoachIDs).map(function (x) { return (coachIx[x] || {}).CoachName || x; }).join('، ');
   stats.stableRoutines = ras.filter(function (r) { return r.stable && r.Status === C.RS_ACTIVE; }).length;
   var base = DB.all('DB_ProjectBaseline').filter(function (b) { return b.ProjectID === projectId; })[0] || null;
-  return { project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, stats: stats, evidence: evid,
+  // the six basic numbers as the mentor found them, one row per saved session (the survey's own are in baseline)
+  var numbers = DB.all('DB_ProjectNumbers').filter(function (n) { return n.ProjectID === projectId; }).sort(function (a, b) { return a.SessionNo - b.SessionNo; });
+  return { project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, numbers: numbers, stats: stats, evidence: evid,
     baseline: base, profileNow: latestProfile_(projectId), profileAspects: C.PROFILE, chainRoles: C.CHAIN_ROLES, chainRoleInfo: C.CHAIN_ROLE_INFO, baselineFields: C.BASELINE_EDIT.map(function (k) { return [k, SCHEMA_LABELS.DB_ProjectBaseline[SCHEMA.DB_ProjectBaseline.indexOf(k)], NUMBER_FIELDS.indexOf(k) >= 0]; }) };
 }
 
@@ -1298,6 +1300,23 @@ function apiFinalizeOrEdit(sessionId, P) {
   if (s && s.Status === C.SES_SAVED && !reopenCheck_(s)) apiReopenSession(sessionId);
   return apiFinalizeSession(sessionId, P);
 }
+/** The six basic numbers every session records, and the indicator each of the first ones feeds (so nobody types it twice). */
+C.BASIC_NUMBERS = ['MonthRevenue', 'MonthExpenses', 'MonthProfit', 'AssetsValue', 'StockValue', 'Workers'];
+C.NUMBER_KPI = { MonthRevenue: 'GR02', MonthProfit: 'GR03', Workers: 'OG01' };
+function projectNumbers_(P) {
+  if (!P.numbers || typeof P.numbers !== 'object') return null;
+  var o = {}, any = false;
+  C.BASIC_NUMBERS.forEach(function (k) { o[k] = num_(P.numbers[k]); if (o[k] !== null) any = true; });
+  if (o.MonthRevenue !== null && o.MonthExpenses !== null) o.MonthProfit = o.MonthRevenue - o.MonthExpenses;
+  if (!any) return null;
+  Object.keys(C.NUMBER_KPI).forEach(function (k) {
+    var id = C.NUMBER_KPI[k]; if (o[k] === null || !lib_().kpi[id]) return;
+    P.kpiValues = (P.kpiValues || []).filter(function (x) { return x.KPIID !== id; }).concat([{ KPIID: id, Value: o[k], Source: 'رصد المنتور' }]);
+    P.stopKPIs = (P.stopKPIs || []).filter(function (x) { return x !== id; });
+    P.onKPIs = (P.onKPIs || []).concat([id]);
+  });
+  return o;
+}
 function apiFinalizeSession(sessionId, P) {
   return DB.withLock(function () {
     var L = lib_();
@@ -1307,6 +1326,7 @@ function apiFinalizeSession(sessionId, P) {
     P = P || {};
     P.sessionDate = isDate_(P.sessionDate) ? P.sessionDate : s.SessionDate;
     if (P.sessionDate !== s.SessionDate) { s.SessionDate = P.sessionDate; s.PlanStart = P.sessionDate; }
+    var numRow = projectNumbers_(P);   // also passes revenue, profit and workers on to the indicators
     var ctx = sessionContext_(s);
     normalizeSimple_(ctx, P);
     var errs = validateFinalize_(ctx, P);
@@ -1400,6 +1420,8 @@ function apiFinalizeSession(sessionId, P) {
     (P.stopKPIs || []).forEach(function (kid) {
       pkExisting.filter(function (k) { return k.KPIID === kid && k.Active !== C.NO; }).forEach(function (k) { pkUpdates.push([k.PKID, { Active: C.NO }]); });
     });
+    // one of the basic numbers that had been stopped as an indicator is followed again
+    if (numRow) (P.onKPIs || []).forEach(function (kid) { pkExisting.filter(function (k) { return k.KPIID === kid && k.Active === C.NO; }).forEach(function (k) { pkUpdates.push([k.PKID, { Active: C.YES }]); }); });
     (P.newProjectKPIs || []).forEach(function (k) {
       if (L.kpi[k.KPIID] && pkIds.indexOf(k.KPIID) < 0) { pkIds.push(k.KPIID);
         pkRows.push({ PKID: gPK(), ProjectID: p.ProjectID, KPIID: k.KPIID, BaselineValue: num_(k.BaselineValue), TargetValue: num_(k.TargetValue),
@@ -1415,6 +1437,9 @@ function apiFinalizeSession(sessionId, P) {
         Value: kvVal(k), Source: str_(k.Source) || 'سجل المشروع', Note: str_(k.Note), AreaID: (L.kpi[k.KPIID] || {}).AreaID,
         MentorID: s.MentorID, Round: s.Round, DataType: dt, CreatedAt: now };
     });
+
+    var nbRows = numRow ? [Object.assign({ NumID: nextId_('DB_ProjectNumbers', 'NumID', 'NB-', 5)(), ProjectID: p.ProjectID, SessionID: s.SessionID, SessionNo: s.SessionNo, SessionDate: date,
+      MentorID: s.MentorID, DataType: dt, CreatedAt: now }, numRow)] : [];
 
     // 4) diagnosis
     var D = P.diagnosis;
@@ -1487,7 +1512,7 @@ function apiFinalizeSession(sessionId, P) {
       ins: { DB_TaskReviews: ['ReviewID', idsOf(reviews, 'ReviewID')], DB_TaskAssignments: ['AssignmentID', idsOf(newAsg, 'AssignmentID')],
         DB_RoutineOccurrences: ['OccurrenceID', idsOf(occRows, 'OccurrenceID')], DB_RoutineAssignments: ['RAID', idsOf(raRows, 'RAID')],
         DB_ProjectKPIs: ['PKID', idsOf(pkRows, 'PKID')], DB_KPIValues: ['ValueID', idsOf(kvRows, 'ValueID')], DB_Diagnoses: ['DiagnosisID', idsOf(dxRows, 'DiagnosisID')],
-        DB_Evidence: ['EvidenceID', idsOf(evidence, 'EvidenceID')], DB_ProjectProfiles: ['ProfileID', []] } };
+        DB_Evidence: ['EvidenceID', idsOf(evidence, 'EvidenceID')], DB_ProjectProfiles: ['ProfileID', []], DB_ProjectNumbers: ['NumID', idsOf(nbRows, 'NumID')] } };
     undo.ses.DraftJSON = s.DraftJSON || '';
     var draftJson = typeof P.draftJSON === 'string' && P.draftJSON.length < 45000 ? P.draftJSON : '';
 
@@ -1501,6 +1526,7 @@ function apiFinalizeSession(sessionId, P) {
     pkUpdates.forEach(function (u) { DB.update('DB_ProjectKPIs', 'PKID', u[0], u[1]); });
     if (pkRows.length) DB.insert('DB_ProjectKPIs', pkRows);
     if (kvRows.length) DB.insert('DB_KPIValues', kvRows);
+    if (nbRows.length) DB.insert('DB_ProjectNumbers', nbRows);
     if (dxRows.length) DB.insert('DB_Diagnoses', dxRows);
     if (evidence.length) DB.insert('DB_Evidence', evidence);
     // project description: a new snapshot whenever something in it changed (always in the first session)
@@ -1574,7 +1600,7 @@ function alignSessionMentors_(sessionIds) {
   if (!out.length) return out;
   [['DB_Sessions', 'SessionID', 'SessionID'], ['DB_TaskAssignments', 'AssignmentID', 'SessionID'], ['DB_TaskReviews', 'ReviewID', 'SessionID'],
    ['DB_RoutineAssignments', 'RAID', 'StartSessionID'], ['DB_RoutineOccurrences', 'OccurrenceID', 'SessionID'], ['DB_KPIValues', 'ValueID', 'SessionID'],
-   ['DB_ProjectProfiles', 'ProfileID', 'SessionID'], ['DB_Diagnoses', 'DiagnosisID', 'SessionID']].forEach(function (t) {
+   ['DB_ProjectProfiles', 'ProfileID', 'SessionID'], ['DB_ProjectNumbers', 'NumID', 'SessionID'], ['DB_Diagnoses', 'DiagnosisID', 'SessionID']].forEach(function (t) {
     if (SCHEMA[t[0]].indexOf('MentorID') < 0) return;
     DB.all(t[0]).forEach(function (r) {
       var to = target[r[t[2]]];
@@ -1751,7 +1777,7 @@ function apiReopenSession(sessionId) {
       var by = function (t, k, f) { return [k, DB.all(t).filter(function (r) { return r[f || 'SessionID'] === s.SessionID; }).map(function (r) { return r[k]; })]; };
       undo = { asg: [], ra: [], ses: {}, ins: { DB_TaskAssignments: by('DB_TaskAssignments', 'AssignmentID'), DB_RoutineAssignments: by('DB_RoutineAssignments', 'RAID', 'StartSessionID'),
         DB_KPIValues: by('DB_KPIValues', 'ValueID'), DB_Diagnoses: by('DB_Diagnoses', 'DiagnosisID'), DB_Evidence: by('DB_Evidence', 'EvidenceID'),
-        DB_ProjectProfiles: by('DB_ProjectProfiles', 'ProfileID') } };
+        DB_ProjectProfiles: by('DB_ProjectProfiles', 'ProfileID'), DB_ProjectNumbers: by('DB_ProjectNumbers', 'NumID') } };
       // project numbers first recorded in this session
       var kv = DB.all('DB_KPIValues'), mine = {}; kv.forEach(function (v) { if (v.SessionID === s.SessionID) mine[v.KPIID] = 1; });
       var elsewhere = {}; kv.forEach(function (v) { if (v.ProjectID === s.ProjectID && v.SessionID !== s.SessionID) elsewhere[v.KPIID] = 1; });

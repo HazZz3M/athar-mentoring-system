@@ -299,5 +299,9 @@ ok(sm && sm.PlanDays.length === 1 && sm.PlanSince, 'new mentor with agreed days'
 let de = ''; try { run(`apiSaveMentor({MentorName:'منتور تجربه جديد'})`); } catch (e) { de = String(e.message || e); } ok(/بنفس الاسم/.test(de), 'same name refused');
 run(`apiSaveMentor({MentorID:'${sm.MentorID}', MentorName:'منتور تجربة جديد', Active:C.NO})`);
 ok(run(`apiBootstrap({})`).mentors.every(m => m.MentorID !== sm.MentorID && m.Phone === undefined), 'stopped mentor leaves the sign-in list; no phones sent to devices');
+ok(run(`apiSetMentorStar({mentorId:'${m0.MentorID}', on:true, includeTest:true})`).mentors.filter(x => x.MentorID === m0.MentorID)[0].Star === true && run(`apiBootstrap({})`).mentors.filter(x => x.MentorID === m0.MentorID)[0].Star === true, 'mentor star is set and reaches the page');
+ok(run(`apiSetMentorStar({mentorId:'${m0.MentorID}', on:false, includeTest:true})`).mentors.filter(x => x.MentorID === m0.MentorID)[0].Star === false, 'mentor star is removed');
+const cs = run(`apiSaveCoach({CoachName:'كوتش نجمة'})`).filter(c => c.CoachName === 'كوتش نجمة')[0];
+ok(run(`apiSetCoachStar({coachId:'${cs.CoachID}', on:true})`).filter(c => c.CoachID === cs.CoachID)[0].Star && run(`apiCoachNames()`).filter(c => c.CoachID === cs.CoachID)[0].Star, 'coach star');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

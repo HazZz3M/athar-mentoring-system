@@ -137,7 +137,7 @@ function apiBootstrap(opts) {
     'LIB_RoutineSteps', 'LIB_KPIs', 'LIB_Sources', 'LIB_Lists'].forEach(function (t) { library[t] = L[t] || []; });
   }
   return { library: library, libVersion: ver, projects: opts && opts.withProjects ? apiListProjects({ includeTest: !!opts.includeTest }) : undefined, mentors: DB.all('DB_Mentors').filter(function (m) { return m.Active !== C.NO; })
-      .map(function (m) { return { MentorID: m.MentorID, MentorName: m.MentorName, Active: m.Active, DataType: m.DataType }; }),   // no phone or email: this goes to every device
+      .map(function (m) { return { MentorID: m.MentorID, MentorName: m.MentorName, Active: m.Active, DataType: m.DataType, Star: m.Star === C.YES }; }),   // no phone or email: this goes to every device
     user: DB.user(), today: DB.today(), constants: { days: C.DAYS, barriers: C.BARRIERS, statuses: C.TASK_STATUSES, decisions: C.TASK_DECISIONS,
       routineDecisions: C.ROUTINE_DECISIONS, occStatuses: C.OCC_STATUSES, newTasksSoftLimit: C.NEW_TASKS_SOFT_LIMIT } };
 }
@@ -291,7 +291,14 @@ function apiMentorsAdmin(opts) {
     mine.forEach(function (s) { var d = str_(s.SessionDate), p = byP[s.ProjectID] || {}; if (d) (days[d] = days[d] || []).push(str_(p.OwnerName || p.ProjectName) + ' — الجلسة ' + s.SessionNo + (s.Status === C.SES_DRAFT ? ' (لسه مفتوحة)' : '')); });
     extra.forEach(function (d) { if (!days[d]) days[d] = []; });
     return { MentorID: m.MentorID, MentorName: m.MentorName, Phone: str_(m.Phone), Email: str_(m.Email), Active: m.Active === C.NO ? C.NO : C.YES,
-      PlanDays: ids_(m.PlanDays), PlanSince: str_(m.PlanSince), Extra: extra, Projects: (pj[m.MentorID] || []).length, Sessions: mine.length, days: days }; }) };
+      Star: m.Star === C.YES, PlanDays: ids_(m.PlanDays), PlanSince: str_(m.PlanSince), Extra: extra, Projects: (pj[m.MentorID] || []).length, Sessions: mine.length, days: days }; }) };
+}
+/** The star of a hard-working mentor or coach: shown next to the name, and turns their screens gold. */
+function apiSetMentorStar(o) {
+  return DB.withLock(function () { var m = mentorRow_((o || {}).mentorId); DB.update('DB_Mentors', 'MentorID', m.MentorID, { Star: o.on ? C.YES : '', UpdatedAt: DB.now() }); return apiMentorsAdmin(o); });
+}
+function apiSetCoachStar(o) {
+  return DB.withLock(function () { var c = coachById_((o || {}).coachId); if (!c) throw AppError('الكوتش مش موجود'); DB.update('DB_Coaches', 'CoachID', c.CoachID, { Star: o.on ? C.YES : '', UpdatedAt: DB.now() }); return apiCoaches(); });
 }
 function mentorRow_(id) { var m = DB.all('DB_Mentors').filter(function (x) { return x.MentorID === id; })[0]; if (!m) throw AppError('المنتور مش موجود'); return m; }
 function apiSaveMentor(o) {
@@ -868,9 +875,9 @@ function coachMentors_(c) { return ids_(c && c.MentorIDs); }
 function coachHas_(c, p) { return ids_(p.CoachIDs).indexOf(c.CoachID) >= 0 || coachMentors_(c).indexOf(p.MentorID) >= 0; }
 function coachProjects_(c) { return DB.all('DB_Projects').filter(function (p) { return coachHas_(c, p) && p.DataType !== C.TEST; }); }
 function coachCan_(c, projectId) { return DB.all('DB_Projects').some(function (p) { return p.ProjectID === projectId && coachHas_(c, p); }); }
-function coachPublic_(c) { return { CoachID: c.CoachID, CoachName: c.CoachName, Phone: c.Phone, Email: c.Email, MentorIDs: c.MentorIDs, Active: c.Active, HasPassword: !!str_(c.PwHash) }; }
+function coachPublic_(c) { return { CoachID: c.CoachID, CoachName: c.CoachName, Phone: c.Phone, Email: c.Email, MentorIDs: c.MentorIDs, Active: c.Active, HasPassword: !!str_(c.PwHash), Star: c.Star === C.YES }; }
 /** The names on the coaches' sign-in screen. */
-function apiCoachNames() { return DB.all('DB_Coaches').filter(function (c) { return c.Active !== C.NO; }).map(function (c) { return { CoachID: c.CoachID, CoachName: c.CoachName, HasPassword: !!str_(c.PwHash) }; }); }
+function apiCoachNames() { return DB.all('DB_Coaches').filter(function (c) { return c.Active !== C.NO; }).map(function (c) { return { CoachID: c.CoachID, CoachName: c.CoachName, HasPassword: !!str_(c.PwHash), Star: c.Star === C.YES }; }); }
 /** Coach home: the projects of the mentors this coach follows, with the latest mentor session and coach visit. */
 function apiCoachHome() {
   var c = COACH_; if (!c) throw AppError('سجّل الدخول ككوتش');
@@ -2437,7 +2444,7 @@ function apiSessionSheetsHtml(sessionIds) {
     bodies.map(function (b, i) { return i ? '<div class="sheetbreak">' + b + '</div>' : b; }).join('') + '</body></html>';
 }
 
-var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay,
+var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay, setMentorStar: apiSetMentorStar, setCoachStar: apiSetCoachStar,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
   sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,

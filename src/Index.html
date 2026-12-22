@@ -1828,7 +1828,7 @@ function finalize(){var sid=S.ctx.session.SessionID,pid=S.ctx.project.ProjectID,
    /coach/ · /coach/project-as2-85 · /reports/ · /reports/projects|feed|dash · /reports/project-as2-85
    /advanced/ · /advanced/project-… · /advanced/session-… · /advanced/sheet-… · /advanced/dashboard|move|records|problems
    Only on the website copies (GitHub Pages, athareg.com): the Apps Script copy runs in a frame and keeps one address. */
-var ROUTE_ON=!!window.ATHAR_API&&!!(window.history&&history.pushState),ROUTE_BUSY=false,ROUTE_SKIP=0;
+var ROUTE_ON=!!window.ATHAR_API&&!!(window.history&&history.pushState),ROUTE_BUSY=false,ROUTE_SKIP=0,ROUTE_READY=false;
 var ROOT=(function(){var p=location.pathname,m=p.match(/^(.*?\/)(mentoring|coach|reports|advanced)(\/.*)?$/);return m?m[1]:p.replace(/[^\/]*$/,'');})();
 function slugId(id){return String(id||'').replace(/^R4G_/i,'').toLowerCase();}
 function unslug(x){x=String(x||'').toUpperCase();return /^R4G_/.test(x)?x:'R4G_'+x;}
@@ -1849,7 +1849,7 @@ function routeOf(){var v=S.view;
   if(v==='records')return 'mentoring/records';if(v==='reports')return 'mentoring/problems';
   return 'mentoring/';}
 /** After every screen change: the address bar follows (a new history step, so «back» on the phone returns to the previous screen). */
-function syncUrl(){if(!ROUTE_ON||ROUTE_BUSY||!S.boot)return;var rel=routeOf(),want=ROOT+rel;if(want===location.pathname)return;
+function syncUrl(){if(!ROUTE_ON||ROUTE_BUSY||!ROUTE_READY||!S.boot)return;var rel=routeOf(),want=ROOT+rel;if(want===location.pathname)return;
   try{if(ROUTE_SKIP>0){ROUTE_SKIP--;history.replaceState({r:rel},'',want+location.search+location.hash);}else history.pushState({r:rel},'',want+location.search+location.hash);}catch(e){}}
 function leaveDraft(){if((S.view==='ss'||S.view==='session')&&S.ctx&&S.dirty)saveDraft(true);}
 function leaveSpecial(keep){if(keep!=='rep'&&lsGet('athar_rep')==='1'){lsSet('athar_rep','');document.body.classList.remove('repm');S.rep=null;S.rp=null;}
@@ -1887,8 +1887,9 @@ function blankFromRoute(back){run(call('blankSheetHtml'),'تجهيز النمو�
 function openSessionAdv(sid){var pid=sid.replace(/-S\d+$/,'');run(call('journey',pid),'فتح الجلسة…').then(function(j){S.journey=j;var x=j.sessions.filter(function(q){return q.SessionID===sid})[0];
   if(x&&x.Status==='مسودة')startSession();else if(x)openPlan(sid);else{S.view='journey';render();}});}
 /** Called once the page has its data: a link that named a page opens that page; otherwise the address is set to what is shown. */
-function routeInit(){if(!ROUTE_ON)return;var rel=routeRel().replace(/\/+$/,'');ROUTE_SKIP=1;
+function routeInit(){if(!ROUTE_ON||ROUTE_READY)return;ROUTE_READY=true;var rel=ROUTE_START.replace(/\/+$/,'');ROUTE_SKIP=1;
   if(rel&&rel!==routeOf().replace(/\/+$/,''))routeTo(rel,true);else syncUrl();}
+var ROUTE_START=routeRel();
 function routeAfterLogin(){var r=S.pendingRoute;if(r){S.pendingRoute=null;routeTo(r);return true;}return false;}
 window.addEventListener('popstate',function(){if(!ROUTE_ON||!S.boot)return;closeModal();routeTo(routeRel(),true);});
 /* The app moved to athareg.com: the GitHub copy sends visitors there once that page is live. Checked only when the page

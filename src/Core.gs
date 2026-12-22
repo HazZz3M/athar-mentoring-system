@@ -286,7 +286,8 @@ function apiMentorsAdmin(opts) {
   var all = !!(opts && opts.includeTest), real = function (x) { return all || x.DataType !== C.TEST; };
   var P = DB.all('DB_Projects').filter(real), byP = index_(P, 'ProjectID');
   var pj = group_(P, 'MentorID'), ss = group_(DB.all('DB_Sessions').filter(function (s) { return real(s) && (s.Status === C.SES_SAVED || s.Status === C.SES_DRAFT); }), 'MentorID');
-  return { today: DB.today(), mentors: DB.all('DB_Mentors').filter(real).map(function (m) {
+  return { today: DB.today(), deleted: DB.all('DB_Mentors').filter(function (m) { return real(m) && m.Deleted === C.YES; }).map(function (m) { return { MentorID: m.MentorID, MentorName: m.MentorName }; }),
+    mentors: DB.all('DB_Mentors').filter(function (m) { return real(m) && m.Deleted !== C.YES; }).map(function (m) {
     var days = {}, extra = ids_(m.ExtraDays), mine = ss[m.MentorID] || [];
     mine.forEach(function (s) { var d = str_(s.SessionDate), p = byP[s.ProjectID] || {}; if (d) (days[d] = days[d] || []).push(str_(p.OwnerName || p.ProjectName) + ' — الجلسة ' + s.SessionNo + (s.Status === C.SES_DRAFT ? ' (لسه مفتوحة)' : '')); });
     extra.forEach(function (d) { if (!days[d]) days[d] = []; });
@@ -300,6 +301,33 @@ function apiSetMentorStar(o) {
 function apiSetCoachStar(o) {
   return DB.withLock(function () { var c = coachById_((o || {}).coachId); if (!c) throw AppError('الكوتش مش موجود'); DB.update('DB_Coaches', 'CoachID', c.CoachID, { Star: o.on ? C.YES : '', UpdatedAt: DB.now() }); return apiCoaches(); });
 }
+/**
+ * Deletes a mentor. Projects first go to moveTo. Without any session the row is removed for good; with sessions the contact
+ * details, attendance marks and star are cleared and the name leaves every list, but stays on the old sessions (the project owners' record).
+ */
+function apiDeleteMentor(o) {
+  o = o || {};
+  return DB.withLock(function () {
+    var m = mentorRow_(o.mentorId), to = str_(o.moveTo);
+    var pids = DB.all('DB_Projects').filter(function (p) { return p.MentorID === m.MentorID; }).map(function (p) { return p.ProjectID; });
+    if (pids.length) {
+      var t = to && to !== m.MentorID ? mentorRow_(to) : null;
+      if (!t || t.Active === C.NO || t.Deleted === C.YES) throw AppError('اختار المنتور اللي هياخد مشروعاته الأول');
+      apiMoveProjects(pids, to);
+    }
+    var ses = DB.all('DB_Sessions').filter(function (s) { return s.MentorID === m.MentorID; });
+    if (ses.some(function (s) { return s.Status === C.SES_DRAFT; })) throw AppError('المنتور ده لسه فاتح جلسة. اقفلها من «النهارده» وبعدين امسحه');
+    DB.all('DB_Coaches').forEach(function (c) { var l = ids_(c.MentorIDs); if (l.indexOf(m.MentorID) >= 0) DB.update('DB_Coaches', 'CoachID', c.CoachID, { MentorIDs: l.filter(function (x) { return x !== m.MentorID; }).join(',') }); });
+    if (ses.length) DB.update('DB_Mentors', 'MentorID', m.MentorID, { Email: '', Phone: '', PlanDays: '', PlanSince: '', ExtraDays: '', Star: '', Active: C.NO, Deleted: C.YES, UpdatedAt: DB.now() });
+    else DB.remove('DB_Mentors', 'MentorID', m.MentorID);
+    return apiMentorsAdmin(o);
+  });
+}
+function apiRestoreMentor(o) {
+  return DB.withLock(function () { var m = mentorRow_((o || {}).mentorId);
+    if (DB.all('DB_Mentors').some(function (x) { return x.MentorID !== m.MentorID && x.DataType !== C.TEST && x.Deleted !== C.YES && normAr_(x.MentorName) === normAr_(m.MentorName); })) throw AppError('فيه منتور متسجل بنفس الاسم');
+    DB.update('DB_Mentors', 'MentorID', m.MentorID, { Deleted: '', Active: C.YES, UpdatedAt: DB.now() }); return apiMentorsAdmin(o); });
+}
 function mentorRow_(id) { var m = DB.all('DB_Mentors').filter(function (x) { return x.MentorID === id; })[0]; if (!m) throw AppError('المنتور مش موجود'); return m; }
 function apiSaveMentor(o) {
   o = o || {};
@@ -307,7 +335,7 @@ function apiSaveMentor(o) {
   var plan = C.DAYS.filter(function (d) { return (o.PlanDays || []).indexOf(d) >= 0; }).join(',');
   return DB.withLock(function () {
     var cur = o.MentorID ? mentorRow_(o.MentorID) : null, now = DB.now();
-    if (DB.all('DB_Mentors').some(function (m) { return m.DataType !== C.TEST && (!cur || m.MentorID !== cur.MentorID) && normAr_(m.MentorName) === normAr_(name); })) throw AppError('فيه منتور متسجل بنفس الاسم');
+    if (DB.all('DB_Mentors').some(function (m) { return m.DataType !== C.TEST && m.Deleted !== C.YES && (!cur || m.MentorID !== cur.MentorID) && normAr_(m.MentorName) === normAr_(name); })) throw AppError('فيه منتور متسجل بنفس الاسم');
     var patch = { MentorName: name, Phone: str_(o.Phone), Email: str_(o.Email), Active: o.Active === C.NO ? C.NO : C.YES, UpdatedAt: now };
     // absence is only worked out from the day the agreed days were set
     if (plan !== str_(cur && cur.PlanDays)) { patch.PlanDays = plan; patch.PlanSince = plan ? DB.today() : ''; }
@@ -1717,7 +1745,7 @@ function apiMovePage(o) {
   if (!ids.length) throw AppError('اختر مشروعًا واحدًا على الأقل');
   if (name) {
     var norm = function (x) { return str_(x).replace(/\s+/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه'); };
-    var same = DB.all('DB_Mentors').filter(function (m) { return m.DataType !== C.TEST && norm(m.MentorName) === norm(name); })[0];
+    var same = DB.all('DB_Mentors').filter(function (m) { return m.DataType !== C.TEST && m.Deleted !== C.YES && norm(m.MentorName) === norm(name); })[0];
     if (same) mentorId = same.MentorID; else { created = apiCreateMentor({ MentorName: name }); mentorId = created.MentorID; }
   }
   if (!mentorId) throw AppError('اختر المنتور الجديد أو اكتب اسم منتور جديد');
@@ -2444,7 +2472,7 @@ function apiSessionSheetsHtml(sessionIds) {
     bodies.map(function (b, i) { return i ? '<div class="sheetbreak">' + b + '</div>' : b; }).join('') + '</body></html>';
 }
 
-var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay, setMentorStar: apiSetMentorStar, setCoachStar: apiSetCoachStar,
+var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay, setMentorStar: apiSetMentorStar, deleteMentor: apiDeleteMentor, restoreMentor: apiRestoreMentor, setCoachStar: apiSetCoachStar,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
   sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,

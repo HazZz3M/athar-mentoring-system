@@ -444,7 +444,7 @@ function apiRepSetPassword(pw) {
 /** What only the advanced mode does: a full (non-simple) save, moving projects, mentors, test data, library and folders. */
 function advOnly_(fn, args) {
   if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
-  return ['movePage', 'alignSessionMentors', 'createMentor', 'mentorsAdmin', 'saveMentor', 'setMentorDay', 'setMentorStar', 'setCoachStar', 'loadTestData', 'deleteTestData', 'reloadLibrary',
+  return ['movePage', 'alignSessionMentors', 'createMentor', 'mentorsAdmin', 'saveMentor', 'setMentorDay', 'setMentorStar', 'setCoachStar', 'deleteMentor', 'restoreMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
     'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach', 'setProjectCoaches', 'reports', 'reportsCount', 'reportUpdate', 'updateProject', 'deleteProject', 'repSetPassword', 'today', 'updateTemplate', 'deleteTemplate'].indexOf(fn) >= 0;
 }
 /* ---------------- coaches' sign-in ---------------- */

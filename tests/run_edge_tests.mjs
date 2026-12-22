@@ -133,6 +133,18 @@ ok(mst.ok && mst.data.mentors.find(m => m.MentorID === r1.MentorID).Star === tru
 ok(edge('bootstrap', [{}]).data.mentors.find(m => m.MentorID === r1.MentorID).Star === true, 'star reaches the page');
 ok(edge('setMentorDay', [{ mentorId: r1.MentorID, date: '2020-01-05', on: true, includeTest: true }], 'حازم', tok).data.mentors.find(m => m.MentorID === r1.MentorID).days['2020-01-05'], 'marked day saved');
 ok(!edge('setMentorStar', [{ mentorId: r1.MentorID, on: false }]).ok, 'needs the advanced mode');
+console.log('== Deleting a mentor');
+const nm1 = edge('saveMentor', [{ MentorName: 'منتور للمسح', PlanDays: [], includeTest: true }], 'حازم', tok).data.mentors.find(m => m.MentorName === 'منتور للمسح');
+ok(edge('deleteMentor', [{ mentorId: nm1.MentorID, includeTest: true }], 'حازم', tok).ok && store.DB_Mentors.get(nm1.MentorID).deleted, 'without sessions: removed for good');
+const nm2 = edge('saveMentor', [{ MentorName: 'منتور بديل', PlanDays: [], includeTest: true }], 'حازم', tok).data.mentors.find(m => m.MentorName === 'منتور بديل');
+ok(!edge('deleteMentor', [{ mentorId: r1.MentorID }]).ok, 'needs the advanced mode');
+const dn = edge('deleteMentor', [{ mentorId: r1.MentorID }], 'حازم', tok); ok(!dn.ok && /مشروعاته/.test(dn.error), 'projects need a new mentor first');
+const mine = edge('mentorsAdmin', [{ includeTest: true }], 'حازم', tok).data.mentors.find(m => m.MentorID === r1.MentorID);
+const dd = edge('deleteMentor', [{ mentorId: r1.MentorID, moveTo: nm2.MentorID, includeTest: true }], 'حازم', tok);
+if (dd.ok) { ok(!dd.data.mentors.some(m => m.MentorID === r1.MentorID) && dd.data.mentors.find(m => m.MentorID === nm2.MentorID).Projects >= mine.Projects, 'projects moved, name out of the lists');
+  ok(edge('listSessions', [{ includeTest: true }]).data.filter(s => s.MentorID === r1.MentorID).every(s => s.MentorName), 'old sessions keep the name');
+  ok(edge('restoreMentor', [{ mentorId: r1.MentorID, includeTest: true }], 'حازم', tok).data.mentors.some(m => m.MentorID === r1.MentorID), 'and can come back'); }
+else ok(false, 'delete with projects: ' + dd.error);
 console.log('== Second call of the same kind runs once (what it needs is remembered)');
 let before = runs; edge('listProjects', [{}]); ok(runs - before === 1, 'listProjects ran once');
 before = runs; edge('getDraft', [sid2]); ok(runs - before <= 2, 'getDraft ran at most twice (' + (runs - before) + ')');

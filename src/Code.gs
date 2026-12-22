@@ -7,6 +7,7 @@ var DB = null;
 var REQUEST_USER_ = '';   // mentor chosen on the GitHub Pages app (no sign-in): used for «CreatedBy» and the history log
 var COACH_TOKEN_ = '';   // coach pass sent by the page (see coachFromToken_)
 var ADV_TOKEN_ = '';   // advanced-mode pass sent by the page (see advOk_)
+var REP_TOKEN_ = '';   // «التقارير» pass sent by the page (see repOk_)
 var WEB_REQUEST_ = false; // true inside doPost: never fall back to the script owner's account as «the user»
 // what the Apps Script still does itself after the switch (Google Drive and the sheets)
 var SUPA_LOCAL_FNS_ = ['baselineSheetRows', 'reloadLibrary', 'uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
@@ -73,6 +74,7 @@ function doPost(e) {
   REQUEST_USER_ = String(body.user || '').slice(0, 120);
   ADV_TOKEN_ = String(body.adv || '').slice(0, 200);
   COACH_TOKEN_ = String(body.coach || '').slice(0, 200);
+  REP_TOKEN_ = String(body.rep || '').slice(0, 200);
   if (body.fn !== 'sessionPing') { try { noteHost_(String(body.host || 'صفحة قديمة'), REQUEST_USER_); } catch (x) { /* counting visits never blocks a request */ } }
   var out = body.fn ? api(String(body.fn), JSON.stringify(body.args || [])) : JSON.stringify({ ok: false, error: 'طلب غير صالح' });
   return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
@@ -114,11 +116,14 @@ function api(fn, argsJson) {
     ext.advLogin = apiAdvLogin; ext.requestPrint = apiRequestPrint; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger; ext.supaWho = function () { var o = { effective: '', scopes: '' }; try { o.effective = Session.getEffectiveUser().getEmail(); } catch (e) { o.effective = 'ERR ' + e.message; } try { o.auth = String(ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus()); } catch (e) { o.auth = 'ERR ' + e.message; } return o; };
     ext.reportProblem = apiReportProblem; ext.myReports = apiMyReports; ext.reports = apiReports; ext.reportsCount = apiReportsCount; ext.reportUpdate = apiReportUpdate;
     ext.coachLogin = apiCoachLogin; ext.coachSetPassword = apiCoachSetPassword; ext.baselineSheetRows = baselineSheetRows_;
+    ext.repLogin = apiRepLogin; ext.repSetPassword = apiRepSetPassword;
     COACH_ = coachFromToken_();
     if (['coachHome', 'coachProject', 'coachSaveVisit'].indexOf(fn) >= 0 && !COACH_)
       throw Object.assign(AppError('سجّل الدخول ككوتش من تاني.'), { details: ['COACH_AUTH'] });
     if (WEB_REQUEST_ && advOnly_(fn, args) && !advOk_())
       throw Object.assign(AppError('الوضع المتقدم محمي بكلمة سر — حدّث الصفحة واستخدم الوضع البسيط، أو ادخل الوضع المتقدم بكلمة السر.'), { details: ['ADV_AUTH'] });
+    if (WEB_REQUEST_ && fn === 'reportsOverview' && !repOk_())
+      throw Object.assign(AppError('شاشة التقارير محمية بكلمة سر.'), { details: ['REP_AUTH'] });
     var data = ext[fn] ? ext[fn].apply(null, args) : dispatch_(fn, args);
     if (fn === 'bootstrap' && data && typeof data === 'object') data.advOk = advOk_();
     // «احفظ وأرسل طلب طباعة»: the saved session goes to the print list shown in «السجلات» (never blocks the save)
@@ -379,11 +384,31 @@ function advToken_() {
   return advHash_(secret + '|' + (P.getProperty('ADV_PW_HASH') || ADV_DEFAULT_HASH_));
 }
 function advOk_() { return !!ADV_TOKEN_ && ADV_TOKEN_ === advToken_(); }
+/* «التقارير»: its own password (until the coordinator sets one, the advanced password opens it) */
+function repToken_() {
+  advToken_();
+  var P = PropertiesService.getScriptProperties();
+  return advHash_(P.getProperty('ADV_SECRET') + '|rep|' + (P.getProperty('REP_PW_HASH') || P.getProperty('ADV_PW_HASH') || ADV_DEFAULT_HASH_));
+}
+function repOk_() { return advOk_() || (!!REP_TOKEN_ && REP_TOKEN_ === repToken_()); }
+function apiRepLogin(pw) {
+  var P = PropertiesService.getScriptProperties(), want = P.getProperty('REP_PW_HASH'), adv = P.getProperty('ADV_PW_HASH') || ADV_DEFAULT_HASH_;
+  Utilities.sleep(400);
+  var h = advHash_(pw);
+  if (h !== (want || adv) && h !== adv) throw AppError('كلمة السر غير صحيحة');
+  return repToken_();
+}
+/** From the advanced mode: the password the reports' viewers type (every device must type it again). */
+function apiRepSetPassword(pw) {
+  if (String(pw || '').length < 6) throw AppError('كلمة السر 6 حروف على الأقل');
+  PropertiesService.getScriptProperties().setProperty('REP_PW_HASH', advHash_(pw));
+  return { ok: true };
+}
 /** What only the advanced mode does: a full (non-simple) save, moving projects, mentors, test data, library and folders. */
 function advOnly_(fn, args) {
   if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
   return ['movePage', 'alignSessionMentors', 'createMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
-    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach', 'setProjectCoaches', 'reports', 'reportsCount', 'reportUpdate', 'updateProject', 'deleteProject'].indexOf(fn) >= 0;
+    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach', 'setProjectCoaches', 'reports', 'reportsCount', 'reportUpdate', 'updateProject', 'deleteProject', 'repSetPassword'].indexOf(fn) >= 0;
 }
 /* ---------------- coaches' sign-in ---------------- */
 function coachToken_(c) {

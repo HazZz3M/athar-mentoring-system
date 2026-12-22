@@ -66,6 +66,7 @@ function runApi_(state, body) {
   REQUEST_USER_ = String(body.user || '').slice(0, 120);
   ADV_TOKEN_ = String(body.adv || '').slice(0, 200);
   COACH_TOKEN_ = String(body.coach || '').slice(0, 200);
+  REP_TOKEN_ = String(body.rep || '').slice(0, 200);
   LIBX_ = state.lib || null;
   if (body.fn !== 'sessionPing') { try { noteHost_(String(body.host || 'صفحة قديمة'), REQUEST_USER_); } catch (x) { if (x && x.need) throw x; } }
   var out = body.fn ? api(String(body.fn), JSON.stringify(body.args || [])) : JSON.stringify({ ok: false, error: 'طلب غير صالح' });

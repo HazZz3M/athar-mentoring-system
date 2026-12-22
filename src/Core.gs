@@ -148,7 +148,7 @@ function apiListProjects(opts) {
       Round: p.Round, Status: p.Status, DataType: p.DataType, MentorID: p.MentorID, MentorName: (mentors[p.MentorID] || {}).MentorName || '',
       CoachIDs: str_(p.CoachIDs), CoachNames: ids_(p.CoachIDs).map(function (x) { return (coaches[x] || {}).CoachName || ''; }).filter(String).join('، '),
       FilesCount: files[p.ProjectID] || 0, SessionsCount: saved.length, LastSessionNo: last ? last.SessionNo : 0, LastSessionDate: last ? last.SessionDate : '',
-      NextSessionDate: last ? last.PlanEnd : '', OpenTasks: open, DraftSessionID: draft ? draft.SessionID : '',
+      NextSessionDate: last ? last.PlanEnd : '', OpenTasks: open, DraftSessionID: draft ? draft.SessionID : '', DraftDate: draft ? str_(draft.SessionDate) : '', DraftMentorID: draft ? str_(draft.MentorID) : '',
       LastProblem: last && last.FocusProblemID ? (lib_().problem[last.FocusProblemID] || {}).ProblemName : '' };
   });
 }
@@ -419,7 +419,9 @@ function sessionContext_(session) {
   var lite = {};   // the session without its internal JSON columns (the page never needs them; they are big)
   Object.keys(session).forEach(function (k) { if (k !== 'DraftJSON' && k !== 'UndoJSON') lite[k] = session[k]; });
   return { session: lite, project: j.project, openAssignments: open, routines: routines, previousSession: prev,
-    journey: j, isFirstSession: saved.length === 0, profile: prof, profileAspects: C.PROFILE };
+    journey: j, isFirstSession: saved.length === 0, profile: prof, profileAspects: C.PROFILE,
+    // the coach's latest field visits, so the mentor sees them before the session
+    coachVisits: coachVisits_(session.ProjectID).slice(0, 2) };
 }
 /** The project's current description = its most recent saved snapshot (or null before the first one). */
 function latestProfile_(projectId) {

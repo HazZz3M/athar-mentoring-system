@@ -1,7 +1,7 @@
 {
   "timeZone": "Africa/Cairo",
   "dependencies": {
-    "enabledAdvancedServices": [{ "userSymbol": "Sheets", "version": "v4", "serviceId": "sheets" }]
+    "enabledAdvancedServices": [{ "userSymbol": "Sheets", "version": "v4", "serviceId": "sheets" }, { "userSymbol": "Drive", "version": "v3", "serviceId": "drive" }]
   },
   "exceptionLogging": "STACKDRIVER",
   "runtimeVersion": "V8",

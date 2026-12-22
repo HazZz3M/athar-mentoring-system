@@ -245,9 +245,9 @@ console.log('== Six basic numbers');
 const nbP = run(`apiCreateProject({ ProjectName: 'أرقام', OwnerName: 'اختبار أرقام', BusinessType: 'خياطة', MentorID: DB.all('DB_Mentors')[0].MentorID })`).ProjectID;
 const nbS = run(`apiStartSession('${nbP}', DB.all('DB_Mentors')[0].MentorID, DB.today())`).session.SessionID;
 const nbPay = (n) => `{ mode:'simple', sessionDate: DB.today(), planEnd: dAdd_(DB.today(),7), reviews:[], routineReviews:[], kpiValues:[], stopKPIs:[], newProjectKPIs:[], diagnosis:{ProblemID:'',causes:[]}, strategy:{}, newTasks:[], newRoutines:[], mentorSummary:'رأي للاختبار', businessResultNote:'', numbers:${JSON.stringify(n)} }`;
-run(`apiFinalizeOrEdit('${nbS}', ${nbPay({ MonthRevenue: 9000, MonthExpenses: '5,000', MonthProfit: 1, AssetsValue: 20000, StockValue: 0, Workers: 2 })})`);
+run(`apiFinalizeOrEdit('${nbS}', ${nbPay({ MonthRevenue: 9000, MonthExpenses: '5,000', MonthProfit: 1, AssetsValue: 20000, StockValue: 0, Workers: 2, SuppliersCount: 3 })})`);
 let nbJ = run(`apiGetJourney('${nbP}')`);
-ok(nbJ.numbers.length === 1 && nbJ.numbers[0].MonthProfit === 4000 && nbJ.numbers[0].StockValue === 0, 'numbers saved with the session, profit computed, zero kept');
+ok(nbJ.numbers.length === 1 && nbJ.numbers[0].MonthProfit === 4000 && nbJ.numbers[0].StockValue === 0 && nbJ.numbers[0].SuppliersCount === 3, 'numbers saved with the session, profit computed, zero kept');
 const nbK = id => (nbJ.kpis.find(k => k.KPIID === id) || { values: [] }).values.map(v => v.Value).join();
 ok(nbK('GR02') === '9000' && nbK('GR03') === '4000' && nbK('OG01') === '2', 'revenue, profit and workers feed their indicators');
 run(`apiReopenSession('${nbS}')`);
@@ -255,6 +255,15 @@ ok(run(`apiGetJourney('${nbP}')`).numbers.length === 0, 'reopening takes the num
 run(`apiFinalizeOrEdit('${nbS}', ${nbPay({ MonthRevenue: 8000, MonthExpenses: 5000, AssetsValue: 20000, StockValue: 0, Workers: 2 })})`);
 nbJ = run(`apiGetJourney('${nbP}')`);
 ok(nbJ.numbers.length === 1 && nbJ.numbers[0].MonthProfit === 3000 && nbK('GR02') === '8000', 'saved again after the edit: one row, new values');
+console.log('== Forms library');
+ok(run(`apiTemplates()`).items.map(x => x.TplID).join() === 'BLANK', 'the built-in sheet is there from the start');
+const tp = run(`apiSaveTemplate({ title: 'دفتر يومية', category: 'المالية والحسابات', fileId: 'abcdefghijk123', url: 'https://drive.google.com/file/d/abcdefghijk123/view', fileName: 'x.docx', by: 'اختبار' })`);
+ok(tp.items.length === 2 && tp.items[1].AddedBy === 'اختبار', 'a mentor adds a form');
+let tpE = ''; try { run(`apiSaveTemplate({ title: 'x', fileId: 'abcdefghijk123', url: 'https://evil.example/x' })`); } catch (e) { tpE = e.message; }
+ok(/ارفع ملف/.test(tpE), 'only files of the library folder');
+ok(run(`apiUpdateTemplate({ id: 'TPL-0001', title: 'دفتر', category: 'zz' })`).items[1].Category === 'أخرى', 'edited, unknown section goes to «أخرى»');
+ok(run(`apiDeleteTemplate({ id: 'BLANK' })`).blankHidden && run(`apiDeleteTemplate({ id: 'BLANK', restore: true })`).items.length === 2, 'the built-in sheet hidden and put back');
+ok(run(`apiDeleteTemplate({ id: 'TPL-0001' })`).items.length === 1, 'removed');
 console.log('== Several roles, outside parties list');
 const rr = run(`apiSetChainRole({ projectId: '${pA}', roles: ['مقدم خدمة', 'منتج'] })`);
 ok(rr.ChainRole === 'منتج، مقدم خدمة', 'several roles, kept in the list order');

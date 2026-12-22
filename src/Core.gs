@@ -1085,6 +1085,53 @@ function apiToday() {
   return { today: today, drafts: drafts, stale: stale, multi: multi, coaches: coachRows, moves: moves, indicators: ind, feedback: fb.slice(-30).reverse(), ux: uxStats_(today.slice(0, 7)), newReports: newReports };
 }
 
+/* ------------------------------------------------------------------ «مكتبة النماذج»: forms any mentor opens, prints or adds; only the coordinator edits or removes */
+C.TPL_CATS = ['الجلسات', 'المالية والحسابات', 'التسويق والمبيعات', 'الإنتاج والمخزون', 'إدارية', 'أخرى'];
+C.TPL_BLANK = 'BLANK';   // the built-in blank session sheet (made by the system, not a file); a row with this id only hides it
+function tplList_() {
+  var rows = DB.all('DB_Templates'), hid = rows.some(function (t) { return t.TplID === C.TPL_BLANK && t.Active === C.NO; });
+  var out = rows.filter(function (t) { return t.TplID !== C.TPL_BLANK && t.Active !== C.NO; }).sort(function (a, b) { return String(b.CreatedAt).localeCompare(String(a.CreatedAt)); });
+  return { items: (hid ? [] : [{ TplID: C.TPL_BLANK, Title: 'ورقة جلسة فاضية', Category: 'الجلسات', Note: 'نموذج الجلسة الرسمي — يتكتب فيه بالإيد وقت الجلسة.', BuiltIn: true }]).concat(out), cats: C.TPL_CATS, blankHidden: hid };
+}
+function apiTemplates() { return tplList_(); }
+function tplCat_(c) { return C.TPL_CATS.indexOf(str_(c)) >= 0 ? str_(c) : 'أخرى'; }
+/** Anyone adds a form (the file is already uploaded by uploadTemplate). */
+function apiSaveTemplate(o) {
+  o = o || {};
+  var title = str_(o.title).slice(0, 120); if (!title) throw AppError('اكتب اسم النموذج');
+  if (!/^https:\/\/(drive|docs)\.google\.com\//.test(str_(o.url)) || !/^[\w-]{10,}$/.test(str_(o.fileId))) throw AppError('ارفع ملف النموذج الأول');
+  return DB.withLock(function () {
+    var now = DB.now();
+    DB.insert('DB_Templates', [{ TplID: nextId_('DB_Templates', 'TplID', 'TPL-', 4)(), Title: title, Category: tplCat_(o.category), Note: str_(o.note).slice(0, 500), FileID: str_(o.fileId), FileUrl: str_(o.url),
+      FileName: str_(o.fileName).slice(0, 150), Mime: str_(o.mime).slice(0, 120), AddedBy: str_(o.by) || DB.user(), MentorID: str_(o.mentorId), Active: C.YES, DataType: C.REAL, CreatedAt: now, UpdatedAt: now }]);
+    return tplList_();
+  });
+}
+/** Advanced mode: name, section, note. */
+function apiUpdateTemplate(o) {
+  o = o || {};
+  return DB.withLock(function () {
+    if (!DB.all('DB_Templates').some(function (t) { return t.TplID === o.id && t.TplID !== C.TPL_BLANK; })) throw AppError('النموذج غير موجود');
+    if (!str_(o.title)) throw AppError('اكتب اسم النموذج');
+    DB.update('DB_Templates', 'TplID', o.id, { Title: str_(o.title).slice(0, 120), Category: tplCat_(o.category), Note: str_(o.note).slice(0, 500), UpdatedAt: DB.now() });
+    return tplList_();
+  });
+}
+/** Advanced mode: takes a form out of the library (its file stays in the Drive folder). The built-in sheet is hidden, or shown again with restore. */
+function apiDeleteTemplate(o) {
+  o = o || {};
+  return DB.withLock(function () {
+    if (o.id === C.TPL_BLANK) {
+      DB.remove('DB_Templates', 'TplID', C.TPL_BLANK);
+      if (!o.restore) DB.insert('DB_Templates', [{ TplID: C.TPL_BLANK, Title: 'ورقة جلسة فاضية', Active: C.NO, DataType: C.REAL, CreatedAt: DB.now(), UpdatedAt: DB.now() }]);
+      return tplList_();
+    }
+    if (!DB.all('DB_Templates').some(function (t) { return t.TplID === o.id; })) throw AppError('النموذج غير موجود');
+    DB.remove('DB_Templates', 'TplID', o.id);
+    return tplList_();
+  });
+}
+
 function apiStartSession(projectId, mentorId, sessionDate) {
   return DB.withLock(function () {
     var p = DB.all('DB_Projects').filter(function (x) { return x.ProjectID === projectId; })[0];
@@ -1300,8 +1347,8 @@ function apiFinalizeOrEdit(sessionId, P) {
   if (s && s.Status === C.SES_SAVED && !reopenCheck_(s)) apiReopenSession(sessionId);
   return apiFinalizeSession(sessionId, P);
 }
-/** The six basic numbers every session records, and the indicator each of the first ones feeds (so nobody types it twice). */
-C.BASIC_NUMBERS = ['MonthRevenue', 'MonthExpenses', 'MonthProfit', 'AssetsValue', 'StockValue', 'Workers'];
+/** The seven basic numbers every session records, and the indicator each of the first ones feeds (so nobody types it twice). */
+C.BASIC_NUMBERS = ['MonthRevenue', 'MonthExpenses', 'MonthProfit', 'AssetsValue', 'StockValue', 'Workers', 'SuppliersCount'];
 C.NUMBER_KPI = { MonthRevenue: 'GR02', MonthProfit: 'GR03', Workers: 'OG01' };
 function projectNumbers_(P) {
   if (!P.numbers || typeof P.numbers !== 'object') return null;
@@ -2350,7 +2397,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

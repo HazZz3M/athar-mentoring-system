@@ -16,7 +16,7 @@ async function config() {
 const PROXY = new Set(["reloadLibrary", "uploadFile", "projectFolderUrl", "shareProjectFiles", "fileData", "tidyProjectFolders", "savePlanPdf", "refreshCoordinator", "renameProjects", "webAppUrl", "supaSetup", "supaImport", "supaSyncNow", "supaInstallTrigger"]);
 const LOCK_KEY = 4247001;
 // every data table is read with each call (small without the saved pages); the library is kept between calls
-const BASE_TABLES = ['DB_Mentors', 'DB_Projects', 'DB_Sessions', 'DB_Diagnoses', 'DB_TaskAssignments', 'DB_TaskReviews', 'DB_RoutineAssignments', 'DB_RoutineOccurrences', 'DB_ProjectKPIs', 'DB_KPIValues', 'DB_Evidence', 'DB_SessionHistory', 'DB_ProjectProfiles', 'DB_ProjectBaseline', 'DB_NetLinks', 'DB_Coaches', 'DB_CoachVisits', 'DB_CoachChecks', 'DB_ExtContacts', 'DB_ProjectNumbers', 'APP_PrintRequests', 'APP_MentorTaskEdits', 'APP_Reports'];
+const BASE_TABLES = ['DB_Mentors', 'DB_Projects', 'DB_Sessions', 'DB_Diagnoses', 'DB_TaskAssignments', 'DB_TaskReviews', 'DB_RoutineAssignments', 'DB_RoutineOccurrences', 'DB_ProjectKPIs', 'DB_KPIValues', 'DB_Evidence', 'DB_SessionHistory', 'DB_ProjectProfiles', 'DB_ProjectBaseline', 'DB_NetLinks', 'DB_Coaches', 'DB_CoachVisits', 'DB_CoachChecks', 'DB_ExtContacts', 'DB_ProjectNumbers', 'DB_Templates', 'APP_PrintRequests', 'APP_MentorTaskEdits', 'APP_Reports'];
 // every data table the engine knows (new tables are picked up without a redeploy): each extra round trip re-runs the engine, and CPU time per request is limited
 const allTables = () => [...new Set(BASE_TABLES.concat(Object.keys((engine && engine.SCHEMA) || {}).filter((t) => /^(DB_|APP_)/.test(t))))];
 // calls that write: the lock is taken from the first run instead of after a failed one

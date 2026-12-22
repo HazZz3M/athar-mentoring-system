@@ -10,7 +10,7 @@ var ADV_TOKEN_ = '';   // advanced-mode pass sent by the page (see advOk_)
 var REP_TOKEN_ = '';   // «التقارير» pass sent by the page (see repOk_)
 var WEB_REQUEST_ = false; // true inside doPost: never fall back to the script owner's account as «the user»
 // what the Apps Script still does itself after the switch (Google Drive and the sheets)
-var SUPA_LOCAL_FNS_ = ['baselineSheetRows', 'reloadLibrary', 'uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
+var SUPA_LOCAL_FNS_ = ['baselineSheetRows', 'uploadTemplate', 'templatePdf', 'reloadLibrary', 'uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
 var APP_TITLE = 'أثر — نظام المنتورينج ومتابعة الأداء';
 
 function useSheets_() { DB = SheetDb_(); resetLibCache_(); return DB; }
@@ -116,6 +116,7 @@ function api(fn, argsJson) {
     ext.advLogin = apiAdvLogin; ext.requestPrint = apiRequestPrint; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger; ext.supaWho = function () { var o = { effective: '', scopes: '' }; try { o.effective = Session.getEffectiveUser().getEmail(); } catch (e) { o.effective = 'ERR ' + e.message; } try { o.auth = String(ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus()); } catch (e) { o.auth = 'ERR ' + e.message; } return o; };
     ext.reportProblem = apiReportProblem; ext.myReports = apiMyReports; ext.reports = apiReports; ext.reportsCount = apiReportsCount; ext.reportUpdate = apiReportUpdate;
     ext.coachLogin = apiCoachLogin; ext.coachSetPassword = apiCoachSetPassword; ext.baselineSheetRows = baselineSheetRows_;
+    ext.uploadTemplate = apiUploadTemplate; ext.templatePdf = apiTemplatePdf; ext.requestTemplatePrint = apiRequestTemplatePrint;
     ext.repLogin = apiRepLogin; ext.repSetPassword = apiRepSetPassword;
     COACH_ = coachFromToken_();
     if (['coachHome', 'coachProject', 'coachSaveVisit'].indexOf(fn) >= 0 && !COACH_)
@@ -253,13 +254,49 @@ function apiUploadFile(o) {
  * whatever the domain's sharing rules. Only files inside the project files folders are served.
  */
 function apiFileData(fileId) {
+  var f = servedFile_(fileId), b = f.getBlob();
+  if (b.getBytes().length > FILES_MAX_MB * 1024 * 1024) throw AppError('الملف كبير؛ افتحه من Google Drive');
+  return { name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+}
+function servedFile_(fileId) {
   var f; try { f = DriveApp.getFileById(String(fileId || '')); } catch (e) { throw AppError('الملف غير موجود'); }
   var rootId = filesRoot_().getId(), ok = false;
   (function up(item, depth) { if (ok || depth > 3) return; var ps = item.getParents(); while (ps.hasNext() && !ok) { var x = ps.next(); if (depth > 0 && x.getId() === rootId) ok = true; else up(x, depth + 1); } })(f, 0);
   if (!ok || f.isTrashed()) throw AppError('الملف غير متاح');
-  var b = f.getBlob();
-  if (b.getBytes().length > FILES_MAX_MB * 1024 * 1024) throw AppError('الملف كبير؛ افتحه من Google Drive');
-  return { name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+  return f;
+}
+/* ---------------- «مكتبة النماذج»: the files, in one folder beside the projects' folders ---------------- */
+var TPL_FOLDER_NAME = 'مكتبة النماذج';
+function tplFolder_() { return folderLock_(function () { return getOrCreateFolder_(filesRoot_(), TPL_FOLDER_NAME); }); }
+function apiUploadTemplate(o) {
+  o = o || {};
+  var bytes = Utilities.base64Decode(String(o.data || ''));
+  if (!bytes.length) throw AppError('الملف فارغ');
+  if (bytes.length > FILES_MAX_MB * 1024 * 1024) throw AppError('حجم الملف أكبر من ' + FILES_MAX_MB + ' ميجابايت');
+  var name = str_(o.name).replace(/[\\/]/g, '-').slice(0, 120) || 'نموذج';
+  if (!/\.(pdf|docx?|odt|rtf|xlsx?|ods|csv|pptx?|odp|txt|jpe?g|png|webp)$/i.test(name)) throw AppError('النوع ده مش مدعوم — ارفع PDF أو Word أو Excel أو PowerPoint أو صورة');
+  var file = tplFolder_().createFile(Utilities.newBlob(bytes, str_(o.mime) || 'application/octet-stream', name));
+  try { openToLink_(file); } catch (e) { console.warn('link sharing refused', e && e.message); }
+  return { fileId: file.getId(), url: file.getUrl(), fileName: name, mime: file.getMimeType(), size: bytes.length };
+}
+/** What the browser can print: a PDF or picture as it is; Word, Excel and PowerPoint turned into a PDF once (kept beside the file). */
+function apiTemplatePdf(fileId) {
+  var f = servedFile_(fileId), mime = f.getMimeType(), name = f.getName();
+  if (/^(application\/pdf|image\/)/.test(mime)) return apiFileData(fileId);
+  var P = PropertiesService.getScriptProperties(), key = 'TPDF_' + f.getId(), old = P.getProperty(key);
+  if (old) { try { var c = DriveApp.getFileById(old); if (!c.isTrashed()) return apiFileData(old); } catch (e) { /* gone → made again */ } }
+  var to = /\.(docx?|odt|rtf|txt)$/i.test(name) ? 'document' : /\.(xlsx?|ods|csv)$/i.test(name) ? 'spreadsheet' : /\.(pptx?|odp)$/i.test(name) ? 'presentation' : '';
+  if (!to) throw AppError('النوع ده مابيتطبعش من الموقع — نزّله واطبعه من جهازك');
+  var tmp = null;
+  try {
+    tmp = Drive.Files.copy({ name: 'مؤقت — ' + name, mimeType: 'application/vnd.google-apps.' + to }, f.getId(), { supportsAllDrives: true, fields: 'id' });
+    var pdf = tplFolder_().createFile(DriveApp.getFileById(tmp.id).getAs('application/pdf').setName(name.replace(/\.[^.]+$/, '') + ' (للطباعة).pdf'));
+    P.setProperty(key, pdf.getId());
+    return apiFileData(pdf.getId());
+  } catch (e) {
+    console.error('template pdf', e && e.stack);
+    throw AppError('ماقدرناش نجهّز الملف للطباعة — نزّله واطبعه من جهازك');
+  } finally { if (tmp) { try { DriveApp.getFileById(tmp.id).setTrashed(true); } catch (e) { /* left in the folder */ } } }
 }
 /** The project owner's Drive folder (created if needed), for the coordinator's links. */
 function apiProjectFolderUrl(projectId) {
@@ -408,7 +445,7 @@ function apiRepSetPassword(pw) {
 function advOnly_(fn, args) {
   if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
   return ['movePage', 'alignSessionMentors', 'createMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
-    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach', 'setProjectCoaches', 'reports', 'reportsCount', 'reportUpdate', 'updateProject', 'deleteProject', 'repSetPassword', 'today'].indexOf(fn) >= 0;
+    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach', 'setProjectCoaches', 'reports', 'reportsCount', 'reportUpdate', 'updateProject', 'deleteProject', 'repSetPassword', 'today', 'updateTemplate', 'deleteTemplate'].indexOf(fn) >= 0;
 }
 /* ---------------- coaches' sign-in ---------------- */
 function coachToken_(c) {
@@ -486,6 +523,20 @@ function addPrintRequest_(sid) {
     var sh = printSheet_(), n = sh.getLastRow();
     sh.getRange(n + 1, 1, 1, PRINT_COLS_.length).setNumberFormat('@').setValues([['PR-' + pad_(n, 5), sid, str_(p.OwnerName || p.ProjectName), String(s.SessionNo), str_(m.MentorName), DB.now(), DB.user(), 'جديد', '', '']]);
   });
+}
+/** One request row for a form (sid «TPL:<id>», the copies in the session-number column). */
+function insertTplPrint_(r) {
+  var sh = printSheet_(), n = sh.getLastRow();
+  sh.getRange(n + 1, 1, 1, PRINT_COLS_.length).setNumberFormat('@').setValues([['PR-' + pad_(n, 5), r.sid, r.owner, r.copies, r.mentor, DB.now(), DB.user(), 'جديد', '', '']]);
+}
+/** «طلب طباعة» for a form of the library: it joins the same list the sessions' sheets are printed from. */
+function apiRequestTemplatePrint(o) {
+  o = o || {};
+  var t = tplList_().items.filter(function (x) { return x.TplID === o.id; })[0]; if (!t) throw AppError('النموذج غير موجود');
+  var n = Math.min(100, Math.max(1, Math.round(Number(o.copies)) || 1));
+  var m = DB.all('DB_Mentors').filter(function (x) { return x.MentorID === o.mentorId; })[0] || {};
+  printLock_(function () { insertTplPrint_({ sid: 'TPL:' + t.TplID, owner: 'نموذج: ' + str_(t.Title), copies: String(n), mentor: str_(m.MentorName) || str_(o.by) }); });
+  return { ok: true, copies: n };
 }
 function printRows_() {
   var sh = printSheet_(), n = sh.getLastRow(); if (n < 2) return [];

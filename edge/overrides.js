@@ -19,6 +19,10 @@ function addPrintRequest_(sid) {
       Mentor: str_(m.MentorName), RequestedAt: DB.now(), RequestedBy: DB.user(), Status: 'جديد', PrintedAt: '', PrintedBy: '' }]);
   });
 }
+function insertTplPrint_(r) {
+  DB.insert('APP_PrintRequests', [{ ID: 'PR-' + pad_(DB.all('APP_PrintRequests').length + 1, 5), SessionID: r.sid, Owner: r.owner, SessionNo: r.copies, Mentor: r.mentor,
+    RequestedAt: DB.now(), RequestedBy: DB.user(), Status: 'جديد', PrintedAt: '', PrintedBy: '' }]);
+}
 function printRows_() {
   return DB.all('APP_PrintRequests').map(function (r) {
     return { id: r.ID, sid: r.SessionID, owner: r.Owner, no: String(r.SessionNo), mentor: r.Mentor, at: r.RequestedAt, by: r.RequestedBy, status: r.Status, printedAt: r.PrintedAt, printedBy: r.PrintedBy }; });
@@ -80,4 +84,6 @@ function supaSync_() { throw AppError('من Apps Script فقط'); }
 function apiSupaInstallTrigger() { throw AppError('من Apps Script فقط'); }
 
 /* calls the Supabase server passes on to the Apps Script (they read the Google Sheet); read by server.ts so adding one needs no redeploy */
-var EDGE_PROXY_FNS = ['baselineSheetRows'];
+var EDGE_PROXY_FNS = ['baselineSheetRows', 'uploadTemplate', 'templatePdf'];
+function apiUploadTemplate() { throw AppError('من Apps Script فقط'); }
+function apiTemplatePdf() { throw AppError('من Apps Script فقط'); }

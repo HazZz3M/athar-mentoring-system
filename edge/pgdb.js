@@ -8,7 +8,9 @@ function PgDb(state, opts) {
   var lockDepth = 0;
   function need(n) { state.needs.push(n); var e = new Error('__NEED__ ' + JSON.stringify(n)); e.need = n; throw e; }
   function tbl(t) { var x = state.tables[t]; if (!x) need({ table: t }); return x; }
-  function keysOf(t) { var x = state.tables[t]; return (x && x.keys && x.keys.length) ? x.keys : (SCHEMA[t] || []); }
+  // the columns stored when the table was first copied from the sheet, plus any added to the schema since (without this a new column was dropped silently)
+  function keysOf(t) { var x = state.tables[t], own = SCHEMA[t] || []; if (!(x && x.keys && x.keys.length)) return own;
+    if (!x.allKeys) x.allKeys = x.keys.concat(own.filter(function (k) { return x.keys.indexOf(k) < 0; })); return x.allKeys; }
   function pkKey(t) { return (state.pk && state.pk[t]) || (SCHEMA[t] || [])[0]; }
   function norm(t, row) {
     var o = {};

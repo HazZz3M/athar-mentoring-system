@@ -26,8 +26,9 @@ const engine = new Function('HOST_', ENGINE_SRC + '\nreturn { runApi: runApi_, S
 const store = {}, kv = { LIB_VERSION: '7' }; let ord = 0, runs = 0, writesTotal = 0;
 const put = (t, pk, data, heavy) => { (store[t] ||= new Map()).set(pk, { pk, data, heavy, ord: ++ord, deleted: false }); };
 for (const t of Object.keys(lib)) lib[t].forEach((r, i) => put(t, String(Object.values(r)[0] || i) + (t === 'LIB_ActionSteps' || t === 'LIB_RoutineSteps' || t === 'LIB_Lists' ? '#' + i : ''), { ...r }, null));
+const OLDKEYS = { DB_Mentors: ['MentorID', 'MentorName', 'Email', 'Phone', 'Active', 'DataType', 'CreatedAt'] };   // as stored on the live server: the columns from the first copy
 const HEAVY = ['DraftJSON', 'UndoJSON'];
-const loadT = (t, heavyAll, pks) => ({ keys: engine.SCHEMA[t] || [], rows: [...(store[t] || new Map()).values()].filter(r => !r.deleted).sort((a, b) => a.ord - b.ord)
+const loadT = (t, heavyAll, pks) => ({ keys: OLDKEYS[t] || engine.SCHEMA[t] || [], rows: [...(store[t] || new Map()).values()].filter(r => !r.deleted).sort((a, b) => a.ord - b.ord)
   .map(r => ({ pk: r.pk, data: { ...r.data }, heavy: (heavyAll || (pks || []).includes(r.pk)) ? { ...(r.heavy || {}) } : null })) });
 const plans = {}; const ALLT = ['DB_Mentors', 'DB_Projects', 'DB_Sessions', 'DB_Diagnoses', 'DB_TaskAssignments', 'DB_TaskReviews', 'DB_RoutineAssignments', 'DB_RoutineOccurrences', 'DB_ProjectKPIs', 'DB_KPIValues', 'DB_Evidence', 'DB_SessionHistory', 'DB_ProjectProfiles', 'APP_PrintRequests', 'APP_MentorTaskEdits'];
 function edge(fn, args, user = 'منار', adv = '') {
@@ -126,6 +127,12 @@ ok(RU.Status === 'قيد المتابعة' && RU.Reply === 'شغالين علي�
 const MY = edge('myReports', [], 'منار (M-001)').data; ok(MY.length === 2 && MY[1].Reply === 'شغالين عليها', 'the mentor sees the reply');
 ok(edge('myReports', [], 'غيره').data.length === 0, 'nobody else sees them');
 
+console.log('== Columns added after the first copy are kept (mentor star, agreed days, marked days)');
+const mst = edge('setMentorStar', [{ mentorId: r1.MentorID, on: true, includeTest: true }], 'حازم', tok);
+ok(mst.ok && mst.data.mentors.find(m => m.MentorID === r1.MentorID).Star === true && store.DB_Mentors.get(r1.MentorID).data.Star === 'نعم', 'star saved');
+ok(edge('bootstrap', [{}]).data.mentors.find(m => m.MentorID === r1.MentorID).Star === true, 'star reaches the page');
+ok(edge('setMentorDay', [{ mentorId: r1.MentorID, date: '2020-01-05', on: true, includeTest: true }], 'حازم', tok).data.mentors.find(m => m.MentorID === r1.MentorID).days['2020-01-05'], 'marked day saved');
+ok(!edge('setMentorStar', [{ mentorId: r1.MentorID, on: false }]).ok, 'needs the advanced mode');
 console.log('== Second call of the same kind runs once (what it needs is remembered)');
 let before = runs; edge('listProjects', [{}]); ok(runs - before === 1, 'listProjects ran once');
 before = runs; edge('getDraft', [sid2]); ok(runs - before <= 2, 'getDraft ran at most twice (' + (runs - before) + ')');

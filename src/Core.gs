@@ -576,7 +576,7 @@ function apiNetMatches(projectId) {
     o.OtherPhone = phone_(ext ? l.ExtPhone : other.Phone); o.OtherMentor = ext ? '' : (mentors[other.MentorID] || {}).MentorName || ''; return o; })
     .sort(function (a, b) { return String(b.CreatedAt).localeCompare(String(a.CreatedAt)); });
   return { projectId: projectId, offers: mine.offers, needs: mine.needs, confirmed: mine.confirmed, by: str_(myB.NetBy), at: str_(myB.NetAt),
-    village: myB.Village || me.Location || '', items: C.NET_ITEMS, market: C.NET_MARKET, statuses: C.NET_STATUSES, extTypes: C.NET_EXT_TYPES, matches: matches.slice(0, 60), total: matches.length, links: links };
+    village: myB.Village || me.Location || '', items: C.NET_ITEMS, market: C.NET_MARKET, statuses: C.NET_STATUSES, extTypes: C.NET_EXT_TYPES, matches: matches.slice(0, 400), total: matches.length, links: links };
 }
 function apiSaveNetItems(o) {
   o = o || {};

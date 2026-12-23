@@ -2443,7 +2443,9 @@ function apiIntegrityCheck() {
     var k = a.ProjectID + '|' + a.TaskID; if (open[k]) issues.push('مهمة مفتوحة مكررة لنفس المشروع: ' + a.TaskID + ' (' + a.ProjectID + ')'); open[k] = 1; });
   var act = {};
   DB.all('DB_RoutineAssignments').filter(function (r) { return r.Status !== C.RS_ENDED; }).forEach(function (r) {
-    var k = r.ProjectID + '|' + r.RoutineID; if (act[k]) issues.push('روتين مكرر غير منتهٍ: ' + r.RoutineID + ' (' + r.ProjectID + ')'); act[k] = 1; });
+    // routines written by hand all carry the id CUSTOM: two of them are the same routine only when the name is the same
+    var own = r.RoutineID === 'CUSTOM', k = r.ProjectID + '|' + r.RoutineID + (own ? '|' + normAr_(r.RoutineName) : '');
+    if (act[k]) issues.push('روتين مكرر غير منتهٍ: ' + (own ? '«' + str_(r.RoutineName) + '»' : r.RoutineID) + ' (' + r.ProjectID + ')'); act[k] = 1; });
   var sn = {};
   DB.all('DB_Sessions').forEach(function (s) { var k = s.ProjectID + '|' + s.SessionNo; if (sn[k]) issues.push('رقم جلسة مكرر: ' + k); sn[k] = 1; });
   var occK = {};

@@ -311,5 +311,10 @@ ok(run(`apiSaveTplCat({op:'rename', name:'قسم تجربة', to:'قسم جدي�
 const tcd = run(`apiSaveTplCat({op:'delete', name:'قسم جديد'})`); ok(tcd.cats.length === tc0 && tcd.items.filter(t => t.TplID === 'TPL-CATX')[0].Category === 'أخرى', 'removed section: forms go to «أخرى»');
 ok(run(`apiSaveTplCat({op:'delete', name:'الجلسات'})`).items.filter(t => t.TplID === 'BLANK')[0].Category === 'أخرى', 'the built-in sheet too');
 let ce = ''; try { run(`apiSaveTplCat({op:'delete', name:'أخرى'})`); } catch (e) { ce = String(e.message || e); } ok(/ثابت/.test(ce), '«أخرى» stays');
+console.log('== Data check: routines written by hand');
+const addR = (id, n) => run(`DB.withLock(function(){ DB.insert('DB_RoutineAssignments', [{RAID:'${id}', ProjectID:'P-CHK', RoutineID:'CUSTOM', RoutineName:'${n}', Status:C.RS_ACTIVE, DataType:C.TEST}]); })`);
+const dupR = () => JSON.stringify(run(`apiIntegrityCheck()`)).split('P-CHK').length > 1 && /روتين مكرر[^"]*P-CHK/.test(JSON.stringify(run(`apiIntegrityCheck()`)));
+addR('RA-X1', 'تسجيل المصاريف'); addR('RA-X2', 'النشر على الجروبات'); ok(!dupR(), 'two different ones are not a repeat');
+addR('RA-X3', 'تسجيل المصاريف'); ok(dupR(), 'the same name twice is');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

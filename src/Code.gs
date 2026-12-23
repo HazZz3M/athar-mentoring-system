@@ -10,7 +10,7 @@ var ADV_TOKEN_ = '';   // advanced-mode pass sent by the page (see advOk_)
 var REP_TOKEN_ = '';   // «التقارير» pass sent by the page (see repOk_)
 var WEB_REQUEST_ = false; // true inside doPost: never fall back to the script owner's account as «the user»
 // what the Apps Script still does itself after the switch (Google Drive and the sheets)
-var SUPA_LOCAL_FNS_ = ['baselineSheetRows', 'uploadTemplate', 'templatePdf', 'reloadLibrary', 'uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
+var SUPA_LOCAL_FNS_ = ['baselineSheetRows', 'uploadTemplate', 'templatePdf', 'templateThumb', 'reloadLibrary', 'uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
 var APP_TITLE = 'أثر — نظام المنتورينج ومتابعة الأداء';
 
 function useSheets_() { DB = SheetDb_(); resetLibCache_(); return DB; }
@@ -116,7 +116,7 @@ function api(fn, argsJson) {
     ext.advLogin = apiAdvLogin; ext.requestPrint = apiRequestPrint; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger; ext.supaWho = function () { var o = { effective: '', scopes: '' }; try { o.effective = Session.getEffectiveUser().getEmail(); } catch (e) { o.effective = 'ERR ' + e.message; } try { o.auth = String(ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus()); } catch (e) { o.auth = 'ERR ' + e.message; } return o; };
     ext.reportProblem = apiReportProblem; ext.myReports = apiMyReports; ext.reports = apiReports; ext.reportsCount = apiReportsCount; ext.reportUpdate = apiReportUpdate;
     ext.coachLogin = apiCoachLogin; ext.coachSetPassword = apiCoachSetPassword; ext.baselineSheetRows = baselineSheetRows_;
-    ext.uploadTemplate = apiUploadTemplate; ext.templatePdf = apiTemplatePdf; ext.requestTemplatePrint = apiRequestTemplatePrint;
+    ext.uploadTemplate = apiUploadTemplate; ext.templatePdf = apiTemplatePdf; ext.templateThumb = apiTemplateThumb; ext.requestTemplatePrint = apiRequestTemplatePrint;
     ext.repLogin = apiRepLogin; ext.repSetPassword = apiRepSetPassword;
     COACH_ = coachFromToken_();
     if (['coachHome', 'coachProject', 'coachSaveVisit'].indexOf(fn) >= 0 && !COACH_)
@@ -278,6 +278,18 @@ function apiUploadTemplate(o) {
   var file = tplFolder_().createFile(Utilities.newBlob(bytes, str_(o.mime) || 'application/octet-stream', name));
   try { openToLink_(file); } catch (e) { console.warn('link sharing refused', e && e.message); }
   return { fileId: file.getId(), url: file.getUrl(), fileName: name, mime: file.getMimeType(), size: bytes.length };
+}
+/** A picture of a form's first page, as Drive draws it (any type). none: Drive has not drawn it yet (a new file takes a minute) or cannot. */
+function apiTemplateThumb(fileId) {
+  var f = servedFile_(fileId), pdf = PropertiesService.getScriptProperties().getProperty('TPDF_' + f.getId()), ids = pdf ? [f.getId(), pdf] : [f.getId()];
+  for (var i = 0; i < ids.length; i++) {
+    try {
+      var link = Drive.Files.get(ids[i], { fields: 'thumbnailLink', supportsAllDrives: true }).thumbnailLink; if (!link) continue;
+      var r = UrlFetchApp.fetch(link.replace(/=s\d+[^=]*$/, '=s1000'), { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+      if (r.getResponseCode() === 200 && /^image\//.test(r.getBlob().getContentType())) return { mime: r.getBlob().getContentType(), data: Utilities.base64Encode(r.getContent()) };
+    } catch (e) { console.warn('template thumb', e && e.message); }
+  }
+  return { none: true };
 }
 /** What the browser can print: a PDF or picture as it is; Word, Excel and PowerPoint turned into a PDF once (kept beside the file). */
 function apiTemplatePdf(fileId) {

@@ -454,7 +454,7 @@ function apiGetJourney(projectId) {
   var base = DB.all('DB_ProjectBaseline').filter(function (b) { return b.ProjectID === projectId; })[0] || null;
   // the six basic numbers as the mentor found them, one row per saved session (the survey's own are in baseline)
   var numbers = DB.all('DB_ProjectNumbers').filter(function (n) { return n.ProjectID === projectId; }).sort(function (a, b) { return a.SessionNo - b.SessionNo; });
-  return { plans: plansOf_(projectId), project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, numbers: numbers, stats: stats, evidence: evid,
+  return { plans: plansOf_(projectId), planReview: reviewsOf_(projectId), project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, numbers: numbers, stats: stats, evidence: evid,
     baseline: base, profileNow: latestProfile_(projectId), profileAspects: C.PROFILE, chainRoles: C.CHAIN_ROLES, chainRoleInfo: C.CHAIN_ROLE_INFO, baselineFields: C.BASELINE_EDIT.map(function (k) { return [k, SCHEMA_LABELS.DB_ProjectBaseline[SCHEMA.DB_ProjectBaseline.indexOf(k)], NUMBER_FIELDS.indexOf(k) >= 0]; }) };
 }
 
@@ -510,7 +510,7 @@ function sessionContext_(session) {
   return { session: lite, project: j.project, openAssignments: open, routines: routines, previousSession: prev,
     journey: j, isFirstSession: saved.length === 0, profile: prof, profileAspects: C.PROFILE,
     // the coach's latest field visits, so the mentor sees them before the session
-    coachVisits: visits.slice(0, 2), coachVisitCount: visits.length, plans: j.plans };
+    coachVisits: visits.slice(0, 2), coachVisitCount: visits.length, plans: j.plans, planReview: j.planReview };
 }
 /** The project's current description = its most recent saved snapshot (or null before the first one). */
 function latestProfile_(projectId) {
@@ -1243,11 +1243,69 @@ function planProject_(name, projects) {
   var hit = projects.filter(function (p) { var o = normAr_(p.OwnerName).replace(/\s+/g, ' ').trim(); return o.split(' ').length >= 3 && t.indexOf(' ' + o + ' ') >= 0; });
   return hit.length === 1 ? hit[0].ProjectID : '';
 }
+/* the review of a plan: numbered comments, each with its correction; the mentor goes through them with the owner in the session */
+C.PR_STATUS = ['', 'اتشرح', 'اتصحح'];
+function reviewOut_(x) { return { CommentID: x.CommentID, ProjectID: x.ProjectID, No: +x.No || 0, Error: x.Error, Fix: x.Fix, Status: str_(x.Status), Note: str_(x.Note), SessionID: str_(x.SessionID), MarkedBy: str_(x.MarkedBy), MarkedAt: str_(x.MarkedAt), Source: x.Source }; }
+function reviewsOf_(pid) { return DB.all('DB_PlanReviews').filter(function (x) { return x.Active !== C.NO && (!pid || x.ProjectID === pid); }).map(reviewOut_).sort(function (a, b) { return a.No - b.No || String(a.CommentID).localeCompare(String(b.CommentID)); }); }
+/** «1. …\n2. …» → [[1, '…'], [2, '…']]; a line without a number continues the one before it. */
+function numbered_(t) {
+  var out = []; String(t === null || t === undefined ? '' : t).split(/\r?\n/).forEach(function (l) {
+    var m = /^\s*(\d+)\s*[.)\-]\s*(.+)$/.exec(l); if (m) out.push([+m[1], m[2].trim()]); else if (l.trim()) { if (out.length) out[out.length - 1][1] += '\n' + l.trim(); else out.push([1, l.trim()]); } });
+  return out;
+}
+/** The review sheet → the system. rows: [name, link, code, comments, corrections]. What mentors marked is kept; a comment taken out of the sheet goes away unless it was marked; one deleted here does not come back. */
+function apiImportPlanComments(o) {
+  o = o || {};
+  return DB.withLock(function () {
+    var P = DB.all('DB_Projects').filter(function (p) { return p.DataType !== C.TEST || o.includeTest; }), all = group_(DB.all('DB_PlanReviews'), 'ProjectID'), gen = nextId_('DB_PlanReviews', 'CommentID', 'PR-', 5), now = DB.now(), n = { added: 0, updated: 0, removed: 0, projects: 0, unknown: [] }, ins = [];
+    (o.rows || []).slice(0, 3000).forEach(function (r) {
+      var errs = numbered_(r[3]), fixes = {}; numbered_(r[4]).forEach(function (f) { fixes[f[0]] = f[1]; });
+      if (!str_(r[2]) && !errs.length) return;
+      var pid = planProject_(r[2], P); if (!pid) { if (errs.length) n.unknown.push(str_(r[2]) || str_(r[0])); return; }
+      var old = (all[pid] || []).filter(function (x) { return x.Source === 'الشيت'; }), kept = {}; if (errs.length) n.projects++;
+      errs.forEach(function (e) {
+        var fix = fixes[e[0]] || '', had = old.filter(function (x) { return !kept[x.CommentID] && normAr_(x.Error) === normAr_(e[1]); })[0];
+        if (had) { kept[had.CommentID] = 1; if (had.Active !== C.NO && (+had.No !== e[0] || str_(had.Fix) !== fix || str_(had.Error) !== e[1])) { DB.update('DB_PlanReviews', 'CommentID', had.CommentID, { No: e[0], Error: e[1], Fix: fix, UpdatedAt: now }); n.updated++; } return; }
+        ins.push({ CommentID: gen(), ProjectID: pid, No: e[0], Error: e[1], Fix: fix, Status: '', Source: 'الشيت', Active: C.YES, DataType: C.REAL, CreatedAt: now, UpdatedAt: now }); n.added++;
+      });
+      old.forEach(function (x) { if (!kept[x.CommentID] && !str_(x.Status) && !str_(x.Note)) { DB.remove('DB_PlanReviews', 'CommentID', x.CommentID); n.removed++; } });
+    });
+    if (ins.length) DB.insert('DB_PlanReviews', ins);
+    if (o.quiet) return n;
+    var out = apiPlans(); out.imported = n; return out;
+  });
+}
+/** Advanced mode: a comment written or changed by hand. */
+function apiSavePlanComment(o) {
+  o = o || {}; var er = str_(o.error).slice(0, 1500), fx = str_(o.fix).slice(0, 1500); if (!er) throw AppError('اكتب التعليق');
+  return DB.withLock(function () {
+    var now = DB.now();
+    if (o.id) { if (!DB.all('DB_PlanReviews').some(function (x) { return x.CommentID === o.id; })) throw AppError('التعليق مش موجود'); DB.update('DB_PlanReviews', 'CommentID', o.id, { Error: er, Fix: fx, Source: 'الموقع', UpdatedAt: now }); }
+    else {
+      if (!DB.all('DB_Projects').some(function (p) { return p.ProjectID === o.projectId; })) throw AppError('المشروع مش موجود');
+      var no = reviewsOf_(o.projectId).reduce(function (m, x) { return Math.max(m, x.No); }, 0) + 1;
+      DB.insert('DB_PlanReviews', [{ CommentID: nextId_('DB_PlanReviews', 'CommentID', 'PR-', 5)(), ProjectID: o.projectId, No: no, Error: er, Fix: fx, Status: '', Source: 'الموقع', Active: C.YES, DataType: C.REAL, CreatedAt: now, UpdatedAt: now }]);
+    }
+    return apiPlans();
+  });
+}
+function apiDeletePlanComment(id) {
+  return DB.withLock(function () { if (!DB.all('DB_PlanReviews').some(function (x) { return x.CommentID === id; })) throw AppError('التعليق مش موجود'); DB.update('DB_PlanReviews', 'CommentID', id, { Active: C.NO, UpdatedAt: DB.now() }); return apiPlans(); });
+}
+/** The mentor, during the session: explained, corrected, or back to open; with a note. */
+function apiSetPlanComment(o) {
+  o = o || {}; if (C.PR_STATUS.indexOf(str_(o.status)) < 0) throw AppError('حالة غير معروفة');
+  return DB.withLock(function () {
+    var x = DB.all('DB_PlanReviews').filter(function (r) { return r.CommentID === o.id && r.Active !== C.NO; })[0]; if (!x) throw AppError('التعليق مش موجود');
+    DB.update('DB_PlanReviews', 'CommentID', o.id, { Status: str_(o.status), Note: str_(o.note).slice(0, 1000), SessionID: str_(o.sessionId), MentorID: str_(o.mentorId), MarkedBy: str_(o.by) || DB.user(), MarkedAt: DB.now(), UpdatedAt: DB.now() });
+    return reviewsOf_(x.ProjectID);
+  });
+}
 function planOut_(x) { return { PlanID: x.PlanID, ProjectID: x.ProjectID, FileID: x.FileID, FileName: x.FileName, Mime: x.Mime, Size: +x.Size || 0, AddedBy: x.AddedBy, CreatedAt: x.CreatedAt }; }
 /** The plans of one project, the newest first. */
 function plansOf_(pid) { return DB.all('DB_BusinessPlans').filter(function (x) { return x.ProjectID === pid && x.Active !== C.NO; }).sort(function (a, b) { return String(b.CreatedAt).localeCompare(String(a.CreatedAt)) || String(b.PlanID).localeCompare(String(a.PlanID)); }).map(planOut_); }
 function apiPlans() {
-  return { plans: DB.all('DB_BusinessPlans').filter(function (x) { return x.Active !== C.NO; }).map(planOut_),
+  return { reviews: reviewsOf_(''), plans: DB.all('DB_BusinessPlans').filter(function (x) { return x.Active !== C.NO; }).map(planOut_),
     projects: DB.all('DB_Projects').filter(function (p) { return p.DataType !== C.TEST; }).map(function (p) { return { ProjectID: p.ProjectID, OwnerName: p.OwnerName || p.ProjectName, Round: p.Round }; }) };
 }
 /** files: [{fileId, url, name, mime, size, projectId?}] already in Drive. Each goes to its project by its name; a file seen before (even one taken off a project) is left as it is. */
@@ -2544,7 +2602,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay, setMentorStar: apiSetMentorStar, deleteMentor: apiDeleteMentor, restoreMentor: apiRestoreMentor, setCoachStar: apiSetCoachStar,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, plans: apiPlans, savePlans: apiSavePlans, updatePlan: apiUpdatePlan, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, plans: apiPlans, savePlans: apiSavePlans, updatePlan: apiUpdatePlan, importPlanComments: apiImportPlanComments, savePlanComment: apiSavePlanComment, deletePlanComment: apiDeletePlanComment, setPlanComment: apiSetPlanComment, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

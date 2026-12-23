@@ -10,7 +10,7 @@ var ADV_TOKEN_ = '';   // advanced-mode pass sent by the page (see advOk_)
 var REP_TOKEN_ = '';   // «التقارير» pass sent by the page (see repOk_)
 var WEB_REQUEST_ = false; // true inside doPost: never fall back to the script owner's account as «the user»
 // what the Apps Script still does itself after the switch (Google Drive and the sheets)
-var SUPA_LOCAL_FNS_ = ['baselineSheetRows', 'uploadTemplate', 'templatePdf', 'templateThumb', 'uploadPlan', 'planFolder', 'reloadLibrary', 'uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
+var SUPA_LOCAL_FNS_ = ['baselineSheetRows', 'uploadTemplate', 'templatePdf', 'templateThumb', 'uploadPlan', 'planFolder', 'planCommentRows', 'reloadLibrary', 'uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
 var APP_TITLE = 'أثر — نظام المنتورينج ومتابعة الأداء';
 
 function useSheets_() { DB = SheetDb_(); resetLibCache_(); return DB; }
@@ -116,7 +116,7 @@ function api(fn, argsJson) {
     ext.advLogin = apiAdvLogin; ext.requestPrint = apiRequestPrint; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger; ext.supaWho = function () { var o = { effective: '', scopes: '' }; try { o.effective = Session.getEffectiveUser().getEmail(); } catch (e) { o.effective = 'ERR ' + e.message; } try { o.auth = String(ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus()); } catch (e) { o.auth = 'ERR ' + e.message; } return o; };
     ext.reportProblem = apiReportProblem; ext.myReports = apiMyReports; ext.reports = apiReports; ext.reportsCount = apiReportsCount; ext.reportUpdate = apiReportUpdate;
     ext.coachLogin = apiCoachLogin; ext.coachSetPassword = apiCoachSetPassword; ext.baselineSheetRows = baselineSheetRows_;
-    ext.uploadTemplate = apiUploadTemplate; ext.templatePdf = apiTemplatePdf; ext.templateThumb = apiTemplateThumb; ext.uploadPlan = apiUploadPlan; ext.planFolder = apiPlanFolder; ext.requestTemplatePrint = apiRequestTemplatePrint;
+    ext.uploadTemplate = apiUploadTemplate; ext.templatePdf = apiTemplatePdf; ext.templateThumb = apiTemplateThumb; ext.uploadPlan = apiUploadPlan; ext.planFolder = apiPlanFolder; ext.planCommentRows = apiPlanCommentRows; ext.requestTemplatePrint = apiRequestTemplatePrint;
     ext.repLogin = apiRepLogin; ext.repSetPassword = apiRepSetPassword;
     COACH_ = coachFromToken_();
     if (['coachHome', 'coachProject', 'coachSaveVisit'].indexOf(fn) >= 0 && !COACH_)
@@ -291,6 +291,20 @@ function apiUploadPlan(o) {
   if (!/\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|webp)$/i.test(name)) throw AppError('النوع ده مش مدعوم — ارفع PDF أو Word أو Excel أو PowerPoint أو صورة');
   var f = DriveApp.getFolderById(PLANS_FOLDER_ID).createFile(Utilities.newBlob(bytes, str_(o.mime) || 'application/octet-stream', name));
   return { fileId: f.getId(), url: f.getUrl(), name: name, mime: f.getMimeType(), size: bytes.length };
+}
+/** The review sheet («Growth_Plans_Review», tab «التعليقات»): name, link, code, comments, corrections. */
+var PLAN_REVIEW_SHEET_ID = '1By56pWoE-4H1XTQK4fF1P0G-aqrmm_jfTRkuZdomMAA', PLAN_REVIEW_TAB = 'التعليقات';
+function apiPlanCommentRows() {
+  var sh = SpreadsheetApp.openById(PLAN_REVIEW_SHEET_ID).getSheetByName(PLAN_REVIEW_TAB); if (!sh) throw AppError('تاب «التعليقات» مش موجود في شيت المراجعة');
+  var last = sh.getLastRow(); if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 5).getDisplayValues().filter(function (r) { return r[2] && r[3]; });
+}
+/** With the five-minute copy: when the review sheet changed, its comments are sent to the live data. */
+function planReviewPull_() {
+  var c = supaProps_(); if (c.mode !== 'live' || !c.edge) return;
+  var rows = apiPlanCommentRows(), P = PropertiesService.getScriptProperties(), h = advHash_(JSON.stringify(rows)); if (!rows.length || h === P.getProperty('PLAN_REVIEW_HASH')) return;
+  var r = JSON.parse(UrlFetchApp.fetch(c.edge, { method: 'post', contentType: 'text/plain', muteHttpExceptions: true, payload: JSON.stringify({ fn: 'importPlanComments', args: [{ rows: rows, quiet: true }], user: 'شيت المراجعة', adv: advToken_(), host: 'sync' }) }).getContentText());
+  if (r && r.ok) P.setProperty('PLAN_REVIEW_HASH', h); else console.error('plan review', r && r.error);
 }
 /** The files now in the plans' folder (put there by hand too). */
 function apiPlanFolder() {
@@ -476,7 +490,7 @@ function apiRepSetPassword(pw) {
 function advOnly_(fn, args) {
   if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
   return ['movePage', 'alignSessionMentors', 'createMentor', 'mentorsAdmin', 'saveMentor', 'setMentorDay', 'setMentorStar', 'setCoachStar', 'deleteMentor', 'restoreMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
-    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach', 'setProjectCoaches', 'reports', 'reportsCount', 'reportUpdate', 'updateProject', 'deleteProject', 'repSetPassword', 'today', 'updateTemplate', 'deleteTemplate', 'saveTplCat', 'plans', 'savePlans', 'updatePlan', 'uploadPlan', 'planFolder'].indexOf(fn) >= 0;
+    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach', 'setProjectCoaches', 'reports', 'reportsCount', 'reportUpdate', 'updateProject', 'deleteProject', 'repSetPassword', 'today', 'updateTemplate', 'deleteTemplate', 'saveTplCat', 'plans', 'savePlans', 'updatePlan', 'uploadPlan', 'planFolder', 'planCommentRows', 'importPlanComments', 'savePlanComment', 'deletePlanComment'].indexOf(fn) >= 0;
 }
 /* ---------------- coaches' sign-in ---------------- */
 function coachToken_(c) {

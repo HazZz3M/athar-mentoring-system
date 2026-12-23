@@ -327,5 +327,16 @@ ok(run(`apiGetJourney('R4G_AS2-31')`).plans.length === 1, 'plan in the profile')
 run(`apiUpdatePlan({planId:'${sp.added[0].PlanID}', remove:true})`);
 ok(run(`apiSavePlans({files:[{fileId:'FILE-000001', name:'R4G-AS231.pdf'}]})`).added.length === 0 && run(`apiGetJourney('R4G_AS2-31')`).plans.length === 0, 'a removed one does not come back by itself');
 ok(run(`apiUpdatePlan({planId:'${sp.added[1].PlanID}', projectId:'R4G_AS2-01'})`).plans[0].ProjectID === 'R4G_AS2-01', 'put on a project by hand');
+console.log('== Plan review comments');
+const impR = rows => run(`apiImportPlanComments(${JSON.stringify({ rows, quiet: true })})`), rvw = () => run(`apiGetJourney('R4G_AS2-31')`).planReview;
+let im = impR([['زبيده', 'x', 'AS2-31', '1. خطأ أول (ص 1 و2)\n2. خطأ تاني (ص 4)', '1. تصحيح أول\n2. تصحيح تاني'], ['غريب', '', 'AS2-999', '1. س', '1. ص'], ['', '', '', '', '']]);
+ok(im.added === 2 && im.unknown.length === 1 && rvw().length === 2 && rvw()[1].Fix === 'تصحيح تاني', 'comments paired with their corrections');
+const c1 = rvw()[0].CommentID, c2 = rvw()[1].CommentID;
+ok(run(`apiSetPlanComment({id:'${c1}', status:'اتصحح', note:'تمام', by:'م', sessionId:'S'})`)[0].Status === 'اتصحح', 'mentor marks one');
+im = impR([['زبيده', 'x', 'AS2-31', '1. خطأ تاني (ص 4)\n2. خطأ تالت', '1. تصحيح جديد\n2. ت']]);
+ok(im.added === 1 && im.updated === 1 && im.removed === 0 && rvw().length === 3 && rvw().some(x => x.CommentID === c1 && x.Status === 'اتصحح') && rvw().find(x => x.CommentID === c2).Fix === 'تصحيح جديد', 'sheet changes come in, marked ones stay');
+run(`apiDeletePlanComment('${c2}')`); im = impR([['زبيده', 'x', 'AS2-31', '1. خطأ تاني (ص 4)', '1. تصحيح جديد']]);
+ok(im.added === 0 && im.removed === 1 && !rvw().some(x => x.CommentID === c2), 'deleted here stays deleted; dropped from the sheet goes');
+ok(run(`apiSavePlanComment({projectId:'R4G_AS2-31', error:'بإيدي', fix:'ص'})`).reviews.some(x => x.Error === 'بإيدي' && x.Source === 'الموقع'), 'written by hand');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -1405,6 +1405,30 @@ function apiDropReopened(sessionId) {
   });
 }
 
+/**
+ * Advanced only: deletes a session, saved or open, with everything it recorded (its tasks, reviews, routines, numbers); the tasks it
+ * reviewed go back to how they were before it. Only the project's latest session, so the later ones are never left hanging.
+ */
+function apiDeleteSession(sessionId) {
+  return DB.withLock(function () {
+    var all = DB.all('DB_Sessions'), s = all.filter(function (x) { return x.SessionID === sessionId; })[0];
+    if (!s) throw AppError('الجلسة غير موجودة');
+    var later = all.filter(function (x) { return x.ProjectID === s.ProjectID && +x.SessionNo > +s.SessionNo; }).map(function (x) { return +x.SessionNo; }).sort(function (a, b) { return a - b; });
+    if (later.length) throw AppError('بعدها الجلسة ' + later.join(' و') + ' لنفس المشروع. امسح الأحدث الأول');
+    if (s.Status === C.SES_SAVED) {
+      if (reopenCheck_(s, all)) throw AppError('الجلسة دي محفوظة بنظام قديم ومراجعة مهام من جلسة قبلها، فمسحها ممكن يبوظ سجل المشروع');
+      apiReopenSession(sessionId);
+    }
+    DB.remove('DB_Sessions', 'SessionID', sessionId);
+    // a print still waiting for it is called off
+    if (SCHEMA.APP_PrintRequests) DB.all('APP_PrintRequests').filter(function (r) { return r.SessionID === sessionId && r.Status === 'جديد'; }).forEach(function (r) { DB.update('APP_PrintRequests', 'ID', r.ID, { Status: 'اتلغت: الجلسة اتمسحت' }); });
+    // kept, but no longer tied to this session (its number is used again by the next one)
+    [['DB_NetLinks', 'LinkID'], ['DB_PlanReviews', 'CommentID']].forEach(function (t) { DB.all(t[0]).filter(function (r) { return r.SessionID === sessionId; }).forEach(function (r) { DB.update(t[0], t[1], r[t[1]], { SessionID: '' }); }); });
+    DB.insert('DB_SessionHistory', [log_(nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), s.ProjectID, sessionId, 'مسح جلسة', 'Session', sessionId, 'جلسة رقم ' + s.SessionNo + ' بتاريخ ' + s.SessionDate, s.DataType)]);
+    return { ok: true, sessionId: sessionId, projectId: s.ProjectID };
+  });
+}
+
 /* ------------------------------------------------------------------ suggestions used by the UI */
 function apiSuggest(problemId, causeIds) {
   var L = lib_();
@@ -2600,7 +2624,7 @@ function apiSessionSheetsHtml(sessionIds) {
 }
 
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay, setMentorStar: apiSetMentorStar, deleteMentor: apiDeleteMentor, restoreMentor: apiRestoreMentor, setCoachStar: apiSetCoachStar,
-  journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
+  journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft, deleteSession: apiDeleteSession,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
   sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, plans: apiPlans, savePlans: apiSavePlans, updatePlan: apiUpdatePlan, importPlanComments: apiImportPlanComments, savePlanComment: apiSavePlanComment, deletePlanComment: apiDeletePlanComment, setPlanComment: apiSetPlanComment, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };

@@ -338,5 +338,14 @@ ok(im.added === 1 && im.updated === 1 && im.removed === 0 && rvw().length === 3 
 run(`apiDeletePlanComment('${c2}')`); im = impR([['زبيده', 'x', 'AS2-31', '1. خطأ تاني (ص 4)', '1. تصحيح جديد']]);
 ok(im.added === 0 && im.removed === 1 && !rvw().some(x => x.CommentID === c2), 'deleted here stays deleted; dropped from the sheet goes');
 ok(run(`apiSavePlanComment({projectId:'R4G_AS2-31', error:'بإيدي', fix:'ص'})`).reviews.some(x => x.Error === 'بإيدي' && x.Source === 'الموقع'), 'written by hand');
+console.log('== Deleting a session');
+{ const all = run(`DB.all('DB_Sessions')`), last = {}; all.forEach(s => { if (s.Status === C.SES_SAVED && (!last[s.ProjectID] || +s.SessionNo > +last[s.ProjectID].SessionNo)) last[s.ProjectID] = s; });
+  const cand = Object.values(last).filter(s => +s.SessionNo > 1 && s.UndoJSON && !all.some(x => x.ProjectID === s.ProjectID && +x.SessionNo > +s.SessionNo))[0], first = all.filter(s => s.ProjectID === cand.ProjectID && +s.SessionNo === 1)[0];
+  let e1 = ''; try { run(`apiDeleteSession('${first.SessionID}')`); } catch (e) { e1 = String(e.message || e); } ok(/الأحدث/.test(e1), 'an earlier session is refused');
+  const prevNo = +cand.SessionNo - 1; run(`apiDeleteSession('${cand.SessionID}')`);
+  const jd = run(`apiGetJourney('${cand.ProjectID}')`), has = t => run(`DB.all('${t}')`).some(r => r.SessionID === cand.SessionID);
+  ok(!jd.sessions.some(s => s.SessionID === cand.SessionID) && Math.max(...jd.sessions.map(s => +s.SessionNo)) === prevNo, 'session gone, the one before it is the latest');
+  ok(!['DB_TaskAssignments', 'DB_TaskReviews', 'DB_KPIValues', 'DB_RoutineOccurrences', 'DB_Diagnoses', 'DB_Evidence', 'DB_ProjectNumbers', 'DB_ProjectProfiles', 'DB_NetLinks'].some(has), 'nothing of it is left behind');
+  const iss = JSON.stringify(run(`apiIntegrityCheck()`)); ok(!iss.includes(cand.ProjectID), 'the project passes the data check'); }
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

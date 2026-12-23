@@ -133,6 +133,11 @@ ok(mst.ok && mst.data.mentors.find(m => m.MentorID === r1.MentorID).Star === tru
 ok(edge('bootstrap', [{}]).data.mentors.find(m => m.MentorID === r1.MentorID).Star === true, 'star reaches the page');
 ok(edge('setMentorDay', [{ mentorId: r1.MentorID, date: '2020-01-05', on: true, includeTest: true }], 'حازم', tok).data.mentors.find(m => m.MentorID === r1.MentorID).days['2020-01-05'], 'marked day saved');
 ok(!edge('setMentorStar', [{ mentorId: r1.MentorID, on: false }]).ok, 'needs the advanced mode');
+console.log('== Deleting an open session');
+{ const pr = [...store.DB_Projects.values()].map(x => x.data).find(p => ![...store.DB_Sessions.values()].some(x => !x.deleted && x.data.ProjectID === p.ProjectID && x.data.Status !== 'محفوظة'));
+  const st = edge('startSession', [pr.ProjectID, '', '2027-03-01']), sid = st.ok && st.data.session.SessionID; ok(st.ok, 'opened: ' + st.error);
+  ok(!edge('deleteSession', [sid]).ok, 'needs the advanced mode');
+  const dl = edge('deleteSession', [sid], 'حازم', tok); ok(dl.ok && store.DB_Sessions.get(sid).deleted, 'open session removed: ' + dl.error); }
 console.log('== Deleting a mentor');
 const nm1 = edge('saveMentor', [{ MentorName: 'منتور للمسح', PlanDays: [], includeTest: true }], 'حازم', tok).data.mentors.find(m => m.MentorName === 'منتور للمسح');
 ok(edge('deleteMentor', [{ mentorId: nm1.MentorID, includeTest: true }], 'حازم', tok).ok && store.DB_Mentors.get(nm1.MentorID).deleted, 'without sessions: removed for good');

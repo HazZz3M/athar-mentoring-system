@@ -1165,13 +1165,38 @@ function apiToday() {
 /* ------------------------------------------------------------------ «مكتبة النماذج»: forms any mentor opens, prints or adds; only the coordinator edits or removes */
 C.TPL_CATS = ['الجلسات', 'المالية والحسابات', 'التسويق والمبيعات', 'الإنتاج والمخزون', 'إدارية', 'أخرى'];
 C.TPL_BLANK = 'BLANK';   // the built-in blank session sheet (made by the system, not a file); a row with this id only hides it
+C.TPL_OTHER = 'أخرى';   // always there: forms of a removed section go to it
+/** The sections as the coordinator set them (kept in the settings), and the section of the built-in blank sheet. */
+function tplCats_() {
+  var o = null; try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty('TPL_CATS') || 'null'); } catch (e) { o = null; }
+  var cats = o && o.cats && o.cats.length ? o.cats.slice() : C.TPL_CATS.slice(); if (cats.indexOf(C.TPL_OTHER) < 0) cats.push(C.TPL_OTHER);
+  var b = (o && o.blank) || 'الجلسات'; return { cats: cats, blank: cats.indexOf(b) >= 0 ? b : C.TPL_OTHER };
+}
+/** Advanced mode: adds, renames or removes a section. Its forms are never lost: they follow the new name, or go to «أخرى». */
+function apiSaveTplCat(o) {
+  o = o || {}; var name = str_(o.name).replace(/\s+/g, ' ').slice(0, 40), to = str_(o.to).replace(/\s+/g, ' ').slice(0, 40);
+  return DB.withLock(function () {
+    var c = tplCats_(), i = c.cats.indexOf(name), has = function (n) { return c.cats.some(function (x) { return x !== name && normAr_(x) === normAr_(n); }); };
+    var move = function (n) { DB.all('DB_Templates').filter(function (t) { return t.Category === name; }).forEach(function (t) { DB.update('DB_Templates', 'TplID', t.TplID, { Category: n, UpdatedAt: DB.now() }); }); if (c.blank === name) c.blank = n; };
+    if (o.op === 'add') { if (!name) throw AppError('اكتب اسم القسم'); if (i >= 0 || has(name)) throw AppError('القسم ده موجود'); c.cats.splice(c.cats.indexOf(C.TPL_OTHER), 0, name); }
+    else {
+      if (i < 0) throw AppError('القسم مش موجود'); if (name === C.TPL_OTHER) throw AppError('قسم «أخرى» ثابت');
+      if (o.op === 'rename') { if (!to) throw AppError('اكتب اسم القسم'); if (has(to)) throw AppError('القسم ده موجود'); c.cats[i] = to; move(to); }
+      else if (o.op === 'delete') { c.cats.splice(i, 1); move(C.TPL_OTHER); }
+      else throw AppError('عملية غير معروفة');
+    }
+    PropertiesService.getScriptProperties().setProperty('TPL_CATS', JSON.stringify(c));
+    return tplList_();
+  });
+}
 function tplList_() {
+  var K = tplCats_();
   var rows = DB.all('DB_Templates'), hid = rows.some(function (t) { return t.TplID === C.TPL_BLANK && t.Active === C.NO; });
   var out = rows.filter(function (t) { return t.TplID !== C.TPL_BLANK && t.Active !== C.NO; }).sort(function (a, b) { return String(b.CreatedAt).localeCompare(String(a.CreatedAt)); });
-  return { items: (hid ? [] : [{ TplID: C.TPL_BLANK, Title: 'ورقة جلسة فاضية', Category: 'الجلسات', Note: 'نموذج الجلسة الرسمي — يتكتب فيه بالإيد وقت الجلسة.', BuiltIn: true }]).concat(out), cats: C.TPL_CATS, blankHidden: hid };
+  return { items: (hid ? [] : [{ TplID: C.TPL_BLANK, Title: 'ورقة جلسة فاضية', Category: K.blank, Note: 'نموذج الجلسة الرسمي — يتكتب فيه بالإيد وقت الجلسة.', BuiltIn: true }]).concat(out), cats: K.cats, blankHidden: hid };
 }
 function apiTemplates() { return tplList_(); }
-function tplCat_(c) { return C.TPL_CATS.indexOf(str_(c)) >= 0 ? str_(c) : 'أخرى'; }
+function tplCat_(c) { return tplCats_().cats.indexOf(str_(c)) >= 0 ? str_(c) : C.TPL_OTHER; }
 /** Anyone adds a form (the file is already uploaded by uploadTemplate). */
 function apiSaveTemplate(o) {
   o = o || {};
@@ -2475,7 +2500,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay, setMentorStar: apiSetMentorStar, deleteMentor: apiDeleteMentor, restoreMentor: apiRestoreMentor, setCoachStar: apiSetCoachStar,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

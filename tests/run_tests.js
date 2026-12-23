@@ -303,5 +303,13 @@ ok(run(`apiSetMentorStar({mentorId:'${m0.MentorID}', on:true, includeTest:true})
 ok(run(`apiSetMentorStar({mentorId:'${m0.MentorID}', on:false, includeTest:true})`).mentors.filter(x => x.MentorID === m0.MentorID)[0].Star === false, 'mentor star is removed');
 const cs = run(`apiSaveCoach({CoachName:'كوتش نجمة', MentorIDs:[]})`).filter(c => c.CoachName === 'كوتش نجمة')[0];
 ok(run(`apiSetCoachStar({coachId:'${cs.CoachID}', on:true})`).filter(c => c.CoachID === cs.CoachID)[0].Star && run(`apiCoachNames()`).filter(c => c.CoachID === cs.CoachID)[0].Star, 'coach star');
+console.log('== Sections of the forms library');
+const tc0 = run(`apiTemplates()`).cats.length;
+ok(run(`apiSaveTplCat({op:'add', name:'قسم تجربة'})`).cats.slice(-2)[0] === 'قسم تجربة', 'section added before «أخرى»');
+run(`DB.withLock(function(){ DB.insert('DB_Templates', [{TplID:'TPL-CATX', Title:'س', Category:'قسم تجربة', Active:C.YES, DataType:C.REAL, CreatedAt:DB.now()}]); })`);
+ok(run(`apiSaveTplCat({op:'rename', name:'قسم تجربة', to:'قسم جديد'})`).items.filter(t => t.TplID === 'TPL-CATX')[0].Category === 'قسم جديد', 'its forms follow the new name');
+const tcd = run(`apiSaveTplCat({op:'delete', name:'قسم جديد'})`); ok(tcd.cats.length === tc0 && tcd.items.filter(t => t.TplID === 'TPL-CATX')[0].Category === 'أخرى', 'removed section: forms go to «أخرى»');
+ok(run(`apiSaveTplCat({op:'delete', name:'الجلسات'})`).items.filter(t => t.TplID === 'BLANK')[0].Category === 'أخرى', 'the built-in sheet too');
+let ce = ''; try { run(`apiSaveTplCat({op:'delete', name:'أخرى'})`); } catch (e) { ce = String(e.message || e); } ok(/ثابت/.test(ce), '«أخرى» stays');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

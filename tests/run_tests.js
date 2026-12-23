@@ -316,5 +316,16 @@ const addR = (id, n) => run(`DB.withLock(function(){ DB.insert('DB_RoutineAssign
 const dupR = () => JSON.stringify(run(`apiIntegrityCheck()`)).split('P-CHK').length > 1 && /روتين مكرر[^"]*P-CHK/.test(JSON.stringify(run(`apiIntegrityCheck()`)));
 addR('RA-X1', 'تسجيل المصاريف'); addR('RA-X2', 'النشر على الجروبات'); ok(!dupR(), 'two different ones are not a repeat');
 addR('RA-X3', 'تسجيل المصاريف'); ok(dupR(), 'the same name twice is');
+console.log('== Business plans');
+run(`DB.withLock(function(){ DB.insert('DB_Projects', [{ProjectID:'R4G_AS2-31', OwnerName:'زبيده ثروت سيد عوض', DataType:C.REAL},{ProjectID:'R4G_AS2-01', OwnerName:'سهير حسين عبد السميع', DataType:C.REAL},{ProjectID:'R4G_AS2-131', OwnerName:'س ص ع', DataType:C.REAL}].filter(function(p){ return !DB.all('DB_Projects').some(function(x){ return x.ProjectID === p.ProjectID; }); })); })`);
+const pp = n => run(`planProject_('${n}', DB.all('DB_Projects'))`);
+ok(pp('R4G-AS231.pdf') === 'R4G_AS2-31' && pp('R4G-AS201 - Hazem Gamal.pdf') === 'R4G_AS2-01' && pp('R4G_AS2-131 خطة.pdf') === 'R4G_AS2-131' && pp('as2 31.docx') === 'R4G_AS2-31' && pp('AS٢٣١.pdf') === 'R4G_AS2-31', 'project from the code in the name');
+ok(pp('خطة_زبيدة ثروت سيد عوض.pdf') === 'R4G_AS2-31' && pp('خطة النمو.pdf') === '' && pp('R4G-AS2999.pdf') === '', 'from the full owner name; unknown stays unknown');
+const sp = run(`apiSavePlans({files:[{fileId:'FILE-000001', name:'R4G-AS231.pdf', size:10},{fileId:'FILE-000002', name:'مجهول.pdf', size:10}]})`);
+ok(sp.added.length === 2 && sp.added[0].ProjectID === 'R4G_AS2-31' && sp.added[1].ProjectID === '', 'saved, one waiting for its project');
+ok(run(`apiGetJourney('R4G_AS2-31')`).plans.length === 1, 'plan in the profile');
+run(`apiUpdatePlan({planId:'${sp.added[0].PlanID}', remove:true})`);
+ok(run(`apiSavePlans({files:[{fileId:'FILE-000001', name:'R4G-AS231.pdf'}]})`).added.length === 0 && run(`apiGetJourney('R4G_AS2-31')`).plans.length === 0, 'a removed one does not come back by itself');
+ok(run(`apiUpdatePlan({planId:'${sp.added[1].PlanID}', projectId:'R4G_AS2-01'})`).plans[0].ProjectID === 'R4G_AS2-01', 'put on a project by hand');
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

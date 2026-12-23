@@ -10,7 +10,7 @@ var ADV_TOKEN_ = '';   // advanced-mode pass sent by the page (see advOk_)
 var REP_TOKEN_ = '';   // «التقارير» pass sent by the page (see repOk_)
 var WEB_REQUEST_ = false; // true inside doPost: never fall back to the script owner's account as «the user»
 // what the Apps Script still does itself after the switch (Google Drive and the sheets)
-var SUPA_LOCAL_FNS_ = ['baselineSheetRows', 'uploadTemplate', 'templatePdf', 'templateThumb', 'reloadLibrary', 'uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
+var SUPA_LOCAL_FNS_ = ['baselineSheetRows', 'uploadTemplate', 'templatePdf', 'templateThumb', 'uploadPlan', 'planFolder', 'reloadLibrary', 'uploadFile', 'projectFolderUrl', 'shareProjectFiles', 'fileData', 'tidyProjectFolders', 'savePlanPdf', 'refreshCoordinator', 'renameProjects', 'webAppUrl', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'hostStats'];
 var APP_TITLE = 'أثر — نظام المنتورينج ومتابعة الأداء';
 
 function useSheets_() { DB = SheetDb_(); resetLibCache_(); return DB; }
@@ -116,7 +116,7 @@ function api(fn, argsJson) {
     ext.advLogin = apiAdvLogin; ext.requestPrint = apiRequestPrint; ext.printRequests = apiPrintRequests; ext.printClaim = apiPrintClaim; ext.mentorTaskEdits = apiMentorTaskEdits; ext.saveMentorTaskEdit = apiSaveMentorTaskEdit; ext.sessionPing = apiSessionPing; ext.openSessionsNow = apiOpenSessionsNow; ext.nudgeSession = apiNudgeSession; ext.advSetPassword = apiAdvSetPassword; ext.dropReopened = apiDropReopened; ext.supaSetup = apiSupaSetup; ext.supaImport = apiSupaImport; ext.supaSyncNow = function (force) { return supaSync_(!!force); }; ext.supaInstallTrigger = apiSupaInstallTrigger; ext.supaWho = function () { var o = { effective: '', scopes: '' }; try { o.effective = Session.getEffectiveUser().getEmail(); } catch (e) { o.effective = 'ERR ' + e.message; } try { o.auth = String(ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus()); } catch (e) { o.auth = 'ERR ' + e.message; } return o; };
     ext.reportProblem = apiReportProblem; ext.myReports = apiMyReports; ext.reports = apiReports; ext.reportsCount = apiReportsCount; ext.reportUpdate = apiReportUpdate;
     ext.coachLogin = apiCoachLogin; ext.coachSetPassword = apiCoachSetPassword; ext.baselineSheetRows = baselineSheetRows_;
-    ext.uploadTemplate = apiUploadTemplate; ext.templatePdf = apiTemplatePdf; ext.templateThumb = apiTemplateThumb; ext.requestTemplatePrint = apiRequestTemplatePrint;
+    ext.uploadTemplate = apiUploadTemplate; ext.templatePdf = apiTemplatePdf; ext.templateThumb = apiTemplateThumb; ext.uploadPlan = apiUploadPlan; ext.planFolder = apiPlanFolder; ext.requestTemplatePrint = apiRequestTemplatePrint;
     ext.repLogin = apiRepLogin; ext.repSetPassword = apiRepSetPassword;
     COACH_ = coachFromToken_();
     if (['coachHome', 'coachProject', 'coachSaveVisit'].indexOf(fn) >= 0 && !COACH_)
@@ -157,6 +157,7 @@ function savePlanPdf_(sessionId, kind) {
  * <parent folder>/دلائل وملفات المشروعات/<owner name — project id>/<files>
  * Folder ids are kept in script properties so a renamed folder keeps working and nothing is searched twice.
  */
+var PLANS_FOLDER_ID = '1rBt0vSdckmx_zorZqhYkxbFwNtho2E17';   // «05_Business Plans»: every project's plan, in one folder
 var FILES_PARENT_ID = '1S15aPsfgSZdPpHQMdQomg4xYoOyxFEPA';   // «10_Mentoring»
 var FILES_ROOT_NAME = 'دلائل وملفات المشروعات';
 var FILES_MAX_MB = 25;
@@ -262,6 +263,8 @@ function servedFile_(fileId) {
   var f; try { f = DriveApp.getFileById(String(fileId || '')); } catch (e) { throw AppError('الملف غير موجود'); }
   var rootId = filesRoot_().getId(), ok = false;
   (function up(item, depth) { if (ok || depth > 3) return; var ps = item.getParents(); while (ps.hasNext() && !ok) { var x = ps.next(); if (depth > 0 && x.getId() === rootId) ok = true; else up(x, depth + 1); } })(f, 0);
+  // the plans' folder: its files only, never the form and answers sheet kept beside them
+  if (!ok && !/^application\/vnd\.google-apps/.test(f.getMimeType())) { var pf = f.getParents(); while (pf.hasNext() && !ok) if (pf.next().getId() === PLANS_FOLDER_ID) ok = true; }
   if (!ok || f.isTrashed()) throw AppError('الملف غير متاح');
   return f;
 }
@@ -278,6 +281,22 @@ function apiUploadTemplate(o) {
   var file = tplFolder_().createFile(Utilities.newBlob(bytes, str_(o.mime) || 'application/octet-stream', name));
   try { openToLink_(file); } catch (e) { console.warn('link sharing refused', e && e.message); }
   return { fileId: file.getId(), url: file.getUrl(), fileName: name, mime: file.getMimeType(), size: bytes.length };
+}
+/** A plan sent from the page → the plans' folder (kept private: the page shows it through fileData). */
+function apiUploadPlan(o) {
+  o = o || {};
+  var bytes = Utilities.base64Decode(String(o.data || '')), name = str_(o.name).replace(/[\\/]/g, '-').slice(0, 180);
+  if (!bytes.length) throw AppError('الملف فارغ');
+  if (bytes.length > FILES_MAX_MB * 1024 * 1024) throw AppError('حجم الملف أكبر من ' + FILES_MAX_MB + ' ميجابايت');
+  if (!/\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|webp)$/i.test(name)) throw AppError('النوع ده مش مدعوم — ارفع PDF أو Word أو Excel أو PowerPoint أو صورة');
+  var f = DriveApp.getFolderById(PLANS_FOLDER_ID).createFile(Utilities.newBlob(bytes, str_(o.mime) || 'application/octet-stream', name));
+  return { fileId: f.getId(), url: f.getUrl(), name: name, mime: f.getMimeType(), size: bytes.length };
+}
+/** The files now in the plans' folder (put there by hand too). */
+function apiPlanFolder() {
+  var it = DriveApp.getFolderById(PLANS_FOLDER_ID).getFiles(), out = [];
+  while (it.hasNext()) { var f = it.next(), m = f.getMimeType(); if (!/^application\/vnd\.google-apps/.test(m)) out.push({ fileId: f.getId(), url: f.getUrl(), name: f.getName(), mime: m, size: f.getSize() }); }
+  return out;
 }
 /** A picture of a form's first page, as Drive draws it (any type). none: Drive has not drawn it yet (a new file takes a minute) or cannot. */
 function apiTemplateThumb(fileId) {
@@ -457,7 +476,7 @@ function apiRepSetPassword(pw) {
 function advOnly_(fn, args) {
   if (fn === 'finalize') return !(args && args[1] && args[1].mode === 'simple');
   return ['movePage', 'alignSessionMentors', 'createMentor', 'mentorsAdmin', 'saveMentor', 'setMentorDay', 'setMentorStar', 'setCoachStar', 'deleteMentor', 'restoreMentor', 'loadTestData', 'deleteTestData', 'reloadLibrary',
-    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach', 'setProjectCoaches', 'reports', 'reportsCount', 'reportUpdate', 'updateProject', 'deleteProject', 'repSetPassword', 'today', 'updateTemplate', 'deleteTemplate', 'saveTplCat'].indexOf(fn) >= 0;
+    'tidyProjectFolders', 'shareProjectFiles', 'refreshCoordinator', 'advSetPassword', 'taskAudit', 'distribute', 'saveMatchSettings', 'applySchedule', 'nudgeSession', 'openSessionsNow', 'dropReopened', 'supaSetup', 'supaImport', 'supaSyncNow', 'supaInstallTrigger', 'supaWho', 'saveBaseline', 'importBaseline', 'baselineSheetRows', 'coaches', 'saveCoach', 'setProjectCoaches', 'reports', 'reportsCount', 'reportUpdate', 'updateProject', 'deleteProject', 'repSetPassword', 'today', 'updateTemplate', 'deleteTemplate', 'saveTplCat', 'plans', 'savePlans', 'updatePlan', 'uploadPlan', 'planFolder'].indexOf(fn) >= 0;
 }
 /* ---------------- coaches' sign-in ---------------- */
 function coachToken_(c) {

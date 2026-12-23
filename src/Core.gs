@@ -454,7 +454,7 @@ function apiGetJourney(projectId) {
   var base = DB.all('DB_ProjectBaseline').filter(function (b) { return b.ProjectID === projectId; })[0] || null;
   // the six basic numbers as the mentor found them, one row per saved session (the survey's own are in baseline)
   var numbers = DB.all('DB_ProjectNumbers').filter(function (n) { return n.ProjectID === projectId; }).sort(function (a, b) { return a.SessionNo - b.SessionNo; });
-  return { project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, numbers: numbers, stats: stats, evidence: evid,
+  return { plans: plansOf_(projectId), project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, numbers: numbers, stats: stats, evidence: evid,
     baseline: base, profileNow: latestProfile_(projectId), profileAspects: C.PROFILE, chainRoles: C.CHAIN_ROLES, chainRoleInfo: C.CHAIN_ROLE_INFO, baselineFields: C.BASELINE_EDIT.map(function (k) { return [k, SCHEMA_LABELS.DB_ProjectBaseline[SCHEMA.DB_ProjectBaseline.indexOf(k)], NUMBER_FIELDS.indexOf(k) >= 0]; }) };
 }
 
@@ -510,7 +510,7 @@ function sessionContext_(session) {
   return { session: lite, project: j.project, openAssignments: open, routines: routines, previousSession: prev,
     journey: j, isFirstSession: saved.length === 0, profile: prof, profileAspects: C.PROFILE,
     // the coach's latest field visits, so the mentor sees them before the session
-    coachVisits: visits.slice(0, 2), coachVisitCount: visits.length };
+    coachVisits: visits.slice(0, 2), coachVisitCount: visits.length, plans: j.plans };
 }
 /** The project's current description = its most recent saved snapshot (or null before the first one). */
 function latestProfile_(projectId) {
@@ -1231,6 +1231,48 @@ function apiDeleteTemplate(o) {
     if (!DB.all('DB_Templates').some(function (t) { return t.TplID === o.id; })) throw AppError('النموذج غير موجود');
     DB.remove('DB_Templates', 'TplID', o.id);
     return tplList_();
+  });
+}
+
+/* ------------------------------------------------------------------ «خطة العمل»: the plan file each project hands in */
+/** The project a file belongs to, from its name: the code in any writing («R4G-AS231», «R4G_AS2-31», «AS2 31») or, failing that, the owner's full name. '' = not known. */
+function planProject_(name, projects) {
+  var n = str_(name).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }), m = /(?:^|[^A-Za-z])AS[\s_.-]*2[\s_.-]*(\d{1,3})(?!\d)/i.exec(n.replace(/R4G/ig, ' '));
+  if (m) { var id = 'R4G_AS2-' + pad_(+m[1], 2); return projects.some(function (p) { return p.ProjectID === id; }) ? id : ''; }
+  var t = ' ' + normAr_(n.replace(/\.[a-z0-9]+$/i, '').replace(/[_\-–—.()]+/g, ' ')).replace(/\s+/g, ' ') + ' ';
+  var hit = projects.filter(function (p) { var o = normAr_(p.OwnerName).replace(/\s+/g, ' ').trim(); return o.split(' ').length >= 3 && t.indexOf(' ' + o + ' ') >= 0; });
+  return hit.length === 1 ? hit[0].ProjectID : '';
+}
+function planOut_(x) { return { PlanID: x.PlanID, ProjectID: x.ProjectID, FileID: x.FileID, FileName: x.FileName, Mime: x.Mime, Size: +x.Size || 0, AddedBy: x.AddedBy, CreatedAt: x.CreatedAt }; }
+/** The plans of one project, the newest first. */
+function plansOf_(pid) { return DB.all('DB_BusinessPlans').filter(function (x) { return x.ProjectID === pid && x.Active !== C.NO; }).sort(function (a, b) { return String(b.CreatedAt).localeCompare(String(a.CreatedAt)) || String(b.PlanID).localeCompare(String(a.PlanID)); }).map(planOut_); }
+function apiPlans() {
+  return { plans: DB.all('DB_BusinessPlans').filter(function (x) { return x.Active !== C.NO; }).map(planOut_),
+    projects: DB.all('DB_Projects').filter(function (p) { return p.DataType !== C.TEST; }).map(function (p) { return { ProjectID: p.ProjectID, OwnerName: p.OwnerName || p.ProjectName, Round: p.Round }; }) };
+}
+/** files: [{fileId, url, name, mime, size, projectId?}] already in Drive. Each goes to its project by its name; a file seen before (even one taken off a project) is left as it is. */
+function apiSavePlans(o) {
+  o = o || {};
+  return DB.withLock(function () {
+    var P = DB.all('DB_Projects').filter(function (p) { return p.DataType !== C.TEST || o.includeTest; }), seen = index_(DB.all('DB_BusinessPlans'), 'FileID'), gen = nextId_('DB_BusinessPlans', 'PlanID', 'BP-', 4), now = DB.now(), add = [];
+    (o.files || []).slice(0, 500).forEach(function (f) {
+      if (!/^[\w-]{10,}$/.test(str_(f.fileId)) || seen[f.fileId]) return; seen[f.fileId] = 1;
+      var pid = str_(f.projectId); if (pid && !P.some(function (p) { return p.ProjectID === pid; })) throw AppError('المشروع مش موجود');
+      add.push({ PlanID: gen(), ProjectID: pid || planProject_(f.name, P), FileID: str_(f.fileId), FileUrl: str_(f.url).slice(0, 300), FileName: str_(f.name).slice(0, 200), Mime: str_(f.mime).slice(0, 120), Size: +f.size || 0,
+        AddedBy: str_(o.by) || DB.user(), Active: C.YES, DataType: C.REAL, CreatedAt: now, UpdatedAt: now });
+    });
+    if (add.length) DB.insert('DB_BusinessPlans', add);
+    var r = apiPlans(); r.added = add.map(planOut_); return r;
+  });
+}
+/** Puts a plan on a project, or takes it off (remove): the file itself always stays in Drive. */
+function apiUpdatePlan(o) {
+  o = o || {};
+  return DB.withLock(function () {
+    if (!DB.all('DB_BusinessPlans').some(function (x) { return x.PlanID === o.planId; })) throw AppError('الخطة مش موجودة');
+    if (!o.remove && !DB.all('DB_Projects').some(function (p) { return p.ProjectID === o.projectId; })) throw AppError('اختار المشروع');
+    DB.update('DB_BusinessPlans', 'PlanID', o.planId, o.remove ? { Active: C.NO, UpdatedAt: DB.now() } : { ProjectID: o.projectId, Active: C.YES, UpdatedAt: DB.now() });
+    return apiPlans();
   });
 }
 
@@ -2502,7 +2544,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay, setMentorStar: apiSetMentorStar, deleteMentor: apiDeleteMentor, restoreMentor: apiRestoreMentor, setCoachStar: apiSetCoachStar,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, plans: apiPlans, savePlans: apiSavePlans, updatePlan: apiUpdatePlan, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

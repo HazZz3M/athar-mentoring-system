@@ -22,6 +22,9 @@ const allTables = () => [...new Set(BASE_TABLES.concat(Object.keys((engine && en
 // calls that write: the lock is taken from the first run instead of after a failed one
 const WRITES = /^(save|finalize|start|discard|add|update|delete|set|report|import|coachSave|coachSet|create|move|reopen|drop|confirm|mark|close|edit|rename|bulk|assign|print|request|reply|resolve|apply|undo|remove|archive|restore|change|distribute|split|merge|toggle|record|log|sessionPing)/i;
 
+// small, frequent calls read only what they use (anything else they turn out to need is loaded on the second run)
+const LIGHT: Record<string, string[]> = { saveDraft: ["DB_Sessions"], sessionPing: ["DB_Sessions"], openSessionsNow: ["DB_Sessions"], sessionLog: ["DB_Sessions"] };
+
 const HOST = {
   sha256Bytes: (s: string) => Array.from(createHash("sha256").update(s, "utf8").digest()),
   uuid: () => randomUUID(),
@@ -125,7 +128,7 @@ async function flushKv(q: any, kvw: Record<string, { val: string | null; ttl?: n
 // deno-lint-ignore no-explicit-any
 async function handle(body: any): Promise<string> {
   const fn = String(body.fn || "");
-  const plan = plans[fn] || (plans[fn] = { tables: new Set(allTables()), heavy: false, lock: WRITES.test(fn) });
+  const plan = plans[fn] || (plans[fn] = { tables: new Set(LIGHT[fn] || allTables()), heavy: false, lock: WRITES.test(fn) });
   const heavyPks: Record<string, string[]> = {};
   // a session id among the arguments: its saved page (draft) is read up front
   const a0 = body.args && body.args[0], sid = typeof a0 === "string" ? a0 : (a0 && typeof a0 === "object" ? a0.sessionId : "");
@@ -139,7 +142,10 @@ async function handle(body: any): Promise<string> {
       res = await sql.begin(async (tx: any) => {
         await tx`select pg_advisory_xact_lock(${LOCK_KEY})`;
         const r = await attempt(tx, body, plan, heavyPks, true);
-        if (!r.state.needs.length) { await flush(tx, r.state); await flushKv(tx, r.state.kvWrites); }
+        if (!r.state.needs.length) {
+          // who and from where: read by the trigger that keeps every version of a session (mentoring.session_log)
+          if (r.state.writes.length) await tx`select set_config('app.fn', ${fn}, true), set_config('app.user', ${String(body.user || "").slice(0, 120)}, true), set_config('app.device', ${String(body._device || "")}, true)`;
+          await flush(tx, r.state); await flushKv(tx, r.state.kvWrites); }
         return r;
       });
     } else {
@@ -149,7 +155,9 @@ async function handle(body: any): Promise<string> {
     }
     const needs = res.state.needs;
     if (!needs.length) {
-      if (res.state.writes.length || res.state.after.sheets) syncSheetsSoon();
+      // a draft reaches the sheet with the five-minute copy; asking for it on every autosave would flood the Apps Script
+      if ((res.state.writes.length && fn !== "saveDraft") || res.state.after.sheets) syncSheetsSoon();
+      if (fn === "sessionLog" && /^\{"ok":true/.test(res.out)) return JSON.stringify({ ok: true, data: await versions(String(body.args[0].sessionId)) });
       return res.out;
     }
     for (const n of needs) {
@@ -159,6 +167,20 @@ async function handle(body: any): Promise<string> {
     }
   }
   return JSON.stringify({ ok: false, error: "تعذّر تنفيذ الطلب — حاول مرة أخرى" });
+}
+
+// the versions of one session, the newest first (the engine has already checked the advanced-mode pass)
+async function versions(sid: string) {
+  return await sql`select id::text as id, to_char(first_at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') as "from", to_char(at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') as at, action, who, device, status, deleted,
+    coalesce(mentor_summary, '') as ms, coalesce(business_note, '') as br, case when draft like '{%' then draft::jsonb -> 'numbers' end as numbers, length(draft) as len
+    from mentoring.session_log where session_id = ${sid} order by id desc limit 300`;
+}
+// «Mac · Chrome · #k3f9»: enough to tell one device from another
+function deviceOf(ua: string, body: Record<string, unknown>) {
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Macintosh/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "جهاز";
+  const br = /Claude\//.test(ua) ? "Claude" : /Edg\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+  const id = String(body.dev || "").replace(/[^a-z0-9]/gi, "").slice(0, 8);
+  return [os, br, id && "#" + id, body.adv ? "وضع متقدم" : ""].filter(Boolean).join(" · ");
 }
 
 // after every change: ask the Apps Script to copy the new data into the Google Sheet (does not delay the answer)
@@ -196,6 +218,12 @@ Deno.serve(async (req) => {
   try {
     await config();
     await loadEngine();
+    body._device = deviceOf(req.headers.get("user-agent") || "", body);
+    if (body.fn === "restoreSessionVersion" && body.args && body.args[0]) {
+      const o = body.args[0]; delete o._v;
+      const r = await sql`select draft, mentor_summary as ms, business_note as br, to_char(at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') as at from mentoring.session_log where id = ${Number(o.id) || 0} and session_id = ${String(o.sessionId || "")}`;
+      if (r.length) o._v = r[0];
+    }
     if (PROXY.has(String(body.fn)) || (engine.PROXY_FNS || []).indexOf(String(body.fn)) >= 0) return json(await proxy(raw, body));
     return json(await handle(body));
   } catch (e) {

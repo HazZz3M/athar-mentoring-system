@@ -142,6 +142,13 @@ console.log("== Coaches' comments and the talk between mentor and coach");
   edge('importCoachNotes', [{ rows: [[nm, '', '', nm, 'نص متعدل ( كوتش \\ هدى )']], includeTest: true }], 'x', tok); n = get()[0]; ok(n.Text.startsWith('نص متعدل') && n.msgs.length === 2, 'a comment changed in the sheet keeps its messages');
   edge('importCoachNotes', [{ rows: [[nm, '', '', nm, 'من غير توقيع']], includeTest: true }], 'x', tok); ok(!edge('replyCoachNote', [{ id: n.NoteID, text: 'x' }]).ok && get()[0].CoachID === '', 'an unsigned comment has nobody to write to');
 }
+console.log('== Versions of a session');
+{
+  ok(!edge('sessionLog', [{ sessionId: sid2 }]).ok && edge('sessionLog', [{ sessionId: sid2 }], 'x', tok).ok && !edge('restoreSessionVersion', [{ sessionId: sid2, id: 1, _v: { ms: 'x' } }]).ok, 'the log and putting a version back need the advanced mode');
+  const v = { draft: JSON.stringify({ mentorSummary: 'النسخة الأولى', newTasks: [] }), ms: 'النسخة الأولى', br: 'تغيير', at: '2026-12-24 11:27' };
+  ok(edge('restoreSessionVersion', [{ sessionId: sid2, id: 1, _v: v }], 'x', tok).data.saved === false && edge('getDraft', [sid2]).data.draft.mentorSummary === 'النسخة الأولى', 'an open session gets the whole earlier page');
+  ok(!edge('restoreSessionVersion', [{ sessionId: sid2, id: 9 }], 'x', tok).ok, 'an unknown version is refused');
+}
 console.log('== Mentor task edits');
 const te = edge('saveMentorTaskEdit', [{ mentorId: r1.MentorID, taskId: acts[0].TaskID, name: 'اسمي', steps: [{ title: 'أ', text: 'ب' }] }]);
 ok(te.ok && te.data[acts[0].TaskID].name === 'اسمي', 'saved'); ok(edge('mentorTaskEdits', [r1.MentorID]).data[acts[0].TaskID].steps[0].text === 'ب', 'read back');

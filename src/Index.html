@@ -239,7 +239,7 @@ function call(fn){ var args=[].slice.call(arguments,1);
     if(window.google&&google.script&&google.script.run){ google.script.run.withSuccessHandler(done).withFailureHandler(function(e){rej(e)}).api(fn, JSON.stringify(args)); }
     else if(window.LocalAPI){ setTimeout(function(){ try{ done(window.LocalAPI(fn,args)); }catch(e){ rej(e);} },60); }
     else if(window.ATHAR_API){ // GitHub Pages: plain POST (text/plain = no CORS preflight) to the Apps Script web app
-      fetch(window.ATHAR_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,user:S.coach?'كوتش: '+S.coach.CoachName:mentorLabel(),host:location.hostname,adv:lsGet('athar_adv'),coach:lsGet('athar_coach')||'',rep:lsGet('athar_rep_tok')||''})})
+      fetch(window.ATHAR_API,{method:'POST',keepalive:!!S.leaving,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,user:S.coach?'كوتش: '+S.coach.CoachName:mentorLabel(),host:location.hostname,adv:lsGet('athar_adv'),coach:lsGet('athar_coach')||'',rep:lsGet('athar_rep_tok')||'',dev:devId()})})
         .then(function(r){return r.text()}).then(function(t){try{done(t)}catch(e){rpNote(fn,'رد غير متوقع من الخادم: '+String(t).slice(0,200));var x=new Error('رد غير متوقع من الخادم');x.temp=true;rej(x)}},function(){rpNote(fn,'تعذر الاتصال بالخادم');var x=new Error('تعذر الاتصال بالخادم');x.net=true;rej(x)}); }
     else rej(new Error('لا يوجد اتصال بالخادم'));
   });
@@ -307,6 +307,8 @@ function indexLib(lib){var L={};Object.keys(lib).forEach(function(k){L[k]=lib[k]
   return L;}
 function normAr(s){return String(s||'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim();}
 function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
+/** A short random name for this browser, so the sessions' log can tell two devices apart. */
+function devId(){var d=lsGet('athar_dev');if(!d){d=Math.random().toString(36).slice(2,6);lsSet('athar_dev',d);}return d;}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function mentorLabel(){var m=S.boot&&S.mentorId?S.boot.mentors.filter(function(x){return x.MentorID===S.mentorId})[0]:null;return m?m.MentorName+' ('+m.MentorID+')':'';}
 /** GitHub Pages app: no sign-in — the mentor picks their name once per device. */
@@ -925,7 +927,17 @@ function vSProf(){var j=S.journey,p=j.project,saved=j.sessions.filter(function(s
   if(S.sptab==='cvis')return h+vCoachVisitsRO();
   return h+vProfileTab();}
 /* deleting a session (advanced mode) */
-function sesDelBtn(id,own,no,d,open){return '<button class="btn sm ghost" style="color:var(--bad)" data-act="sesDel" data-v="'+esc(id)+'" data-o="'+esc(own||'')+'" data-n="'+esc(no)+'" data-d="'+esc(d||'')+'"'+(open?' data-open="1"':'')+'>'+ico('x')+' '+(open?'امسحها':'مسح')+'</button>';}
+/* --- every version of a session: who wrote, from which device, when; and putting one back --- */
+var SL={L:[],sid:'',op:''},SL_ACT={saveDraft:'كتابة (حفظ تلقائي)',startSession:'بدأ الجلسة',finalize:'حفظ الجلسة',reopenSession:'فتحها للتعديل',discardDraft:'مسح المسودة',deleteSession:'مسح الجلسة',restoreSessionVersion:'رجّع نسخة قديمة'};
+function sesLog(sid,own,no){SL={L:[],sid:sid,op:'',own:own,no:no};run(call('sessionLog',{sessionId:sid}),'تحميل السجل…').then(function(L){SL.L=L;sesLogBox();});}
+function sesLogBox(){var L=SL.L,num={MonthRevenue:'الإيراد',MonthExpenses:'المصاريف',AssetsValue:'الأصول',StockValue:'البضاعة',Workers:'العمالة',SuppliersCount:'الموردين'};
+  modal('<div class="row cvtop"><h3 class="grow" style="margin:0">سجل نسخ الجلسة '+esc(SL.no||'')+' — '+esc(SL.own||'')+'</h3><button class="btn sm sec" data-act="closeModal">إغلاق</button></div><div class="sm mut" style="margin:4px 0 8px">كل نسخة بالوقت والاسم والجهاز، الأحدث فوق. دوس على أي نسخة تشوف كلامها.</div>'+
+    (L.length?L.map(function(v,i){var o=L[i+1],cut=o&&(o.ms.length-v.ms.length>15||o.br.length-v.br.length>15),dv=o&&o.device&&v.device&&o.device.replace(/ · وضع متقدم/,'')!==v.device.replace(/ · وضع متقدم/,''),op=SL.op===v.id;
+      return '<div class="plcom"><div class="row click" data-act="slOpen" data-v="'+esc(v.id)+'" role="button" tabindex="0" aria-expanded="'+op+'"><div class="grow"><b><bdi>'+esc(v.from!==v.at?v.from+' ← '+v.at.slice(11):v.at)+'</bdi></b> · '+esc(SL_ACT[v.action]||v.action)+'<div class="sm mut">'+esc(v.who||'—')+(v.device?' · <bdi>'+esc(v.device)+'</bdi>':'')+'</div></div>'+(dv?'<span class="tag warn">جهاز مختلف</span>':'')+(cut?'<span class="tag bad">كلام اتشال</span>':'')+'</div>'+
+        (op?'<div style="margin-top:6px"><div class="cntx"><b>رأي المنتور:</b> '+(esc(v.ms)||'<span class="mut">فاضي</span>')+'</div><div class="cntx"><b>إيه اللي اتغيّر:</b> '+(esc(v.br)||'<span class="mut">فاضي</span>')+'</div>'+(v.numbers&&Object.keys(v.numbers).length?'<div class="sm"><b>الأرقام:</b> '+Object.keys(v.numbers).filter(function(k){return v.numbers[k]!==''}).map(function(k){return esc(num[k]||k)+' '+esc(v.numbers[k])}).join(' · ')+'</div>':'')+
+          (i&&(v.ms||v.br||v.len>2)?SL.ask===v.id?'<div class="box warn sm" style="margin-top:6px">'+(L[0].status==='محفوظة'?'الجلسة محفوظة، فهيرجع «رأي المنتور» و«إيه اللي اتغيّر» بس من النسخة دي.':'هترجع صفحة الجلسة كلها زي ما كانت في النسخة دي.')+' النسخة الحالية بتفضل في السجل.<div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn sm ghost" data-act="slAsk" data-v="">إلغاء</button><button class="btn sm" data-act="slBack" data-v="'+esc(v.id)+'">أكّد الإرجاع</button></div></div>':'<div class="row" style="margin-top:6px"><button class="btn sm sec" data-act="slAsk" data-v="'+esc(v.id)+'">رجّع النسخة دي</button></div>':'')+'</div>':'')+'</div>'}).join(''):'<div class="box">مفيش نسخ متسجلة للجلسة دي.</div>'));document.querySelector('#overlay .card').classList.add('wide');}
+function slBack(id){run(call('restoreSessionVersion',{sessionId:SL.sid,id:id}),'إرجاع النسخة…').then(function(){toast('النسخة رجعت');return sesLog(SL.sid,SL.own,SL.no);});}
+function sesDelBtn(id,own,no,d,open){return '<button class="btn sm ghost" data-act="sesLog" data-v="'+esc(id)+'" data-o="'+esc(own||'')+'" data-n="'+esc(no)+'">'+ico('clock')+' سجل النسخ</button><button class="btn sm ghost" style="color:var(--bad)" data-act="sesDel" data-v="'+esc(id)+'" data-o="'+esc(own||'')+'" data-n="'+esc(no)+'" data-d="'+esc(d||'')+'"'+(open?' data-open="1"':'')+'>'+ico('x')+' '+(open?'امسحها':'مسح')+'</button>';}
 function sesDel(id,own,no,d,open){modal('<h3 style="margin-top:0">تمسح الجلسة دي؟</h3><p><b>'+esc(own)+'</b><br>الجلسة '+esc(no)+' '+(d?'— <bdi>'+esc(d)+'</bdi> ':'')+'<span class="sm mut"><bdi>'+esc(id)+'</bdi></span></p>'+(open?'<p>الجلسة دي لسه مفتوحة. كل اللي المنتور كتبه فيها هيتمسح ومش هيتحفظ. لو فيها شغل محتاجه، دوس «رجوع» وبعدين «اقفلها».</p>':'<p>هيتمسح كل اللي اتسجل فيها: المهام الجديدة، والمراجعات، والأرقام، ورأي المنتور. والمهام اللي اتراجعت فيها هترجع زي ما كانت قبلها.</p>')+'<p class="sm mut">المسح نهائي. الملفات المرفوعة بتفضل في فولدر المشروع على Drive.</p>'+
   '<div class="row" style="justify-content:flex-end"><button class="btn sec" data-act="closeModal">رجوع</button><button class="btn" style="background:var(--bad);border-color:var(--bad)" data-act="sesDelDo" data-v="'+esc(id)+'">امسح الجلسة</button></div>');}
 function sesDelDo(id){run(call('deleteSession',id),'مسح الجلسة…').then(function(r){closeModal();toast('الجلسة اتمسحت');
@@ -1276,9 +1288,21 @@ function upgradeDraft(d,ctx){var nd=newDraft(ctx);if(!d.files)d.files=[];Object.
   if(!d.profile){d.profile={};(ctx.profileAspects||[]).forEach(function(a){d.profile[a[0]]=ctx.profile?(ctx.profile.values[a[0]]||''):''});}
   return d;}
 
-function saveDraft(silent){if(!S.ctx)return;S.d.step=S.step;var sid=S.ctx.session.SessionID;var p=call('saveDraft',sid,JSON.stringify(S.d)).then(function(r){S.dirty=false;S.lastSaved=r.savedAt;var el=document.getElementById('saveState');if(el)el.textContent='اتحفظت المسودة الساعة '+r.savedAt.slice(11);if(!silent)toast('تم حفظ المسودة');});
-  if(!silent)run(p,'حفظ المسودة…');return p;}
-setInterval(function(){if((S.view==='session'||S.view==='ss')&&S.dirty)saveDraft(true);},30000);
+/** Saves go out one after the other, each with the page as it was when asked; what is typed meanwhile stays marked for the next one. */
+function saveDraft(silent){if(!S.ctx)return;S.d.step=S.step;var sid=S.ctx.session.SessionID,js=JSON.stringify(S.d);S.saveAt=Date.now();
+  var send=function(){return call('saveDraft',sid,js)},wait=S.savingP&&!S.leaving,p=(wait?S.savingP.then(send,send):send()).then(function(r){if(S.savingP===p)S.savingP=null;S.saveBad=0;
+    if(S.ctx&&S.d&&S.ctx.session.SessionID===sid){S.dirty=JSON.stringify(S.d)!==js;S.lastSaved=r.savedAt;saveSt(S.dirty?'بيتحفظ…':'اتحفظ تلقائي الساعة '+r.savedAt.slice(11));}if(r.alreadySaved&&S.ctx&&S.ctx.session.SessionID===sid){S.noAuto=S.ctx;S.dirty=true;pageSaved(sid);return;}if(!silent)toast('تم حفظ المسودة');},
+    function(e){if(S.savingP===p)S.savingP=null;S.saveBad=Date.now();saveSt('لسه ماتحفظش — بنحاول تاني، ماتقفلش الصفحة',1);throw e;});
+  S.savingP=p;p.then(function(){},function(){});if(!silent)run(p,'حفظ المسودة…');else saveSt('بيتحفظ…');return p;}
+function saveSt(t,bad){var el=document.getElementById('saveState');if(el){el.textContent=t;el.style.color=bad?'var(--bad)':'';}}
+document.addEventListener('input',function(){S.typedAt=Date.now()},true);
+/* autosave: two seconds after the last key or tap, and at least every eight seconds while typing goes on */
+function autoSave(){if(!(S.view==='session'||S.view==='ss')||!S.dirty||!S.ctx||S.savingP||S.busy||S.noAuto===S.ctx)return;var n=Date.now();if(S.saveBad&&n-S.saveBad<8000)return;
+  if(n-(S.saveAt||0)<2000)return;if(n-(S.typedAt||0)>2000||n-(S.saveAt||0)>8000)saveDraft(true);}
+setInterval(autoSave,1000);
+/* leaving the page, locking the phone or moving to another app: what is left goes out at once */
+function saveLeaving(){if((S.view==='session'||S.view==='ss')&&S.dirty&&S.ctx){S.leaving=true;try{saveDraft(true)}finally{S.leaving=false}}}
+document.addEventListener('visibilitychange',function(){if(document.hidden)saveLeaving()});window.addEventListener('pagehide',saveLeaving);
 /* New version published while the page is open → a banner; the draft is saved before reloading. */
 function checkUpdate(){if(!window.ATHAR_BUILD||S.updateShown)return;fetch(ROOT+'version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(v){
   if(v&&v.build&&v.build!==window.ATHAR_BUILD&&!S.updateShown){S.updateShown=true;var b=document.createElement('div');b.className='updbar';b.setAttribute('data-act','appReload');
@@ -1290,7 +1314,7 @@ function libCheck(){var v=lsGet('athar_libv');if(!window.ATHAR_API||!v||!S.boot)
 setInterval(libCheck,900000);document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-(S.libChecked||0)>300000){S.libChecked=Date.now();libCheck();}});document.addEventListener('visibilitychange',function(){if(!document.hidden)checkUpdate()});setTimeout(checkUpdate,15000);
 function appReload(){var go=function(){location.reload()};if((S.view==='session'||S.view==='ss')&&S.ctx&&S.dirty){var p=saveDraft(true);(p&&p.then?p.then(go,go):go());}else go();}
 function vFoot(){return '<div class="foot"><button class="btn sec" data-act="prevStep" '+(S.step===1?'disabled':'')+'>السابق</button><button class="btn" data-act="nextStep" '+(S.step===10?'disabled':'')+'>التالي ←</button>'+
-  '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'حُفظت المسودة '+esc(S.lastSaved.slice(11)):'المسودة تُحفظ تلقائيًا')+'</span><button class="btn sm sec" data-act="saveDraft">حفظ المسودة</button><button class="btn sm ghost" data-act="exitSession">خروج</button></div>';}
+  '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'حُفظت المسودة '+esc(S.lastSaved.slice(11)):'الحفظ تلقائي')+'</span><button class="btn sm sec" data-act="saveDraft">حفظ المسودة</button><button class="btn sm ghost" data-act="exitSession">خروج</button></div>';}
 function reviewProgress(){var c=S.ctx,d=S.d;var n=c.openAssignments.filter(function(a){var r=d.reviews[a.AssignmentID];return r.Status&&r.Decision}).length;
   var rn=c.routines.filter(function(r){var rr=d.routineReviews[r.RAID];return rr.Decision&&Object.keys(rr.occ).every(function(k){return rr.occ[k]})}).length;return {done:n,total:c.openAssignments.length,rdone:rn,rtotal:c.routines.length};}
 function stepAllowed(n){if(n<=2)return true;var p=reviewProgress();return p.done===p.total&&p.rdone===p.rtotal;}
@@ -1922,10 +1946,10 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
   return h+'<div style="height:70px"></div>';}
 function vSSBar(){var e=ssChecks();
   if(ssStepMode()&&ssCurStep()!=='s5'){var i=SS_GROUPS.map(function(g){return g.k}).indexOf(ssCurStep()),nx=SS_GROUPS[i+1];
-    return '<div class="savebar">'+(i>0?'<button class="btn sec" data-act="ssGo" data-v="'+SS_GROUPS[i-1].k+'">→ السابق</button>':'')+'<button class="btn big" data-act="ssGo" data-v="'+nx.k+'">التالي: '+esc(nx.t)+' ←</button><span class="grow sm mut" id="saveState">'+(S.lastSaved?'اتحفظت المسودة الساعة '+esc(S.lastSaved.slice(11)):'المسودة بتتحفظ لوحدها')+'</span><button class="btn sm danger" data-act="discard">حذف المسودة</button></div>';}
+    return '<div class="savebar">'+(i>0?'<button class="btn sec" data-act="ssGo" data-v="'+SS_GROUPS[i-1].k+'">→ السابق</button>':'')+'<button class="btn big" data-act="ssGo" data-v="'+nx.k+'">التالي: '+esc(nx.t)+' ←</button><span class="grow sm mut" id="saveState">'+(S.lastSaved?'اتحفظت المسودة الساعة '+esc(S.lastSaved.slice(11)):'الحفظ تلقائي')+'</span><button class="btn sm danger" data-act="discard">حذف المسودة</button></div>';}
   return '<div class="savebar">'+(e.length?'<span class="sbinfo todo" data-act="jumpErr" data-v="'+esc(e[0].a||'')+'">فاضل '+e.length+(e.length===1?' حاجة':' حاجات')+' قبل الحفظ — دوس هنا</span>':'<span class="sbinfo done">'+ico('check')+' الجلسة جاهزة للحفظ</span>')+
     '<button class="btn big" data-act="ssFinalize" data-v="0">'+ico('save')+' حفظ الجلسة</button><button class="btn sec" data-act="ssFinalize" data-v="1">'+ico('printer')+' حفظ + طلب طباعة</button><button class="btn ghost" data-act="saveDraft">حفظ مسودة</button>'+
-    '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'اتحفظت المسودة الساعة '+esc(S.lastSaved.slice(11)):'المسودة بتتحفظ لوحدها')+'</span><button class="btn sm danger" data-act="discard">حذف المسودة</button></div>';}
+    '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'اتحفظت المسودة الساعة '+esc(S.lastSaved.slice(11)):'الحفظ تلقائي')+'</span><button class="btn sm danger" data-act="discard">حذف المسودة</button></div>';}
 /* ---------------- the six basic numbers: the survey's figure beside what the mentor finds today (required every session) ---------------- */
 var NB=[['MonthRevenue','الإيرادات','جنيه في الشهر'],['MonthExpenses','المصروفات','جنيه في الشهر'],['MonthProfit','صافي الربح','بيتحسب لوحده'],
   ['AssetsValue','قيمة الأصول','جنيه'],['StockValue','قيمة البضاعة','جنيه بالتكلفة'],['Workers','عدد العاملين','فرد'],['SuppliersCount','عدد الموردين','مورّد']];
@@ -2443,6 +2467,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   reportsNav:openReports,rpFilter:function(){RP.f=v;keepScroll(render)},rpRefresh:function(){loadReports()},rpSet:function(){rpSet(v,el.getAttribute('data-s'))},
   records:function(){if(S.view==='ss'&&S.dirty)saveDraft(true);if(S.view==='session'&&S.dirty)saveDraft(true);S.ctx=null;S.d=null;S.plan=null;S.view='records';['projects','dashboard','move'].forEach(function(n){var b=document.getElementById('nav-'+n);if(b)b.classList.remove('on')});loadRecords()},
   tplLib:function(){if((S.view==='ss'||S.view==='session')&&S.dirty)saveDraft(true);S.ctx=null;S.d=null;S.plan=null;loadTpl();window.scrollTo(0,0)},tplCat:function(){TPL.cat=v;keepScroll(render)},plShow:function(){planPages(planFind(v));keepScroll(render)},plGo:function(){planGo(v,+el.getAttribute('data-n'))},plMark:function(){plMark(v,el.getAttribute('data-s'))},
+  sesLog:function(){sesLog(v,el.getAttribute('data-o'),el.getAttribute('data-n'))},slOpen:function(){SL.op=SL.op===v?'':v;SL.ask='';sesLogBox()},slAsk:function(){SL.ask=v;sesLogBox()},slBack:function(){slBack(v)},
   cnMore:function(){CN.open[v]=!CN.open[v];keepScroll(render)},cnOpen:function(){CN.t[v]=CN.t[v]||'';keepScroll(render);var t=document.querySelector('[data-act=cnT][data-k="'+v+'"]');if(t)t.focus()},cnX:function(){delete CN.t[v];keepScroll(render)},cnSend:function(){cnSend(v)},cnSeen:function(){run(call('coachSaveReply',{id:v,read:true}),'حفظ…').then(function(L){cnPut(L);keepScroll(render)})},
   plNote:function(){var x=plRev().filter(function(r){return r.CommentID===v})[0];PL.note[v]=x?x.Note:'';keepScroll(render);var t=document.querySelector('[data-act=plNoteT][data-k="'+v+'"]');if(t)t.focus()},plNoteX:function(){delete PL.note[v];keepScroll(render)},plNoteS:function(){var x=plRev().filter(function(r){return r.CommentID===v})[0];if(x)plMark(v,x.Status,String(PL.note[v]||'').trim())},
   plPull:plComPull,pcBox:function(){PL.ed=PL.del='';PL.wait=1;plComBox(v);

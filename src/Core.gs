@@ -1485,6 +1485,28 @@ function apiDropReopened(sessionId) {
  * Advanced only: deletes a session, saved or open, with everything it recorded (its tasks, reviews, routines, numbers); the tasks it
  * reviewed go back to how they were before it. Only the project's latest session, so the later ones are never left hanging.
  */
+function apiSessionLog(o) {
+  // the versions themselves are kept in Postgres (mentoring.session_log) and added by the server after this check
+  var id = str_((o || {}).sessionId); if (!id) throw AppError('الجلسة غير محددة'); return { sessionId: id };
+}
+/** Advanced mode: puts an earlier version of a session back. An open session gets that whole page; a saved one gets that version's words (its tasks and numbers stay as saved). */
+function apiRestoreSessionVersion(o) {
+  o = o || {}; var v = o._v; if (!v) throw AppError('النسخة دي مش موجودة');
+  return DB.withLock(function () {
+    var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === o.sessionId; })[0]; if (!s) throw AppError('الجلسة غير موجودة');
+    var now = DB.now(), saved = s.Status === C.SES_SAVED;
+    if (saved) {
+      var d = {}; try { d = JSON.parse(s.DraftJSON || '{}') || {}; } catch (e) { d = {}; }
+      d.mentorSummary = str_(v.ms); d.businessResultNote = str_(v.br);
+      DB.update('DB_Sessions', 'SessionID', s.SessionID, { MentorSummary: str_(v.ms), BusinessResultNote: str_(v.br), DraftJSON: JSON.stringify(d), UpdatedAt: now });
+    } else {
+      if (!/^\{/.test(str_(v.draft))) throw AppError('النسخة دي فاضية');
+      DB.update('DB_Sessions', 'SessionID', s.SessionID, { DraftJSON: v.draft, UpdatedAt: now });
+    }
+    DB.insert('DB_SessionHistory', [log_(nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), s.ProjectID, s.SessionID, 'إرجاع نسخة قديمة', 'Session', s.SessionID, 'نسخة ' + str_(v.at), s.DataType)]);
+    return { ok: true, saved: saved };
+  });
+}
 function apiDeleteSession(sessionId) {
   return DB.withLock(function () {
     var all = DB.all('DB_Sessions'), s = all.filter(function (x) { return x.SessionID === sessionId; })[0];
@@ -2726,7 +2748,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay, setMentorStar: apiSetMentorStar, deleteMentor: apiDeleteMentor, restoreMentor: apiRestoreMentor, setCoachStar: apiSetCoachStar,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft, deleteSession: apiDeleteSession,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, coachNotes: apiCoachNotes, importCoachNotes: apiImportCoachNotes, replyCoachNote: apiReplyCoachNote, markCoachReplies: apiMarkCoachReplies, coachSaveReply: apiCoachSaveReply, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, plans: apiPlans, savePlans: apiSavePlans, updatePlan: apiUpdatePlan, importPlanComments: apiImportPlanComments, savePlanComment: apiSavePlanComment, deletePlanComment: apiDeletePlanComment, setPlanComment: apiSetPlanComment, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, sessionLog: apiSessionLog, restoreSessionVersion: apiRestoreSessionVersion, coachNotes: apiCoachNotes, importCoachNotes: apiImportCoachNotes, replyCoachNote: apiReplyCoachNote, markCoachReplies: apiMarkCoachReplies, coachSaveReply: apiCoachSaveReply, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, plans: apiPlans, savePlans: apiSavePlans, updatePlan: apiUpdatePlan, importPlanComments: apiImportPlanComments, savePlanComment: apiSavePlanComment, deletePlanComment: apiDeletePlanComment, setPlanComment: apiSetPlanComment, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

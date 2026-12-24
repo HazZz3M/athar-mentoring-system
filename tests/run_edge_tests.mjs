@@ -117,7 +117,8 @@ const b = edge('bootstrap', [{}]); ok(b.ok && b.data.library && b.data.library.L
 ok(edge('bootstrap', [{ libVersion: '7' }]).data.library === null, 'library not sent again when the page has this version');
 
 console.log('== Heartbeat and time alert (cache in kv)');
-edge('sessionPing', [{ sid: sid2, mentor: 'منار', owner: 'سهير', no: 2, elapsed: 600000 }]);
+ok(edge('sessionPing', [{ sid: sid2, mentor: 'منار', elapsed: 1 }]).data.saved === true && edge('openSessionsNow', [], 'حازم', tok).data.length === 0, 'a page left open on a saved session is told so and not listed as open');
+edge('reopenSession', [sid2]); edge('sessionPing', [{ sid: sid2, mentor: 'منار', owner: 'سهير', no: 2, elapsed: 600000 }]);
 const open = edge('openSessionsNow', [], 'حازم', tok).data; ok(open.length === 1 && open[0].sid === sid2 && Math.abs(open[0].now - open[0].start - 600000) < 5000, 'open session listed with its time');
 edge('nudgeSession', [{ sid: sid2, silent: true }], 'حازم', tok); ok(edge('sessionPing', [{ sid: sid2, elapsed: 1 }]).data.nudge.silent === true, 'the alert reaches the page');
 

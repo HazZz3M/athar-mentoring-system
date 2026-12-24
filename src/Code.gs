@@ -737,6 +737,11 @@ function hbIndex_() { try { return JSON.parse(hbCache_().get('hb_index') || '{}'
 function apiSessionPing(o) {
   o = o || {}; var sid = str_(o.sid); if (!sid) return {};
   var now = Date.now(), c = hbCache_(), idx = hbIndex_();
+  // saved meanwhile (another tab or device): it is not an open session any more, and the page left behind is told so
+  if (DB.all('DB_Sessions').some(function (s) { return s.SessionID === sid && s.Status === C.SES_SAVED; })) {
+    if (idx[sid]) { delete idx[sid]; try { c.put('hb_index', JSON.stringify(idx), 3600); } catch (e) { /* skip */ } }
+    return { saved: true };
+  }
   // the start is worked out on the server's clock: a phone with a wrong date or time must not show 96 hours
   var prev = idx[sid], H12 = 12 * 3600000, st;
   if (o.elapsed !== undefined && +o.elapsed >= 0) st = now - Math.min(+o.elapsed, H12);

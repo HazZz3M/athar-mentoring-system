@@ -1773,8 +1773,13 @@ setInterval(timerTick,1000);
 /* ============================================================ the open session tells the server it is open (every 30 s) and gets any time alert from the coordinator */
 function pingSession(){if((!window.ATHAR_API&&!window.LocalAPI)||!(S.view==='ss'||S.view==='session')||!S.ctx||!S.ctx.session)return;var c=S.ctx,s=c.session,me=(S.boot.mentors.filter(function(m){return m.MentorID===s.MentorID})[0]||{}).MentorName||'';
   call('sessionPing',{sid:s.SessionID,mentor:me,owner:(c.project&&(c.project.OwnerName||c.project.ProjectName))||'',no:s.SessionNo,start:S.tStart||Date.now(),elapsed:Math.max(0,Date.now()-(S.tStart||Date.now()))}).then(function(r){
-    var n=r&&r.nudge;if(!n||lsGet('athar_nudge_'+s.SessionID)===n.id)return;lsSet('athar_nudge_'+s.SessionID,n.id);showNudge(n);},function(){});}
+    if(r&&r.saved){pageSaved(s.SessionID);return;}var n=r&&r.nudge;if(!n||lsGet('athar_nudge_'+s.SessionID)===n.id)return;lsSet('athar_nudge_'+s.SessionID,n.id);showNudge(n);},function(){});}
 setInterval(pingSession,30000);
+/** This session was saved from another tab or device: a page left open on it closes by itself; one with something unsaved only warns. */
+function pageSaved(sid){if(!S.ctx||!S.ctx.session||S.ctx.session.SessionID!==sid||!(S.view==='ss'||S.view==='session')||S.busy)return;
+  if(S.dirty){if(S.savedWarn===sid)return;S.savedWarn=sid;modal('<h3 style="margin-top:0">الجلسة دي اتحفظت من جهاز تاني</h3><p>الصفحة دي فيها كلام لسه ماتحفظش. لو حفظت من هنا، هيتكتب فوق اللي اتحفظ هناك.</p><p class="sm mut">لو مش متأكد، انسخ كلامك واقفل الصفحة من غير حفظ.</p><div class="row" style="justify-content:flex-end"><button class="btn" data-act="closeModal">فهمت</button></div>');return;}
+  var pid=S.ctx.project.ProjectID;S.ctx=null;S.d=null;S.plan=null;if(S.mode==='adv')openProject(pid);else{S.view='home';refreshHome();}
+  toast('الجلسة دي اتحفظت من جهاز أو تاب تاني، فقفلنا الصفحة علشان محدش يكتب فوقها',8000);}
 function showNudge(n){S.shakeUntil=Date.now()+15000;timerTick();
   try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400]);}catch(e){}if(n.silent)return;prBeep();setTimeout(prBeep,700);
   var b=document.getElementById('nudgeBar');if(!b){b=document.createElement('div');b.id='nudgeBar';document.body.appendChild(b);}

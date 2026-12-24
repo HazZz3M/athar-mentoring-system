@@ -1570,8 +1570,32 @@ function validateFinalize_(ctx, P) {
  */
 function apiFinalizeOrEdit(sessionId, P) {
   var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
-  if (s && s.Status === C.SES_SAVED && !reopenCheck_(s)) apiReopenSession(sessionId);
+  if (s && s.Status === C.SES_SAVED && !reopenCheck_(s)) { apiReopenSession(sessionId); fillFromDraft_(sessionId, P); }
+  else if (s && s.Status === C.SES_DRAFT && s.UndoJSON === C.REOPENED) fillFromDraft_(sessionId, P);
   return apiFinalizeSession(sessionId, P);
+}
+/** A page opened while the session was already saved does not list the tasks that save had closed: their reviews
+ *  (and the routine days) are taken from the session's own draft. What the page did send is never replaced. */
+function fillFromDraft_(sessionId, P) {
+  if (!P) return;
+  var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0]; if (!s) return;
+  var parse = function (t) { try { return JSON.parse(t || '{}') || {}; } catch (e) { return {}; } };
+  var a = parse(P.draftJSON), b = parse(s.DraftJSON), ctx = sessionContext_(s);
+  var from = function (part, id, good) { var x = (a[part] || {})[id]; if (x && good(x)) return x; x = (b[part] || {})[id]; return x && good(x) ? x : null; };
+  P.reviews = P.reviews || []; P.routineReviews = P.routineReviews || [];
+  var have = index_(P.reviews, 'AssignmentID'), haveR = index_(P.routineReviews, 'RAID');
+  ctx.openAssignments.forEach(function (t) {
+    if (have[t.AssignmentID]) return;
+    var r = from('reviews', t.AssignmentID, function (x) { return !!x.Status; });
+    if (r) P.reviews.push(Object.assign({}, r, { AssignmentID: t.AssignmentID }));
+  });
+  ctx.routines.forEach(function (r) {
+    var rr = haveR[r.RAID]; if (rr && (rr.occurrences || []).length === r.slots.length) return;
+    var d = from('routineReviews', r.RAID, function (x) { return !!x.occ; }); if (!d) return;
+    var occ = r.slots.map(function (o) { return { DueDate: o.DueDate, PeriodLabel: o.PeriodLabel, Status: d.occ[o.DueDate + '#' + o.PeriodLabel] || 'لم يتم' }; });
+    if (rr) rr.occurrences = occ;
+    else P.routineReviews.push({ RAID: r.RAID, Decision: d.Decision || C.R_CONT, Note: d.Note || '', EvidenceLink: d.EvidenceLink || '', NewNote: d.NewNote || '', Responsible: d.Responsible || '', EvidenceSeen: d.EvidenceSeen || '', occurrences: occ });
+  });
 }
 /** The seven basic numbers every session records, and the indicator each of the first ones feeds (so nobody types it twice). */
 C.BASIC_NUMBERS = ['MonthRevenue', 'MonthExpenses', 'MonthProfit', 'AssetsValue', 'StockValue', 'Workers', 'SuppliersCount'];

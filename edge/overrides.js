@@ -75,6 +75,8 @@ function runApi_(state, body) {
   if (body.fn !== 'sessionPing') { try { noteHost_(String(body.host || 'صفحة قديمة'), REQUEST_USER_); } catch (x) { if (x && x.need) throw x; } }
   var out = body.fn ? api(String(body.fn), JSON.stringify(body.args || [])) : JSON.stringify({ ok: false, error: 'طلب غير صالح' });
   if (!state.lib && LIBX_) state.libBuilt = LIBX_;
+  // a call that ended with an error changes nothing: what it wrote before failing is dropped (e.g. a save that reopened the session first)
+  if (/^\{"ok":false/.test(out)) state.writes.length = 0;
   return out;
 }
 // copying between Supabase and the Google Sheet is done by the Apps Script (the server passes these calls on to it)

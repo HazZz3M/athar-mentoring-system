@@ -1588,7 +1588,9 @@ function vOpenDrafts(){var L=myProjects().filter(function(p){return p.DraftSessi
 function odDiscard(sid){var p=S.projects.filter(function(x){return x.DraftSessionID===sid})[0]||{};
   modal('<h3 style="margin-top:0">إلغاء الجلسة المفتوحة؟</h3><p>هتتمسح الجلسة المفتوحة لـ <b>'+esc(p.OwnerName||'')+'</b> وكل اللي اتكتب فيها. الجلسات المحفوظة قبلها مش هتتأثر.</p><div class="row" style="justify-content:flex-end"><button class="btn sec" data-act="closeModal">رجوع</button><button class="btn" style="background:var(--bad);border-color:var(--bad)" data-act="odDiscardDo" data-v="'+esc(sid)+'">امسحها</button></div>');}
 function ssStart(pid,draftId){var p=draftId?call('getDraft',draftId):call('startSession',pid,S.mentorId,S.boot.today);
-  run(p,'تحضير الجلسة…').then(function(ctx){S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.d.mode='simple';S.view='ss';S.dirty=false;S.openCards={};S.ssErr=null;uxTrack('ss','open');mteLoad(ctx.session.MentorID);render();window.scrollTo(0,0);setTimeout(pingSession,1500);});}
+  run(p,'تحضير الجلسة…').then(function(ctx){if(ctx.session.Status==='محفوظة'){ssSaved(ctx);return;}S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.d.mode='simple';S.view='ss';S.dirty=false;S.openCards={};S.ssErr=null;uxTrack('ss','open');mteLoad(ctx.session.MentorID);render();window.scrollTo(0,0);setTimeout(pingSession,1500);});}
+/** An old list on the screen can still offer «كمّل» for a session that was saved meanwhile: it is not opened as if it were open. */
+function ssSaved(ctx){var s=ctx.session;modal('<h3 style="margin-top:0">الجلسة دي اتحفظت خلاص</h3><p>جلسة '+esc(s.SessionNo)+' لـ <b>'+esc(ctx.project.OwnerName||ctx.project.ProjectName)+'</b> محفوظة. لو محتاج تغيّر فيها حاجة دوس «تعديل الجلسة».</p><div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="btn sec" data-act="closeModal">رجوع</button><button class="btn sec" data-act="ssSavedSheet" data-v="'+esc(s.SessionID)+'">ورقة الجلسة</button><button class="btn" data-act="ssSavedEdit" data-v="'+esc(s.SessionID)+'">تعديل الجلسة</button></div>');fetchProjects().then(softRender,function(){});}
 /** Reopens a saved session (the project's latest) as a draft, then opens it like any draft; saving it again replaces the old save. */
 function editSession(sid){run(call('reopenSession',sid),'فتح الجلسة للتعديل…').then(function(r){S.editingSid=r.sessionId;S.rec=null;toast('الجلسة مفتوحة للتعديل — بعد ما تخلص دوس «حفظ الجلسة»',4500);ssStart(r.projectId,r.sessionId);});}
 function openSheet(sid,fromRec){run(call('sessionSheetHtml',sid),'تجهيز ورقة الجلسة…').then(function(h){S.plan={sid:sid,a4:h,mode:'a4',fromRecords:!!fromRec};S.view='plan';render();window.scrollTo(0,0)});}
@@ -2017,7 +2019,9 @@ function customRoutineCard(r,i){var P='newRoutines|'+i+'|';
     '<label class="f req">التكرار</label><div>'+chipsL(P+'FrequencyCode',[['DAILY','كل يوم'],['WEEKLY','كل أسبوع'],['BIWEEKLY','كل أسبوعين'],['MONTHLY','كل شهر']],'DAILY')+'</div>'+
     '<label class="f">طريقة التنفيذ</label>'+inp(P+'CustomNote','text','مثال: يُسجَّل في الدفتر يوميًا قبل النوم')+'</div>';}
 function markErrs(){(S.ssErr||[]).forEach(function(x){var el=x.a&&document.getElementById(x.a);if(el)el.classList.add('errmark')});}
-function jumpTo(id){var el=document.getElementById(id);if(!el)return;
+/** The place of a message on the page; a card that is not there falls back to its section, never to nothing. */
+function errPlace(id){var el=id&&document.getElementById(id);if(el)return el;id=String(id||'');var s=/^rv_/.test(id)?'sec_prev':/^nt_/.test(id)?'sec_problem':/^nr_/.test(id)?'sec_newrt':'';return (s&&document.getElementById(s))||null;}
+function jumpTo(id){var el=errPlace(id);if(!el){toast('الجزء ده مش ظاهر في الصفحة — حدّث الصفحة وافتح الجلسة من تاني',4500);return;}id=el.id;
   if(ssStepMode()&&S.view==='ss'){var sc=el.closest('[id^=sec_]'),g=sc?ssGroupOf(sc.id):'';if(!sc&&/^(rv_)/.test(id))g='s1';if(!sc&&/^(nt_|nr_)/.test(id))g='s3';if(g&&g!==ssCurStep()){S.d.ssStep=g;render();el=document.getElementById(id);if(!el)return;}}var top=document.querySelector('.top'),pr=document.querySelector('.prog');var y=el.getBoundingClientRect().top+window.scrollY-((top?top.offsetHeight:0)+(pr?pr.offsetHeight:0)+12);
   window.scrollTo({top:Math.max(0,y),behavior:'smooth'});el.classList.remove('errhl');void el.offsetWidth;el.classList.add('errhl');
   var f=el.querySelector('input:not([type=checkbox]),textarea');if(f&&!f.value&&el.tagName!=='TR')setTimeout(function(){try{f.focus({preventScroll:true})}catch(x){}},450);}
@@ -2031,13 +2035,20 @@ function ssPayload(){var P=payload(),c=S.ctx;P.mode='simple';
 function ssFinalize(withPrint){if((S.uploads||[]).some(function(u){return !u.err})){toast('استنى لحد ما الملفات تخلص رفع',3000);return;}var e=ssChecks();S.ssErr=e.length?e:null;S.ssLocal=true;if(e.length){render();toast('ناقص: '+e[0].m+(e.length>1?' (+'+(e.length-1)+')':''),3500);jumpTo(e[0].a);return;}
   uxTrack('ss','saved');
   var sid=S.ctx.session.SessionID,P=ssPayload();P.printRequest=!!withPrint;P.draftJSON=JSON.stringify(S.d);run(call('finalize',sid,P),'حفظ الجلسة…').then(function(){S.dirty=false;S.ssErr=null;S.editingSid=null;toast(withPrint?'اتحفظت الجلسة واتبعت طلب الطباعة':'اتحفظت الجلسة',3500);S.ctx=null;S.d=null;openSheet(sid);fbMaybe('منتور');},
-    function(err){S.ssLocal=false;S.ssErr=((err&&err.details)||[String(err&&err.message||err)]).map(function(m){return {m:m,a:errAnchor(m)}});closeModal();render();jumpTo('ssErrBox');});}
+    function(err){S.ssLocal=false;S.ssErr=((err&&err.details)||[String(err&&err.message||err)]).map(function(m){return {m:m,a:errAnchor(m)}});closeModal();render();jumpTo('ssErrBox');if(err&&err.details)ssRefresh(sid);});}
+/** The server asked for something: the page takes the session as it is on the server now (a task may have opened or closed meanwhile);
+ *  nothing typed is lost, and each message then points at its card. */
+function ssRefresh(sid){bg(call('getDraft',sid)).then(function(ctx){if(!S.ctx||S.view!=='ss'||S.ctx.session.SessionID!==sid||ctx.session.Status!=='مسودة')return;
+  var old=(ctx.draft||{}).reviews||{},cur=S.d.reviews;ctx.openAssignments.forEach(function(a){var i=a.AssignmentID;if(!(cur[i]&&cur[i].Status)&&old[i])cur[i]=old[i]});
+  S.ctx=ctx;S.d=upgradeDraft(S.d,ctx);S.ssErr=(S.ssErr||[]).map(function(x){return {m:x.m,a:errAnchor(x.m)||x.a}});if(!S.ssErr.length)S.ssErr=null;keepScroll(render);},function(){});}
 /** A message from the server names a task or routine: find its card on the page so the error can be clicked to it. */
 function errAnchor(m){var d=S.d,c=S.ctx,a='';if(!d||!c)return '';
   d.newTasks.forEach(function(t,i){var nm=t.TaskID==='CUSTOM'?t.TaskName:(S.L.action[t.TaskID]||{}).TaskName;if(!a&&nm&&m.indexOf('«'+nm+'»')>=0)a='nt_'+i;});
   c.openAssignments.forEach(function(x){if(!a&&x.TaskName&&m.indexOf('«'+x.TaskName+'»')>=0)a='rv_'+x.AssignmentID;});
   d.newRoutines.forEach(function(r,i){var nm=String(r.RoutineID==='CUSTOM'?r.RoutineName||'':nrLib(r).RoutineName||'').trim();if(!a&&nm&&m.indexOf(nm)>=0)a='nr_'+i;});
-  if(!a&&/الجلسة التالية/.test(m))a='ssErrBox';return a;}
+  if(!a&&/الجلسة التالية/.test(m))a='ssErrBox';
+  if(!a)a=/المهمة|تقسيم/.test(m)?(/المخصصة|مكررة|غير موجودة|موعد/.test(m)?'sec_problem':'sec_prev'):/الروتين|روتين/.test(m)?'sec_rt':/المشكلة|الاستراتيجية|سبب/.test(m)?'sec_problem':/رقم|أرقام|مؤشر|الإيراد|المصروف/.test(m)?'sec_kpi':/رأي|رأيك/.test(m)?'sec_note':/تغي/.test(m)?'sec_change':'';
+  return a||'ssErrBox';}
 
 
 /* ============================================================ move projects (advanced mode) */
@@ -2445,7 +2456,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   openProj:function(){openProject(v)},styleGuide:function(){styleGuideBox()},
   fbSet:function(){var t=document.getElementById('fbNote');if(t)S.fb.note=t.value;S.fb[el.getAttribute('data-k')]=+v;fbBox()},fbLater:function(){lsSet('athar_fb_'+S.boot.today.slice(0,7),'later');closeModal()},
   fbSend:function(){var F=S.fb,t=document.getElementById('fbNote');if(!F.ease||!F.speed){toast('اختار رقم في السؤالين الأولانيين',3000);return;}run(call('feedback',{role:F.role,ease:F.ease,speed:F.speed,note:t?t.value:''}),'إرسال…').then(function(){lsSet('athar_fb_'+S.boot.today.slice(0,7),'1');closeModal();toast('شكرًا على رأيك',3000);})},
-  jumpErr:function(){jumpTo(v)},ssGo:function(){ssGo(v)},ssAll:function(){lsSet('athar_ssall','1');toast('كل الخطوات في صفحة واحدة — ترجع للخطوات من الزرار اللي فوق',4000);render()},ssSteps:function(){lsSet('athar_ssall','');render();window.scrollTo(0,0)},
+  jumpErr:function(){jumpTo(v)},ssSavedSheet:function(){closeModal();openSheet(v)},ssSavedEdit:function(){closeModal();editSession(v)},ssGo:function(){ssGo(v)},ssAll:function(){lsSet('athar_ssall','1');toast('كل الخطوات في صفحة واحدة — ترجع للخطوات من الزرار اللي فوق',4000);render()},ssSteps:function(){lsSet('athar_ssall','');render();window.scrollTo(0,0)},
 appReload:function(){appReload()},
   home:function(){if(S.view==='ss'&&S.dirty)saveDraft(true);S.view='home';S.ctx=null;S.d=null;S.plan=null;refreshHome()},
   welcomeRole:function(){S.welcomeRole=v;if(v==='coach')S.coachNames=null;render()},coachPick:function(){var c=(S.coachNames||[]).filter(function(x){return x.CoachID===v})[0]||{};if(c.HasPassword)coachPickBox(v);else coachEnter(v,'');},

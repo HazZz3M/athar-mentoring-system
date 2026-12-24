@@ -99,6 +99,17 @@ same(edge('reopenSession', [sid2]).data, ref('reopenSession', [sid2]), 'reopen s
 same(edge('getDraft', [sid2]).data, ref('getDraft', [sid2]), 'reopened draft = the page as it was');
 same(edge('journey', [rp.ProjectID]).data, ref('journey', [rp.ProjectID]), 'reopen undid everything session 2 wrote');
 same(edge('finalize', [sid2, P2]).data, ref('finalize', [sid2, P2]), 'saved again');
+{ // a page still open on a session saved meanwhile: it lists no earlier tasks
+  const before = JSON.stringify(edge('journey', [rp.ProjectID]).data);
+  const bad = edge('finalize', [sid2, { ...P2, reviews: [], routineReviews: [], draftJSON: '{}' }]);
+  ok(!bad.ok && /لم تتم مراجعة المهمة/.test(bad.error), 'a save with unreviewed tasks is refused');
+  ok(JSON.stringify(edge('journey', [rp.ProjectID]).data) === before, 'the refused save changed nothing: the session is still saved');
+  const page = { note: 'p2', reviews: Object.fromEntries(P2.reviews.map(r => [r.AssignmentID, r])), routineReviews: Object.fromEntries(P2.routineReviews.map(r => [r.RAID, { occ: Object.fromEntries(r.occurrences.map(o => [o.DueDate + '#' + o.PeriodLabel, o.Status])), Decision: r.Decision }])) };
+  const again = edge('finalize', [sid2, { ...P2, reviews: [], routineReviews: [], draftJSON: JSON.stringify(page) }]);
+  ok(again.ok, 'the same page saves when its draft holds the reviews: ' + (again.error || ''));
+  const st = d => JSON.stringify(d.assignments.map(a => [a.TaskName, a.CurrentStatus, a.IsOpen]).sort());
+  ok(st(edge('journey', [rp.ProjectID]).data) === st(JSON.parse(before)), 'every task keeps the state it was saved with');
+}
 const s3 = edge('startSession', [rp.ProjectID, '', '2026-10-19']); ref('startSession', [rp.ProjectID, '', '2026-10-19']);
 same(edge('discardDraft', [s3.data.session.SessionID]).data, ref('discardDraft', [s3.data.session.SessionID]), 'empty draft thrown away');
 same(edge('listProjects', [{}]).data, ref('listProjects', [{}]), 'project list at the end');

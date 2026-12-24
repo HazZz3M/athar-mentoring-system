@@ -30,15 +30,15 @@ const OLDKEYS = { DB_Mentors: ['MentorID', 'MentorName', 'Email', 'Phone', 'Acti
 const HEAVY = ['DraftJSON', 'UndoJSON'];
 const loadT = (t, heavyAll, pks) => ({ keys: OLDKEYS[t] || engine.SCHEMA[t] || [], rows: [...(store[t] || new Map()).values()].filter(r => !r.deleted).sort((a, b) => a.ord - b.ord)
   .map(r => ({ pk: r.pk, data: { ...r.data }, heavy: (heavyAll || (pks || []).includes(r.pk)) ? { ...(r.heavy || {}) } : null })) });
-const plans = {}; const ALLT = ['DB_Mentors', 'DB_Projects', 'DB_Sessions', 'DB_Diagnoses', 'DB_TaskAssignments', 'DB_TaskReviews', 'DB_RoutineAssignments', 'DB_RoutineOccurrences', 'DB_ProjectKPIs', 'DB_KPIValues', 'DB_Evidence', 'DB_SessionHistory', 'DB_ProjectProfiles', 'APP_PrintRequests', 'APP_MentorTaskEdits'];
-function edge(fn, args, user = 'منار', adv = '') {
+const plans = {}; const ALLT = ['DB_Mentors', 'DB_Projects', 'DB_Sessions', 'DB_Diagnoses', 'DB_TaskAssignments', 'DB_TaskReviews', 'DB_RoutineAssignments', 'DB_RoutineOccurrences', 'DB_ProjectKPIs', 'DB_KPIValues', 'DB_Evidence', 'DB_SessionHistory', 'DB_ProjectProfiles', 'APP_PrintRequests', 'APP_MentorTaskEdits'].concat(Object.keys(engine.SCHEMA).filter(t => /^(DB_|APP_)/.test(t))).filter((t, i, a) => a.indexOf(t) === i);   // like allTables() in edge/server.ts
+function edge(fn, args, user = 'منار', adv = '', coach = '') {
   const plan = plans[fn] ||= { tables: new Set(ALLT), heavy: false, lock: false }; const heavyPks = {}; let locked = plan.lock;
   for (let i = 0; i < 12; i++) {
     runs++;
     const tables = {}; for (const t of engine.LIB_TABLES) tables[t] = loadT(t);
     for (const t of plan.tables) if (!t.startsWith('LIB_')) tables[t] = loadT(t, plan.heavy && t === 'DB_Sessions', heavyPks[t]);
     const state = { tables, kv: { ...kv }, kvWrites: {}, writes: [], needs: [], locked, heavyAll: plan.heavy ? { DB_Sessions: true } : {}, lib: null, after: {} };
-    const out = engine.runApi(state, { fn, args, user, adv, host: 'test' });
+    const out = engine.runApi(state, { fn, args, user, adv, coach, host: 'test' });
     if (!state.needs.length) {
       if (state.writes.length && !locked) throw new Error('write without lock in ' + fn);
       for (const w of state.writes) {
@@ -70,7 +70,7 @@ ok(!edge('createMentor', [{ MentorName: 'منار محمود' }]).ok, 'creating 
 console.log('== The same calls give the same answers as the plain adapter');
 const m1 = edge('createMentor', [{ MentorName: 'منار محمود' }], 'منار', tok); const r1 = ref('createMentor', [{ MentorName: 'منار محمود' }]);
 same(m1.data, r1, 'createMentor');
-const PJ = { ProjectName: 'دواجن', OwnerName: 'سهير حسين', BusinessType: 'دواجن', MentorID: r1.MentorID, Governorate: 'أسيوط', Location: 'البورة', Round: 'R1', StartDate: '2026-10-01' };
+const PJ = { ProjectName: 'دواجن', OwnerName: 'سهير حسين عبده', BusinessType: 'دواجن', MentorID: r1.MentorID, Governorate: 'أسيوط', Location: 'البورة', Round: 'R1', StartDate: '2026-10-01' };
 const p1 = edge('createProject', [PJ]); const rp = ref('createProject', [PJ]); same(p1.data, rp, 'createProject');
 const PJ2 = Object.assign({}, PJ, { OwnerName: 'امانى محمد' }); same(edge('createProject', [PJ2]).data, ref('createProject', [PJ2]), 'second project');
 same(edge('listProjects', [{}]).data, ref('listProjects', [{}]), 'listProjects');
@@ -121,6 +121,26 @@ edge('sessionPing', [{ sid: sid2, mentor: 'منار', owner: 'سهير', no: 2, 
 const open = edge('openSessionsNow', [], 'حازم', tok).data; ok(open.length === 1 && open[0].sid === sid2 && Math.abs(open[0].now - open[0].start - 600000) < 5000, 'open session listed with its time');
 edge('nudgeSession', [{ sid: sid2, silent: true }], 'حازم', tok); ok(edge('sessionPing', [{ sid: sid2, elapsed: 1 }]).data.nudge.silent === true, 'the alert reaches the page');
 
+console.log("== Coaches' comments and the talk between mentor and coach");
+{
+  const c1 = edge('saveCoach', [{ CoachName: 'هدى سالم محمد', MentorIDs: [] }], 'حازم', tok).data.find(c => c.CoachName === 'هدى سالم محمد'), c2 = edge('saveCoach', [{ CoachName: 'كمال فؤاد', MentorIDs: [] }], 'حازم', tok).data.find(c => c.CoachName === 'كمال فؤاد');
+  const nm = rp.OwnerName, rows = [[nm, '', '', nm, 'المكان مناسب. من وجهة نظر الكوتش الأعداد قليلة\n( كوتش \\ هدي )']];
+  ok(!edge('importCoachNotes', [{ rows, includeTest: true }]).ok, 'the import needs the advanced mode');
+  const i1 = edge('importCoachNotes', [{ rows, includeTest: true }], 'x', tok); ok(i1.ok && i1.data.added === 1 && !i1.data.noCoach.length, 'comment imported, signature matched: ' + JSON.stringify(i1));
+  const get = () => edge('journey', [rp.ProjectID]).data.coachNotes; let n = get()[0];
+  ok(n.CoachID === c1.CoachID && n.CoachName === 'هدى سالم محمد' && n.msgs.length === 0, 'shown with the project under the coach who signed it');
+  ok(edge('importCoachNotes', [{ rows, includeTest: true }], 'x', tok).data.updated === 0, 'same sheet again changes nothing');
+  ok(edge('replyCoachNote', [{ id: n.NoteID, text: 'أعمل إيه في المكان؟', by: 'منار', mentorId: rp.MentorID }]).data[0].msgs.length === 1, 'the mentor writes to the coach');
+  ok(!edge('replyCoachNote', [{ id: n.NoteID, text: '  ' }]).ok, 'an empty message is refused');
+  const as = c => { const t = edge('coachLogin', [c.CoachID, '']).data.token; return (f, a) => { const r = edge(f, a, '', '', t); return r; }; }, A = as(c1), B = as(c2);
+  ok(A('coachHome', []).data.notes.length === 1 && A('coachHome', []).data.notes[0].msgs[0].Read === false && B('coachHome', []).data.notes.length === 0, 'it reaches that coach only');
+  ok(!B('coachSaveReply', [{ id: n.NoteID, text: 'x' }]).ok && !edge('coachSaveReply', [{ id: n.NoteID, text: 'x' }]).ok, 'nobody else can answer in his name');
+  const an = A('coachSaveReply', [{ id: n.NoteID, text: 'شوف الحوش' }]).data[0]; ok(an.msgs.length === 2 && an.msgs[0].Read && an.msgs[1].Side === 'كوتش', 'the coach answers');
+  const lp = () => edge('listProjects', [{ includeTest: true }]).data.find(p => p.ProjectID === rp.ProjectID).CoachReplies;
+  ok(lp() === 1, 'the mentor sees there is an answer'); edge('markCoachReplies', [rp.ProjectID]); ok(lp() === 0, 'and it is read once opened');
+  edge('importCoachNotes', [{ rows: [[nm, '', '', nm, 'نص متعدل ( كوتش \\ هدى )']], includeTest: true }], 'x', tok); n = get()[0]; ok(n.Text.startsWith('نص متعدل') && n.msgs.length === 2, 'a comment changed in the sheet keeps its messages');
+  edge('importCoachNotes', [{ rows: [[nm, '', '', nm, 'من غير توقيع']], includeTest: true }], 'x', tok); ok(!edge('replyCoachNote', [{ id: n.NoteID, text: 'x' }]).ok && get()[0].CoachID === '', 'an unsigned comment has nobody to write to');
+}
 console.log('== Mentor task edits');
 const te = edge('saveMentorTaskEdit', [{ mentorId: r1.MentorID, taskId: acts[0].TaskID, name: 'اسمي', steps: [{ title: 'أ', text: 'ب' }] }]);
 ok(te.ok && te.data[acts[0].TaskID].name === 'اسمي', 'saved'); ok(edge('mentorTaskEdits', [r1.MentorID]).data[acts[0].TaskID].steps[0].text === 'ب', 'read back');

@@ -148,7 +148,8 @@ function apiListProjects(opts) {
   var sessions = group_(DB.all('DB_Sessions'), 'ProjectID');
   var asg = group_(DB.all('DB_TaskAssignments'), 'ProjectID');
   var files = {}; DB.all('DB_Evidence').forEach(function (e) { if (e.EvidenceType === C.EV_FILE) files[e.ProjectID] = (files[e.ProjectID] || 0) + 1; });
-  var coaches = index_(DB.all('DB_Coaches'), 'CoachID');
+  var coaches = index_(DB.all('DB_Coaches'), 'CoachID'), cr = {};
+  DB.all('DB_CoachMsgs').forEach(function (m) { if (m.Side === C.CN_COACH && !str_(m.ReadAt)) cr[m.ProjectID] = (cr[m.ProjectID] || 0) + 1; });
   return DB.all('DB_Projects').filter(function (p) { return opts.includeTest || p.DataType !== C.TEST; }).map(function (p) {
     var ss = (sessions[p.ProjectID] || []);
     var saved = ss.filter(function (s) { return s.Status === C.SES_SAVED; }).sort(function (a, b) { return a.SessionNo - b.SessionNo; });
@@ -158,7 +159,7 @@ function apiListProjects(opts) {
     return { ProjectID: p.ProjectID, ProjectName: p.ProjectName, OwnerName: p.OwnerName, BusinessType: p.BusinessType, Governorate: p.Governorate, Location: p.Location || '', GuidanceDay: str_(p.GuidanceDay), GuidanceTime: str_(p.GuidanceTime), Phone: str_(p.Phone),
       Round: p.Round, Status: p.Status, DataType: p.DataType, MentorID: p.MentorID, MentorName: (mentors[p.MentorID] || {}).MentorName || '',
       CoachIDs: str_(p.CoachIDs), CoachNames: ids_(p.CoachIDs).map(function (x) { return (coaches[x] || {}).CoachName || ''; }).filter(String).join('، '),
-      FilesCount: files[p.ProjectID] || 0, SessionsCount: saved.length, LastSessionNo: last ? last.SessionNo : 0, LastSessionDate: last ? last.SessionDate : '',
+      CoachReplies: cr[p.ProjectID] || 0, FilesCount: files[p.ProjectID] || 0, SessionsCount: saved.length, LastSessionNo: last ? last.SessionNo : 0, LastSessionDate: last ? last.SessionDate : '',
       NextSessionDate: last ? last.PlanEnd : '', OpenTasks: open, DraftSessionID: draft ? draft.SessionID : '', DraftDate: draft ? str_(draft.SessionDate) : '', DraftMentorID: draft ? str_(draft.MentorID) : '',
       LastProblem: last && last.FocusProblemID ? (lib_().problem[last.FocusProblemID] || {}).ProblemName : '' };
   });
@@ -454,7 +455,7 @@ function apiGetJourney(projectId) {
   var base = DB.all('DB_ProjectBaseline').filter(function (b) { return b.ProjectID === projectId; })[0] || null;
   // the six basic numbers as the mentor found them, one row per saved session (the survey's own are in baseline)
   var numbers = DB.all('DB_ProjectNumbers').filter(function (n) { return n.ProjectID === projectId; }).sort(function (a, b) { return a.SessionNo - b.SessionNo; });
-  return { plans: plansOf_(projectId), planReview: reviewsOf_(projectId), project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, numbers: numbers, stats: stats, evidence: evid,
+  return { plans: plansOf_(projectId), planReview: reviewsOf_(projectId), coachNotes: coachNotesOf_(projectId), project: p, sessions: sessions, assignments: asg, routines: ras, kpis: kpis, numbers: numbers, stats: stats, evidence: evid,
     baseline: base, profileNow: latestProfile_(projectId), profileAspects: C.PROFILE, chainRoles: C.CHAIN_ROLES, chainRoleInfo: C.CHAIN_ROLE_INFO, baselineFields: C.BASELINE_EDIT.map(function (k) { return [k, SCHEMA_LABELS.DB_ProjectBaseline[SCHEMA.DB_ProjectBaseline.indexOf(k)], NUMBER_FIELDS.indexOf(k) >= 0]; }) };
 }
 
@@ -510,7 +511,7 @@ function sessionContext_(session) {
   return { session: lite, project: j.project, openAssignments: open, routines: routines, previousSession: prev,
     journey: j, isFirstSession: saved.length === 0, profile: prof, profileAspects: C.PROFILE,
     // the coach's latest field visits, so the mentor sees them before the session
-    coachVisits: visits.slice(0, 2), coachVisitCount: visits.length, plans: j.plans, planReview: j.planReview };
+    coachVisits: visits.slice(0, 2), coachVisitCount: visits.length, plans: j.plans, planReview: j.planReview, coachNotes: j.coachNotes };
 }
 /** The project's current description = its most recent saved snapshot (or null before the first one). */
 function latestProfile_(projectId) {
@@ -913,7 +914,7 @@ function apiCoachHome() {
   var vis = group_(DB.all('DB_CoachVisits').filter(function (v) { return v.CoachID === c.CoachID; }), 'ProjectID');
   var B = index_(DB.all('DB_ProjectBaseline'), 'ProjectID');
   var mids = uniq_(coachProjects_(c).map(function (p) { return p.MentorID; }).concat(coachMentors_(c)));
-  return { coach: coachPublic_(c), today: DB.today(), mentors: mids.map(function (id) { return { MentorID: id, MentorName: (mentors[id] || {}).MentorName || id }; }),
+  return { coach: coachPublic_(c), today: DB.today(), notes: coachNotesOf_('', c.CoachID), mentors: mids.map(function (id) { return { MentorID: id, MentorName: (mentors[id] || {}).MentorName || id }; }),
     projects: coachProjects_(c).map(function (p) {
       var ss = (ses[p.ProjectID] || []).sort(function (a, b) { return a.SessionNo - b.SessionNo; }), vs = (vis[p.ProjectID] || []).sort(function (a, b) { return String(a.VisitDate).localeCompare(String(b.VisitDate)); });
       var last = ss[ss.length - 1], lv = vs[vs.length - 1];
@@ -1299,6 +1300,81 @@ function apiSetPlanComment(o) {
     var x = DB.all('DB_PlanReviews').filter(function (r) { return r.CommentID === o.id && r.Active !== C.NO; })[0]; if (!x) throw AppError('التعليق مش موجود');
     DB.update('DB_PlanReviews', 'CommentID', o.id, { Status: str_(o.status), Note: str_(o.note).slice(0, 1000), SessionID: str_(o.sessionId), MentorID: str_(o.mentorId), MarkedBy: str_(o.by) || DB.user(), MarkedAt: DB.now(), UpdatedAt: DB.now() });
     return reviewsOf_(x.ProjectID);
+  });
+}
+/* ------------------------------------------------------------------ the coaches' comments on a project's plan, and the talk between the mentor and the coach who wrote each one */
+C.CN_MENTOR = 'منتور'; C.CN_COACH = 'كوتش';
+/** The coach's name as signed inside the comment: «( كوتش \\ عمار )», «الكوتش القائم بالزيارة / عمار محمد». The last signature counts; '' = not signed. */
+function noteCoachName_(t) {
+  var re = /كوتش([^()\n]{0,60})/g, m, out = '';
+  while ((m = re.exec(str_(t)))) { var i = m[1].search(/[\\\/:]/); if (i >= 0) { var n = m[1].slice(i + 1).replace(/[\\\/:.]+/g, ' ').trim(); if (n && n.split(/\s+/).length <= 4) out = n; } }
+  return out;
+}
+/** The coach that written name means: every word starts the matching word of his name, and only one coach fits. */
+function noteCoach_(name) {
+  var w = normAr_(name).split(' ').filter(String); if (!w.length) return '';
+  var hit = DB.all('DB_Coaches').filter(function (c) { if (c.Active === C.NO) return false; var n = normAr_(c.CoachName).split(' '); return w.every(function (x, i) { return n[i] === x; }); });
+  return hit.length === 1 ? hit[0].CoachID : '';
+}
+/** The comments of one project ('' = all), or of one coach, each with its messages, oldest first. */
+function coachNotesOf_(pid, coachId) {
+  var L = DB.all('DB_CoachNotes').filter(function (x) { return x.Active !== C.NO && (!pid || x.ProjectID === pid); }); if (!L.length) return [];
+  var co = index_(DB.all('DB_Coaches'), 'CoachID'), P = index_(DB.all('DB_Projects'), 'ProjectID'), me = index_(DB.all('DB_Mentors'), 'MentorID'), ms = group_(DB.all('DB_CoachMsgs'), 'NoteID');
+  return L.map(function (x) {
+    var cid = str_(x.CoachID) || noteCoach_(x.CoachName), p = P[x.ProjectID] || {};
+    return { NoteID: x.NoteID, ProjectID: x.ProjectID, OwnerName: p.OwnerName || p.ProjectName || '', MentorName: (me[p.MentorID] || {}).MentorName || '', CoachID: cid, CoachName: (co[cid] || {}).CoachName || str_(x.CoachName), Text: x.Text, CreatedAt: str_(x.CreatedAt),
+      msgs: (ms[x.NoteID] || []).sort(function (a, b) { return String(a.CreatedAt).localeCompare(String(b.CreatedAt)) || String(a.MsgID).localeCompare(String(b.MsgID)); }).map(function (m) { return { MsgID: m.MsgID, Side: m.Side, ByName: m.ByName, Text: m.Text, At: str_(m.CreatedAt), Read: !!str_(m.ReadAt) }; }) };
+  }).filter(function (x) { return !coachId || x.CoachID === coachId; });
+}
+function apiCoachNotes(projectId) { return coachNotesOf_(str_(projectId) || '-'); }
+/** The coaches' sheet → the system. rows: [name, phone, village, plan code, comment]. A changed comment is updated in place; one taken out goes away unless it has messages. */
+function apiImportCoachNotes(o) {
+  o = o || {};
+  return DB.withLock(function () {
+    var P = DB.all('DB_Projects').filter(function (p) { return p.DataType !== C.TEST || o.includeTest; }), all = DB.all('DB_CoachNotes').filter(function (x) { return x.Source === 'الشيت'; }), talk = group_(DB.all('DB_CoachMsgs'), 'NoteID');
+    var gen = nextId_('DB_CoachNotes', 'NoteID', 'CN-', 5), now = DB.now(), n = { added: 0, updated: 0, removed: 0, unknown: [], noCoach: [] }, kept = {}, ins = [];
+    var rows = (o.rows || []).slice(0, 3000).filter(function (r) { return str_(r[4]); }); if (!rows.length) return n;
+    rows.forEach(function (r) {
+      var txt = String(r[4]).replace(/\r/g, '').trim().slice(0, 6000), pid = planProject_(r[3], P) || planProject_(r[0], P); if (!pid) { n.unknown.push(str_(r[3]) || str_(r[0])); return; }
+      var name = noteCoachName_(txt), cid = noteCoach_(name); if (!cid) n.noCoach.push({ ProjectID: pid, name: name });
+      var mine = all.filter(function (x) { return x.ProjectID === pid && !kept[x.NoteID]; }), had = mine.filter(function (x) { return x.Text === txt; })[0] || mine[0];
+      if (!had) { ins.push({ NoteID: gen(), ProjectID: pid, CoachID: cid, CoachName: name, Text: txt, Source: 'الشيت', Active: C.YES, DataType: C.REAL, CreatedAt: now, UpdatedAt: now }); n.added++; return; }
+      kept[had.NoteID] = 1;
+      if (had.Text !== txt || str_(had.CoachID) !== cid || had.Active === C.NO) { DB.update('DB_CoachNotes', 'NoteID', had.NoteID, { Text: txt, CoachID: cid, CoachName: name, Active: C.YES, UpdatedAt: now }); n.updated++; }
+    });
+    all.forEach(function (x) { if (!kept[x.NoteID] && !talk[x.NoteID]) { DB.remove('DB_CoachNotes', 'NoteID', x.NoteID); n.removed++; } });
+    if (ins.length) DB.insert('DB_CoachNotes', ins);
+    return n;
+  });
+}
+function coachNoteMsg_(note, side, by, mentorId, text) {
+  var t = str_(text).slice(0, 2000); if (!t) throw AppError('اكتب الرسالة');
+  var now = DB.now();
+  DB.all('DB_CoachMsgs').forEach(function (m) { if (m.NoteID === note.NoteID && m.Side !== side && !str_(m.ReadAt)) DB.update('DB_CoachMsgs', 'MsgID', m.MsgID, { ReadAt: now }); });   // answering means it was read
+  DB.insert('DB_CoachMsgs', [{ MsgID: nextId_('DB_CoachMsgs', 'MsgID', 'CM-', 6)(), NoteID: note.NoteID, ProjectID: note.ProjectID, CoachID: str_(note.CoachID) || noteCoach_(note.CoachName), MentorID: mentorId, Side: side, ByName: by, Text: t, ReadAt: '', DataType: note.DataType, CreatedAt: now }]);
+}
+function noteById_(id) { var x = DB.all('DB_CoachNotes').filter(function (r) { return r.NoteID === id && r.Active !== C.NO; })[0]; if (!x) throw AppError('التعليق مش موجود'); return x; }
+/** The mentor asks or answers the coach who wrote the comment. */
+function apiReplyCoachNote(o) {
+  o = o || {};
+  return DB.withLock(function () {
+    var x = noteById_(o.id); if (!(str_(x.CoachID) || noteCoach_(x.CoachName))) throw AppError('التعليق ده مش مكتوب عليه اسم الكوتش، فمفيش حد توصله الرسالة');
+    coachNoteMsg_(x, C.CN_MENTOR, str_(o.by) || DB.user(), str_(o.mentorId), o.text);
+    return coachNotesOf_(x.ProjectID);
+  });
+}
+/** The mentor opened the project: the coaches' answers on it are read. */
+function apiMarkCoachReplies(projectId) {
+  return DB.withLock(function () { var now = DB.now(), n = 0; DB.all('DB_CoachMsgs').forEach(function (m) { if (m.ProjectID === projectId && m.Side === C.CN_COACH && !str_(m.ReadAt)) { DB.update('DB_CoachMsgs', 'MsgID', m.MsgID, { ReadAt: now }); n++; } }); return n; });
+}
+/** The signed-in coach answers on his own comment (read = he only saw it, no answer needed). */
+function apiCoachSaveReply(o) {
+  var c = COACH_; if (!c) throw AppError('سجّل الدخول ككوتش'); o = o || {};
+  return DB.withLock(function () {
+    var x = noteById_(o.id); if ((str_(x.CoachID) || noteCoach_(x.CoachName)) !== c.CoachID) throw AppError('التعليق ده مش بتاعك');
+    if (o.read) { var now = DB.now(); DB.all('DB_CoachMsgs').forEach(function (m) { if (m.NoteID === x.NoteID && m.Side === C.CN_MENTOR && !str_(m.ReadAt)) DB.update('DB_CoachMsgs', 'MsgID', m.MsgID, { ReadAt: now }); }); }
+    else coachNoteMsg_(x, C.CN_COACH, c.CoachName, '', o.text);
+    return coachNotesOf_('', c.CoachID);
   });
 }
 function planOut_(x) { return { PlanID: x.PlanID, ProjectID: x.ProjectID, FileID: x.FileID, FileName: x.FileName, Mime: x.Mime, Size: +x.Size || 0, AddedBy: x.AddedBy, CreatedAt: x.CreatedAt }; }
@@ -2650,7 +2726,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay, setMentorStar: apiSetMentorStar, deleteMentor: apiDeleteMentor, restoreMentor: apiRestoreMentor, setCoachStar: apiSetCoachStar,
   journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft, deleteSession: apiDeleteSession,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, plans: apiPlans, savePlans: apiSavePlans, updatePlan: apiUpdatePlan, importPlanComments: apiImportPlanComments, savePlanComment: apiSavePlanComment, deletePlanComment: apiDeletePlanComment, setPlanComment: apiSetPlanComment, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, coachNotes: apiCoachNotes, importCoachNotes: apiImportCoachNotes, replyCoachNote: apiReplyCoachNote, markCoachReplies: apiMarkCoachReplies, coachSaveReply: apiCoachSaveReply, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, plans: apiPlans, savePlans: apiSavePlans, updatePlan: apiUpdatePlan, importPlanComments: apiImportPlanComments, savePlanComment: apiSavePlanComment, deletePlanComment: apiDeletePlanComment, setPlanComment: apiSetPlanComment, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

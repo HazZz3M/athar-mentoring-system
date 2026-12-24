@@ -86,6 +86,6 @@ function supaSync_() { throw AppError('من Apps Script فقط'); }
 function apiSupaInstallTrigger() { throw AppError('من Apps Script فقط'); }
 
 /* calls the Supabase server passes on to the Apps Script (they read the Google Sheet); read by server.ts so adding one needs no redeploy */
-var EDGE_PROXY_FNS = ['baselineSheetRows', 'uploadTemplate', 'templatePdf', 'templateThumb', 'uploadPlan', 'planFolder', 'planCommentRows'];
+var EDGE_PROXY_FNS = ['baselineSheetRows', 'uploadTemplate', 'templatePdf', 'templateThumb', 'uploadPlan', 'planFolder', 'planCommentRows', 'coachNoteRows'];
 function apiUploadTemplate() { throw AppError('من Apps Script فقط'); }
 function apiTemplatePdf() { throw AppError('من Apps Script فقط'); }

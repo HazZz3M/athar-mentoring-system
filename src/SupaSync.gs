@@ -139,7 +139,7 @@ function supaApply_(ss, t, changes) {
   dels.sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
 }
 /** Every 5 minutes (catches up if a copy after a change was missed). Installed once by supaInstallTrigger. */
-function supaSyncTimer() { useSheets_(); try { supaSync_(); } catch (e) { console.error('supaSync', e && e.stack); } try { planReviewPull_(); } catch (e) { console.error('planReviewPull', e && e.stack); } }
+function supaSyncTimer() { useSheets_(); try { supaSync_(); } catch (e) { console.error('supaSync', e && e.stack); } try { planReviewPull_(); } catch (e) { console.error('planReviewPull', e && e.stack); } try { coachNotesPull_(); } catch (e) { console.error('coachNotesPull', e && e.stack); } }
 function apiSupaInstallTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'supaSyncTimer') ScriptApp.deleteTrigger(tr); });
   ScriptApp.newTrigger('supaSyncTimer').timeBased().everyMinutes(5).create();

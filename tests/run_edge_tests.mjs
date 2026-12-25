@@ -17,7 +17,7 @@ for (const f of ['Schema.gs', 'Core.gs', 'TestData.gs', 'Assets.gs']) vm.runInCo
 vm.runInContext(fs.readFileSync(path.join(here, 'MemoryDb.js'), 'utf8'), X);
 X.DB = X.MemoryDb(JSON.parse(JSON.stringify(lib)), { clock: () => new Date(CLOCK().getTime() + 2 * 3600000), user: 'منار' });   // MemoryDb prints UTC; the edge prints Cairo time
 const ref = (fn, args) => { const m = { bootstrap: 'apiBootstrap', createMentor: 'apiCreateMentor', createProject: 'apiCreateProject', startSession: 'apiStartSession', saveDraft: 'apiSaveDraft',
-  getDraft: 'apiGetDraft', finalize: 'apiFinalizeSession', reopenSession: 'apiReopenSession', discardDraft: 'apiDiscardDraft', listProjects: 'apiListProjects', listSessions: 'apiListSessions', journey: 'apiGetJourney' }[fn];
+  getDraft: 'apiGetDraft', finalize: 'apiFinalizeSession', reopenSession: 'apiReopenSession', discardDraft: 'apiDiscardDraft', listProjects: 'apiListProjects', listSessions: 'apiListSessions', journey: 'apiProjectFile' }[fn];
   X.__args = args; return JSON.parse(JSON.stringify(vm.runInContext(m + '.apply(null, __args)', X))); };
 
 // ---- the edge engine on an in-memory "Postgres"
@@ -95,6 +95,14 @@ const P2 = { profile: PF, mode: 'simple', businessResultNote: 'زادت الطل
   routineReviews: rs2.routines.map(r => ({ RAID: r.RAID, Decision: 'استمرار', occurrences: r.slots.map(o => ({ ...o, Status: 'تم' })) })), draftJSON: JSON.stringify({ note: 'p2' }) };
 same(edge('finalize', [sid2, P2]).data, ref('finalize', [sid2, P2]), 'finalize session 2 (reviews, routine days, stopped number)');
 same(edge('listSessions', [{}]).data, ref('listSessions', [{}]), 'records list');
+{ // one session read whole: its description, routine decisions, reviews and numbers are all in the project's file, by session
+  const j = edge('journey', [rp.ProjectID]).data, by = L2 => L2.filter(x => x.SessionID === sid2);
+  ok(j.profiles.length >= 1 && j.profiles[0].SessionID === sid && j.profiles[0].values.Product === 'دواجن', 'the project file has the description each session wrote');
+  ok(P2.routineReviews.length > 0 && P2.routineReviews.every(r => j.rtDecisions[sid2 + '|' + r.RAID] === 'استمرار'), 'and what it decided for each routine');
+  ok(j.assignments.flatMap(a => by(a.reviews)).length === P2.reviews.length && by(j.assignments)[0].TaskName === 'مهمة 2', 'and its reviews and new tasks');
+  ok(Array.isArray(j.netLinks), 'and the networking chances');
+  ok(!('rtDecisions' in edge('getDraft', [sid2]).data.journey), 'an open session does not carry them');
+}
 same(edge('reopenSession', [sid2]).data, ref('reopenSession', [sid2]), 'reopen session 2');
 same(edge('getDraft', [sid2]).data, ref('getDraft', [sid2]), 'reopened draft = the page as it was');
 same(edge('journey', [rp.ProjectID]).data, ref('journey', [rp.ProjectID]), 'reopen undid everything session 2 wrote');

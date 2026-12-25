@@ -459,6 +459,28 @@ function apiGetJourney(projectId) {
     baseline: base, profileNow: latestProfile_(projectId), profileAspects: C.PROFILE, chainRoles: C.CHAIN_ROLES, chainRoleInfo: C.CHAIN_ROLE_INFO, baselineFields: C.BASELINE_EDIT.map(function (k) { return [k, SCHEMA_LABELS.DB_ProjectBaseline[SCHEMA.DB_ProjectBaseline.indexOf(k)], NUMBER_FIELDS.indexOf(k) >= 0]; }) };
 }
 
+/** The project's file as the page opens it: the journey, and what each session wrote beyond the tasks and numbers (the description, the networking
+    chances, what it decided for each routine), so one session can be read whole. Kept out of apiGetJourney: an open session does not need it. */
+function apiProjectFile(projectId) {
+  var j = apiGetJourney(projectId);
+  var profiles = DB.all('DB_ProjectProfiles').filter(function (r) { return r.ProjectID === projectId; }).sort(function (a, b) { return (+a.SessionNo || 0) - (+b.SessionNo || 0) || String(a.CreatedAt).localeCompare(String(b.CreatedAt)); })
+    .map(function (r) { var v = {}; C.PROFILE_KEYS.forEach(function (k) { v[k] = str_(r[k]); }); return { SessionID: r.SessionID, SessionNo: r.SessionNo, values: v }; });
+  var byProj = index_(DB.all('DB_Projects'), 'ProjectID');
+  var netLinks = DB.all('DB_NetLinks').filter(function (l) { return l.SupplierID === projectId || l.BuyerID === projectId; }).map(function (l) {
+    var supply = l.SupplierID === projectId, oid = supply ? l.BuyerID : l.SupplierID, ext = oid === C.NET_EXT;
+    return { LinkID: l.LinkID, SessionID: l.SessionID, Item: l.Item, Status: l.Status, Note: l.Note, iSupply: supply, External: ext, OtherOwner: ext ? str_(l.ExtName) : (byProj[oid] || {}).OwnerName || '',
+      OtherProject: ext ? [str_(l.ExtType) || 'طرف خارجي', str_(l.ExtPlace)].filter(String).join(' — ') : (byProj[oid] || {}).BusinessType || '' }; });
+  var rtDecisions = {};
+  DB.all('DB_SessionHistory').forEach(function (g) {
+    if (g.ProjectID !== projectId) return;
+    if (g.Action === 'مراجعة روتين') rtDecisions[g.SessionID + '|' + g.EntityID] = str_(g.Details).split(' — ')[0];
+    // reopened to be edited: what it had decided was undone, the next save writes it again
+    else if (g.Action === 'فتح جلسة محفوظة للتعديل') Object.keys(rtDecisions).forEach(function (k) { if (k.indexOf(g.SessionID + '|') === 0) delete rtDecisions[k]; });
+  });
+  j.profiles = profiles; j.netLinks = netLinks; j.rtDecisions = rtDecisions;
+  return j;
+}
+
 /* ------------------------------------------------------------------ session start / draft */
 function routineSlots_(ra, from, to, allOccs) {
   // returns due occurrence slots for the review period [from, to] (inclusive)
@@ -2747,7 +2769,7 @@ function apiSessionSheetsHtml(sessionIds) {
 }
 
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay, setMentorStar: apiSetMentorStar, deleteMentor: apiDeleteMentor, restoreMentor: apiRestoreMentor, setCoachStar: apiSetCoachStar,
-  journey: apiGetJourney, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft, deleteSession: apiDeleteSession,
+  journey: apiProjectFile, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft, deleteSession: apiDeleteSession,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
   sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, sessionLog: apiSessionLog, restoreSessionVersion: apiRestoreSessionVersion, coachNotes: apiCoachNotes, importCoachNotes: apiImportCoachNotes, replyCoachNote: apiReplyCoachNote, markCoachReplies: apiMarkCoachReplies, coachSaveReply: apiCoachSaveReply, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, plans: apiPlans, savePlans: apiSavePlans, updatePlan: apiUpdatePlan, importPlanComments: apiImportPlanComments, savePlanComment: apiSavePlanComment, deletePlanComment: apiDeletePlanComment, setPlanComment: apiSetPlanComment, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };

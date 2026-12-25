@@ -352,7 +352,7 @@ function start(b){(function(){S.boot=b;S.L=indexLib(b.library);
 function go(v){if(S.view==='session'&&v!=='session'&&S.dirty){saveDraft(true);}if(v==='records')S.recTab='';S.view=v;
   if(v==='today')loadToday();else if(v==='data')render();else if(v==='projects')loadProjects();else if(v==='pm')loadPM();else if(v==='move')loadMove();else if(v==='mentors')loadMentors();else if(v==='plans')loadPlans();else if(v==='dashboard')loadDash();else if(v==='records')loadRecords();else render();window.scrollTo(0,0);}
 /* ============================================================ the tabs: what is used every day in front, the rest inside «المزيد». Every page has one place. */
-var NAV={adv:[['records','الجلسات',[['records','كل الجلسات'],['records-open','المفتوحة دلوقتي']]],
+var NAV={adv:[['records','الجلسات'],
     ['projects','المشروعات',[['projects','القايمة'],['pm','إضافة وتعديل'],['move','نقل وتوزيع'],['plans','خطط العمل']]],
     ['tpl','مكتبة النماذج'],
     ['today','التقارير',[['today','متابعة النهارده'],['dashboard','المؤشرات'],['rep','شاشة المتابعين']]],
@@ -377,7 +377,7 @@ function navGo(id){if((S.view==='ss'||S.view==='session')&&S.ctx&&S.dirty)saveDr
   if(id==='coachesBox'){coachesBox();return;}if(id==='rep'){openRepView();return;}if(S.view==='rep')leaveSpecial();
   if(id==='coach'){if(S.coach){S.cv=null;loadCoach();window.scrollTo(0,0);}return;}
   if(S.mode!=='adv'||/^(records|tpl|reports)/.test(id)){S.ctx=null;S.d=null;S.plan=null;}
-  if(id.indexOf('records')===0){S.recTab=S.mode==='adv'&&id==='records-open'?'open':'';loadRecords();window.scrollTo(0,0);}
+  if(id.indexOf('records')===0){S.recTab='';loadRecords();window.scrollTo(0,0);}
   else if(id==='tpl'){loadTpl();window.scrollTo(0,0);}else if(id==='reports')openReports();
   else if(id==='home'){S.view='home';refreshHome();window.scrollTo(0,0);}else if(id==='more'){S.view='more';render();window.scrollTo(0,0);}
   else go(id);}
@@ -385,7 +385,7 @@ function navGo(id){if((S.view==='ss'||S.view==='session')&&S.ctx&&S.dirty)saveDr
 function backToTab(){if(S.tab==='records'&&S.mentorId)navGo('records');else navGo('home');}
 function navOn(){navBar();}
 function vSubnav(){if(S.mode!=='adv'||S.view==='journey'||S.view==='plan')return '';var g=navGroupOf(S.view),t=NAV.adv.filter(function(x){return x[0]===g})[0],L=t&&t[2],cur=navSub();if(!L||S.view==='tpl')return '';
-  var n={'records-open':ON.list&&ON.list.length,reports:RP.fresh};
+  var n={reports:RP.fresh};
   return '<nav class="subnav" aria-label="صفحات القسم">'+L.map(function(x){return '<button class="chip'+(cur===x[0]?' on':'')+'" data-act="tab" data-v="'+x[0]+'"'+(cur===x[0]?' aria-current="page"':'')+'>'+esc(x[1])+(n[x[0]]?' ('+n[x[0]]+')':'')+'</button>'}).join('')+'</nav>';}
 /* --- one search for the projects and the pages --- */
 var GS_ADV=[['records','كل الجلسات','السجلات طباعة'],['records-open','الجلسات المفتوحة دلوقتي','تنبيه'],['records-print','طلبات الطباعة','اطبع'],['projects','قايمة المشروعات',''],['pm','إضافة وتعديل المشروعات','ادارة حذف مشروع جديد'],['move','نقل وتوزيع المشروعات','يوم التوجيه مواعيد'],['plans','خطط العمل','تعليقات المراجعة رفع'],['tpl','مكتبة النماذج','ورق طباعة'],['today','متابعة النهارده','جلسات مفتوحة متأخرة'],['dashboard','المؤشرات','لوحة التقارير ارقام'],['rep','شاشة المتابعين','التقارير'],['mentors','المنتورز والحضور','الفريق نجمة'],['coachesBox','الكوتشز','الفريق مدرب'],['reports','البلاغات','مشاكل اقتراحات'],['@baseImport','بيانات الاستبيان','تمبلت استيراد رفع'],['@repPwBox','كلمة سر التقارير',''],['@styleGuide','دليل التصميم والكتابة','']],
@@ -1737,7 +1737,7 @@ function vSesToday(){var L=myProjects().filter(function(p){return dayAhead(p.Gui
   if(!L.length)return h+'<div class="mut" style="margin-top:6px">مفيش مشروعات تانية ميعادها النهارده. لو حد جه من غير ميعاد، افتحه من «كل مشروعاتي».</div></div>';
   return h+L.map(function(p){var no=p.LastSessionNo+1,done=p.LastSessionDate===S.boot.today;return '<div class="row odrow tdy"><div class="grow"><b>'+esc(p.OwnerName||p.ProjectName)+'</b><div class="sm mut">'+[p.GuidanceTime,p.BusinessType,p.Location,p.OpenTasks?p.OpenTasks+' مهام مفتوحة':''].filter(Boolean).map(esc).join(' · ')+'</div></div>'+(done?'<span class="tag ok">'+ico('check')+' اتعملت النهارده</span>':'')+
     '<button class="btn sm ghost" data-act="sProfile" data-v="'+esc(p.ProjectID)+'">ملف المشروع</button>'+(done?'':'<button class="btn sm" data-act="ssStart" data-v="'+esc(p.ProjectID)+'" data-d="">بدء الجلسة '+no+'</button>')+'</div>'}).join('')+'</div>';}
-function vRecords(){var r=S.rec,own=S.mode!=='adv',top=!own?vPrintReq():S.mentorId?vOpenDrafts()+vCoachRepliesBar()+vSesToday():'';if(!own&&S.recTab==='open')return '<h2>المفتوحة دلوقتي</h2>'+vOpenNow();if(own&&!S.mentorId)return '<div class="card"><p>اختار اسمك الأول علشان تشوف جلساتك.</p><button class="btn" data-act="changeMentor">اختار اسمك</button></div>';
+function vRecords(){var r=S.rec,own=S.mode!=='adv',top=!own?vPrintReq()+vOpenNow():S.mentorId?vOpenDrafts()+vCoachRepliesBar()+vSesToday():'';if(own&&!S.mentorId)return '<div class="card"><p>اختار اسمك الأول علشان تشوف جلساتك.</p><button class="btn" data-act="changeMentor">اختار اسمك</button></div>';
   if(!r||!r.list||r.scope!==recScope())return top+'<div class="card">بنحمّل الجلسات المحفوظة…</div>';var list=recFiltered(),ms=S.boot.mentors;
   var h=top+'<div class="row"><h2 class="grow" style="margin:6px 0">'+(own?'جلساتي المحفوظة':'كل الجلسات')+' ('+list.length+(list.length!==r.list.length?' من '+r.list.length:'')+')</h2><button class="btn sm sec" data-act="records">تحديث</button></div>'+
     '<input type="text" id="rq" data-act="rq" value="'+esc(r.q)+'" placeholder="'+(own?'ابحث باسم صاحب المشروع أو المشكلة أو القرية':'ابحث باسم صاحب المشروع أو المنتور أو المشكلة أو القرية')+'" style="margin:4px 0 8px">'+

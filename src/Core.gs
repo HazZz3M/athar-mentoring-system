@@ -1164,14 +1164,14 @@ function apiToday() {
 }
 
 /* ------------------------------------------------------------------ «مكتبة النماذج»: forms any mentor opens, prints or adds; only the coordinator edits or removes */
-C.TPL_CATS = ['الجلسات', 'المالية والحسابات', 'التسويق والمبيعات', 'الإنتاج والمخزون', 'إدارية', 'أخرى'];
+C.TPL_CATS = ['أعلاف', 'خياطة', 'ماليات', 'إدارة', 'ألبان ومواشي', 'دواجن', 'أخرى'];
 C.TPL_BLANK = 'BLANK';   // the built-in blank session sheet (made by the system, not a file); a row with this id only hides it
 C.TPL_OTHER = 'أخرى';   // always there: forms of a removed section go to it
 /** The sections as the coordinator set them (kept in the settings), and the section of the built-in blank sheet. */
 function tplCats_() {
   var o = null; try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty('TPL_CATS') || 'null'); } catch (e) { o = null; }
   var cats = o && o.cats && o.cats.length ? o.cats.slice() : C.TPL_CATS.slice(); if (cats.indexOf(C.TPL_OTHER) < 0) cats.push(C.TPL_OTHER);
-  var b = (o && o.blank) || 'الجلسات'; return { cats: cats, blank: cats.indexOf(b) >= 0 ? b : C.TPL_OTHER };
+  var b = (o && o.blank) || 'إدارة'; return { cats: cats, blank: cats.indexOf(b) >= 0 ? b : C.TPL_OTHER };
 }
 /** Advanced mode: adds, renames or removes a section. Its forms are never lost: they follow the new name, or go to «أخرى». */
 function apiSaveTplCat(o) {

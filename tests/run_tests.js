@@ -257,7 +257,7 @@ nbJ = run(`apiGetJourney('${nbP}')`);
 ok(nbJ.numbers.length === 1 && nbJ.numbers[0].MonthProfit === 3000 && nbK('GR02') === '8000', 'saved again after the edit: one row, new values');
 console.log('== Forms library');
 ok(run(`apiTemplates()`).items.map(x => x.TplID).join() === 'BLANK', 'the built-in sheet is there from the start');
-const tp = run(`apiSaveTemplate({ title: 'دفتر يومية', category: 'المالية والحسابات', fileId: 'abcdefghijk123', url: 'https://drive.google.com/file/d/abcdefghijk123/view', fileName: 'x.docx', by: 'اختبار' })`);
+const tp = run(`apiSaveTemplate({ title: 'دفتر يومية', category: 'ماليات', fileId: 'abcdefghijk123', url: 'https://drive.google.com/file/d/abcdefghijk123/view', fileName: 'x.docx', by: 'اختبار' })`);
 ok(tp.items.length === 2 && tp.items[1].AddedBy === 'اختبار', 'a mentor adds a form');
 let tpE = ''; try { run(`apiSaveTemplate({ title: 'x', fileId: 'abcdefghijk123', url: 'https://evil.example/x' })`); } catch (e) { tpE = e.message; }
 ok(/ارفع ملف/.test(tpE), 'only files of the library folder');
@@ -309,7 +309,7 @@ ok(run(`apiSaveTplCat({op:'add', name:'قسم تجربة'})`).cats.slice(-2)[0] 
 run(`DB.withLock(function(){ DB.insert('DB_Templates', [{TplID:'TPL-CATX', Title:'س', Category:'قسم تجربة', Active:C.YES, DataType:C.REAL, CreatedAt:DB.now()}]); })`);
 ok(run(`apiSaveTplCat({op:'rename', name:'قسم تجربة', to:'قسم جديد'})`).items.filter(t => t.TplID === 'TPL-CATX')[0].Category === 'قسم جديد', 'its forms follow the new name');
 const tcd = run(`apiSaveTplCat({op:'delete', name:'قسم جديد'})`); ok(tcd.cats.length === tc0 && tcd.items.filter(t => t.TplID === 'TPL-CATX')[0].Category === 'أخرى', 'removed section: forms go to «أخرى»');
-ok(run(`apiSaveTplCat({op:'delete', name:'الجلسات'})`).items.filter(t => t.TplID === 'BLANK')[0].Category === 'أخرى', 'the built-in sheet too');
+ok(run(`apiSaveTplCat({op:'delete', name:'إدارة'})`).items.filter(t => t.TplID === 'BLANK')[0].Category === 'أخرى', 'the built-in sheet too');
 let ce = ''; try { run(`apiSaveTplCat({op:'delete', name:'أخرى'})`); } catch (e) { ce = String(e.message || e); } ok(/ثابت/.test(ce), '«أخرى» stays');
 console.log('== Data check: routines written by hand');
 const addR = (id, n) => run(`DB.withLock(function(){ DB.insert('DB_RoutineAssignments', [{RAID:'${id}', ProjectID:'P-CHK', RoutineID:'CUSTOM', RoutineName:'${n}', Status:C.RS_ACTIVE, DataType:C.TEST}]); })`);

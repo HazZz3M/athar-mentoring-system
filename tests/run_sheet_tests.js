@@ -268,7 +268,7 @@ console.log('== Drafts in the records list, printable');
   run(`apiSaveDraft('${sd.session.SessionID}', ${J(JSON.stringify({ sessionDate: '2026-10-05', newTasks: [{ TaskID: 'CUSTOM', TaskName: 'تسعير الحلويات', CustomInstructions: 'احسب التكلفة\nضع هامش' }, { TaskID: act.TaskID }],
     newRoutines: [{ RoutineID: 'CUSTOM', RoutineName: 'تسجيل الطلبات', FrequencyCode: 'DAILY', CustomNote: 'في الكشكول' }], mentorSummary: 'مبشر' }))})`);
   const rec = run(`apiListSessions({})`).find(x => x.SessionID === sd.session.SessionID);
-  ok(rec && rec.IsDraft === true && rec.CanEdit === false && rec.NewTasks === 2, 'a draft is listed in the records (marked as draft)');
+  ok(rec && rec.IsDraft === true && rec.CanEdit === false, 'a draft is listed in the records (marked as draft)');
   const h = run(`apiSessionSheetHtml('${sd.session.SessionID}')`);
   ok(h.includes('تسعير الحلويات') && h.includes('احسب التكلفة') && h.includes(esc(act.TaskName)) && h.includes('تسجيل الطلبات') && h.includes('في الكشكول') && h.includes('(مسودة)'), 'a draft prints its tasks, steps and routines, marked «مسودة»');
   ok(run(`apiSessionSheetsHtml(['${sd.session.SessionID}'])`).includes('تسعير الحلويات'), 'drafts can be printed together with other sessions');

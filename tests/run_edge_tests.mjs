@@ -116,6 +116,13 @@ same(edge('listProjects', [{}]).data, ref('listProjects', [{}]), 'project list a
 const b = edge('bootstrap', [{}]); ok(b.ok && b.data.library && b.data.library.LIB_Actions.length === L.LIB_Actions.length && b.data.advOk === false, 'bootstrap sends the library');
 ok(edge('bootstrap', [{ libVersion: '7' }]).data.library === null, 'library not sent again when the page has this version');
 
+{ // the sessions list must not load the large saved pages (it took the live server to its CPU limit)
+  delete plans.listSessions; const other = edge('listProjects', [{}]).data.find(x => x.ProjectID !== rp.ProjectID), dr = edge('startSession', [other.ProjectID, '', '2026-10-20']).data.session.SessionID;
+  edge('saveDraft', [dr, { step: 1, mentorSummary: 'كلام' }]);
+  const r1_ = runs, ls = edge('listSessions', [{}]); ok(ls.ok && runs - r1_ === 1 && !plans.listSessions.heavy, 'the list is made in one go, without the saved pages (' + (runs - r1_) + ')');
+  ok(ls.data.some(x => x.IsDraft) && ls.data.some(x => x.CanEdit) && !ls.data.some(x => x.IsDraft && x.CanEdit), 'the latest saved session can be edited, a draft cannot');
+  edge('discardDraft', [dr]);
+}
 console.log('== Heartbeat and time alert (cache in kv)');
 ok(edge('sessionPing', [{ sid: sid2, mentor: 'منار', elapsed: 1 }]).data.saved === true && edge('openSessionsNow', [], 'حازم', tok).data.length === 0, 'a page left open on a saved session is told so and not listed as open');
 edge('reopenSession', [sid2]); edge('sessionPing', [{ sid: sid2, mentor: 'منار', owner: 'سهير', no: 2, elapsed: 600000 }]);

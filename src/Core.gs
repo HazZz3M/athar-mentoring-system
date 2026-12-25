@@ -2707,24 +2707,25 @@ function apiIntegrityCheck() {
 /* ------------------------------------------------------------------ API dispatcher */
 
 /** All saved sessions across projects (records screen): search, filter and print. */
+/** The list reads only the light columns: a session's saved page (DraftJSON) and its undo record are large, and reading them for every session
+ *  took the server to its CPU limit. Whether an old save can really be edited is checked again when «تعديل الجلسة» is pressed. */
 function apiListSessions(opts) {
   opts = opts || {};
   var L = lib_();
   var projects = index_(DB.all('DB_Projects'), 'ProjectID'), mentors = index_(DB.all('DB_Mentors'), 'MentorID');
-  var tasks = group_(DB.all('DB_TaskAssignments'), 'SessionID'), all = DB.all('DB_Sessions');
+  var tasks = group_(DB.all('DB_TaskAssignments'), 'SessionID'), all = DB.all('DB_Sessions'), top = {};
+  all.forEach(function (s) { top[s.ProjectID] = Math.max(top[s.ProjectID] || 0, +s.SessionNo || 0); });
   return all.filter(function (s) {
     return (s.Status === C.SES_SAVED || s.Status === C.SES_DRAFT) && (opts.includeTest || s.DataType !== C.TEST) &&
       (!opts.mentorId || s.MentorID === opts.mentorId);
   }).map(function (s) {
-    var draft = s.Status === C.SES_DRAFT, dj = {};
-    if (draft) { try { dj = s.DraftJSON ? JSON.parse(s.DraftJSON) : {}; } catch (e) { dj = {}; } }
-    var p = projects[s.ProjectID] || {};
+    var draft = s.Status === C.SES_DRAFT, p = projects[s.ProjectID] || {};
     return { SessionID: s.SessionID, ProjectID: s.ProjectID, SessionNo: s.SessionNo, SessionDate: s.SessionDate, PlanEnd: s.PlanEnd,
       OwnerName: p.OwnerName || '', ProjectName: p.ProjectName || '', Governorate: p.Governorate || '', Location: p.Location || '',
       MentorID: s.MentorID, MentorName: (mentors[s.MentorID] || {}).MentorName || '',
-      ProblemName: (function (pid) { return pid ? (L.problem[pid] || {}).ProblemName || '' : ''; })(draft ? (dj.diagnosis || {}).ProblemID : s.FocusProblemID),
-      NewTasks: draft ? (dj.newTasks || []).length : (tasks[s.SessionID] || []).length, MentorSummary: draft ? str_(dj.mentorSummary) : s.MentorSummary || '',
-      DataType: s.DataType, SavedAt: s.SavedAt, IsDraft: draft, CanEdit: !draft && !reopenCheck_(s, all),
+      ProblemName: (function (pid) { return pid ? (L.problem[pid] || {}).ProblemName || '' : ''; })(s.FocusProblemID),
+      NewTasks: (tasks[s.SessionID] || []).length, MentorSummary: s.MentorSummary || '',
+      DataType: s.DataType, SavedAt: s.SavedAt, IsDraft: draft, CanEdit: !draft && (+s.SessionNo || 0) >= top[s.ProjectID],
       // when it was last saved: the save itself, or the latest draft save
       LastSaved: str_(draft ? (s.UpdatedAt || s.CreatedAt) : (s.SavedAt || s.UpdatedAt)) };
   }).sort(function (a, b) { return String(b.LastSaved).localeCompare(String(a.LastSaved)) || String(b.SessionDate).localeCompare(String(a.SessionDate)); });

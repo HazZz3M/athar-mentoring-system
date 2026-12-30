@@ -538,8 +538,9 @@ var BASE_IMPORT_SHEET_ = 'استيراد بيانات الاستبيان';
 /** Only the questions the profile uses leave the sheet (never the ID number, address, income, savings or threats). */
 function baseKeep_(h) {
   var m = /^(\d+)\./.exec(h);
+  if (h === '0') return true;   // a column with no name in the export (read only for a mobile number)
   if (!m) return ['_id', 'calculation_age', 'رقم التليفون', 'كود المشروع'].indexOf(h) >= 0;
-  return /^(105|107|108|109|110|111|113|114|116|118|175|177|178|184|185|190|191|192|193|194|195|196|197|198|199|200|201|203|204|205|206|207|208|209|210|211|212|216|219|220|225)$/.test(m[1]);
+  return /^(102|105|107|108|109|110|111|113|114|116|118|175|177|178|184|185|190|191|192|193|194|195|196|197|198|199|200|201|203|204|205|206|207|208|209|210|211|212|216|219|220|225)$/.test(m[1]);
 }
 function baselineSheetRows_() {
   var sh = getSpreadsheet_().getSheetByName(BASE_IMPORT_SHEET_);

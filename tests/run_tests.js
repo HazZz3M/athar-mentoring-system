@@ -186,7 +186,7 @@ const sh = run(`apiSessionSheet(DB.all('DB_Sessions').filter(s => s.ProjectID ==
 ok(sh.net && sh.net.length === 1 && sh.net[0].dir === 'توريد إلى', 'open opportunity printed on the plan');
 console.log('== Baseline survey import');
 const tplH = run(`apiBaselineTemplate()`).headers;
-ok(tplH.indexOf('198. إيرادات الشهر') >= 0 && !tplH.some(h => /البطاقة|العنوان|الزوج|دخل الأسرة|الادخار|تهديدات/.test(h)), 'template has the survey columns and none of the sensitive ones');
+ok(tplH.length === 63 && tplH[2] === '102. رقم تليفون المشارك' && tplH.indexOf('198. <span style="display:none">month1_1-إيرادات</span>') >= 0 && !tplH.some(h => /البطاقة|العنوان|الزوج|دخل الأسرة|الادخار|تهديدات/.test(h)), 'template has the survey columns and none of the sensitive ones');
 const rowA = { '_id': '999', '105. الاسم ثلاثي': 'اختبار', 'كود المشروع': n3, '175. ما هو المجال': 'تربية الدواجن وإنتاج البيض والتفريخ', '177. اشرح': 'تربية فراخ وبيع البيض',
   '198. <span style="display:none">month1_1-إيرادات</span>': '5000', '199. مصروفات': '3000', '192. قيمة البضاعة': '0', 'calculation_age': '40.7',
   '203. من هم فئة زبائنك في المشروع؟/تجار': '1', '203. من هم فئة زبائنك في المشروع؟/أخرى': '1', '204. أخري': 'مطاعم', '208. طرق البيع في المشروع؟/البيع من خلال وسطاء/الجملة': '1', '111. أسم القرية': '0', '108. قري': 'البورة' };
@@ -199,6 +199,14 @@ const b3 = run(`DB.all('DB_ProjectBaseline').filter(b => b.ProjectID === '${n3}'
 ok(imp.saved === 1 && b3.SurveyID === '999' && b3.MonthProfit === 2000 && b3.StockValue === 0 && b3.Age === 40 && b3.Village === 'البورة', 'imported: numbers, age, village');
 ok(b3.CustomerTypes === 'تجار، أخرى: مطاعم' && b3.SalesChannels === 'وسطاء/جملة' && b3.ChainRoleSuggested === 'منتج', 'imported: multi-choice answers and suggested role');
 ok(b3.Offers === 'ملابس ومفروشات', 'confirmed networking lists kept');
+// the program's own export: phone in 102, question 219 in one column, no project code; a known survey number finds its project even with another phone
+const n3ph = run(`DB.all('DB_Projects').filter(p => p.ProjectID === '${n1}')[0].Phone`) || (run(`DB.update('DB_Projects', 'ProjectID', '${n1}', { Phone: '1098765432' })`), '1098765432');
+const rowC = { '_id': '1234', '105. الاسم ثلاثي': 'بالتليفون', '102. رقم تليفون المشارك': '0' + n3ph, '219. ما هو اتجاه تطوير المشروع الذي تريده؟': 'التوجه إلى سوق جديد زيادة الانتاج من نفس المنتجات الحالية', '0': '' };
+const rowD = { '_id': 999, '105. الاسم ثلاثي': 'برقم الاستبيان', '102. رقم تليفون المشارك': '01000000009', '219. ما هو اتجاه تطوير المشروع الذي تريده؟': 'أخرى', '220. أخري: وضوحها': 'فرع تاني' };
+const dryC = run(`apiImportBaseline({ dryRun: true, rows: ${JSON.stringify([rowC, rowD])} })`);
+ok(dryC.matched.length === 2 && dryC.matched[0].projectId === n1 && dryC.matched[0].how === 'التليفون' && dryC.matched[1].projectId === n3 && dryC.matched[1].how === 'رقم الاستبيان', 'matched by question 102, and by the survey number: ' + JSON.stringify(dryC));
+run(`apiImportBaseline({ rows: ${JSON.stringify([rowC, rowD])} })`);
+ok(run(`DB.all('DB_ProjectBaseline').filter(b => b.ProjectID === '${n1}')[0].GrowthDirection`) === 'سوق جديد، زيادة الإنتاج الحالي' && run(`DB.all('DB_ProjectBaseline').filter(b => b.ProjectID === '${n3}')[0].GrowthDirection`) === 'أخرى: فرع تاني', 'question 219 read from its single column');
 console.log('== Coach visits');
 const pA0 = projects[0];
 run(`DB.insert('DB_Coaches', [{ CoachID: 'CO01', CoachName: 'كوتش', MentorIDs: '${pA0.MentorID}', PwHash: 'x', Active: 'نعم' }]); COACH_ = coachById_('CO01');`);

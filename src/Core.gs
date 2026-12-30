@@ -755,13 +755,13 @@ function apiUpdateNetLink(o) {
 }
 
 /* ------------------------------------------------------------------ baseline survey: Excel template and import (advanced mode) */
-/** Column names as in the survey export (KoboToolbox). Sensitive questions (ID number, address, spouse, household income, savings, threats) are left out on purpose. */
-C.BASE_TEMPLATE = ['_id', '105. الاسم ثلاثي', 'رقم التليفون', 'كود المشروع', '107. المركز', '108. قري مركز أسيوط', '109. قري مركز أبنوب', '110. أسم المركز', '111. أسم القرية',
+/** Column names and order as in the program's survey export (KoboToolbox). Sensitive questions (ID number, address, spouse, household income, savings, threats) are left out on purpose. */
+C.BASE_TEMPLATE = ['_id', '105. الاسم ثلاثي', '102. رقم تليفون المشارك', '107. المركز', '108. قري مركز أسيوط', '109. قري مركز أبنوب', '110. أسم المركز', '111. أسم القرية',
   '113. النوع', '114. تاريخ الميلاد', 'calculation_age', '116. المؤهل التعليمي/ درجة التعليم', '118. الحالة الاجتماعية',
   '175. ما هو المجال التي ينتمي إليها مشروعك (ما هو طبيعة مشروعك)', '177. اشرح مشروعك، وضح منتجاتك وخدماتك التي تقدمها من خلال المشروع', '178. مصدر رأس مال مشروعك الحالي',
   '184. تاريخ بدء مشروعك', '185. مكان المشروع', '190. ما هي قيمة الأصول في مشروعك (الآلات والمعدات، عدد الرؤوس وقيمتهم)', '191. هل لديك بضاعة الآن؟', '192. قيمة البضاعة الحالية بسعر التكلفة؟',
   '193. هل تقوم بتسجيل حسابات المشروع؟', '194. في حالة الإجابة بنعم، ما هي الآلية المستخدمة؟', '195. اذكر ما هي الطريقة الاخري', '196. في حالة الإجابة لا، لماذا؟', '197. ما التحديات التي تواجهك في التسجيل؟',
-  '198. إيرادات الشهر', '199. مصروفات الشهر', '200. كم عدد العاملين بالمشروع؟', '201. ما هي صلتك بهم؟',
+  '198. <span style="display:none">month1_1-إيرادات</span>', '199. <span style="display:none">month1_1-مصروفات</span>', '200. كم عدد العاملين بالمشروع؟', '201. ما هي صلتك بهم؟',
   '203. من هم فئة زبائنك في المشروع؟/زبائن عاديين تجزئة', '203. من هم فئة زبائنك في المشروع؟/أصحاب محال', '203. من هم فئة زبائنك في المشروع؟/تجار', '203. من هم فئة زبائنك في المشروع؟/شركات',
   '203. من هم فئة زبائنك في المشروع؟/مزارعين', '203. من هم فئة زبائنك في المشروع؟/أخرى', '204. أخري: اذكر الزبائن الاخريين',
   '205. على القائم بالمقابلة تحديدهم إلى/B2C "من المشروع الى العميل مباشرة"', '205. على القائم بالمقابلة تحديدهم إلى/B2B "من مشروع الى مشروع"', '205. على القائم بالمقابلة تحديدهم إلى/B2G "من مشروع الى جهة حكومية"',
@@ -771,12 +771,13 @@ C.BASE_TEMPLATE = ['_id', '105. الاسم ثلاثي', 'رقم التليفون
   '208. طرق البيع في المشروع؟/أخرى', '209. أخري تذكر',
   '210. من هم الموردين/شركات أو موردين رسميين', '210. من هم الموردين/أحد التجار غير الرسميين', '210. من هم الموردين/أسواق أسبوعية معينة', '210. من هم الموردين/أخرى', '211. أخري: اذكرهم', '212. كم عدد الموردين؟',
   '216. ما هي التدريبات/خدمات/توجيه وإرشاد التي تحتاجها؟',
-  '219. ما هو اتجاه تطوير المشروع الذي تريده؟/انتاج منتجات جديدة', '219. ما هو اتجاه تطوير المشروع الذي تريده؟/التوجه إلى سوق جديد', '219. ما هو اتجاه تطوير المشروع الذي تريده؟/زيادة الانتاج من نفس المنتجات الحالية',
-  '219. ما هو اتجاه تطوير المشروع الذي تريده؟/أخرى', '219. ما هو اتجاه تطوير المشروع الذي تريده؟/لا أعرف', '220. أخري: وضوحها', '225. إسم القائم بالمقابلة'];
+  '219. ما هو اتجاه تطوير المشروع الذي تريده؟', '220. أخري: وضوحها', '225. إسم القائم بالمقابلة'];
 C.BASE_SINGLE = { '107': 'District', '113': 'Gender', '116': 'Education', '118': 'MaritalStatus', '175': 'Sector', '177': 'Description', '178': 'CapitalSource', '184': 'ProjectAge', '185': 'ProjectPlace',
   '190': 'AssetsValue', '191': 'HasStock', '192': 'StockValue', '193': 'KeepsRecords', '196': 'NoRecordsReason', '197': 'RecordsChallenges', '198': 'MonthRevenue', '199': 'MonthExpenses',
   '200': 'Workers', '201': 'WorkersRelation', '212': 'SuppliersCount', '216': 'TrainingNeeds', '225': 'Interviewer' };
 C.BASE_MULTI = { '203': ['CustomerTypes', '204'], '205': ['MarketTypes', ''], '206': ['MarketingChannels', '207'], '208': ['SalesChannels', '209'], '210': ['SupplierTypes', '211'], '219': ['GrowthDirection', '220'] };
+/** A multi-choice question that comes as one column (219 does): its known answers are looked for inside the text. */
+C.BASE_WHOLE = { '219': ['انتاج منتجات جديدة', 'التوجه إلى سوق جديد', 'زيادة الانتاج من نفس المنتجات الحالية', 'أخرى', 'لا أعرف'] };
 C.BASE_OPT_LABEL = { 'زبائن عاديين تجزئة': 'تجزئة (زبائن عاديين)', 'بطريقة شفوية في المجالس وبين الجيران': 'شفوي بين الجيران', 'عن طريق مجموعة واتس آب': 'واتساب', 'عن طريق استخدام الفيس بوك': 'فيسبوك',
   'لا أفعل': 'لا يسوّق', 'البيع المباشر من المنزل': 'من المنزل', 'البيع المباشر من محل': 'من محل', 'البيع من خلال وسطاء/الجملة': 'وسطاء/جملة', 'البيع الرقمي الإلكتروني': 'إلكتروني',
   'شركات أو موردين رسميين': 'شركات/موردين رسميين', 'أحد التجار غير الرسميين': 'تجار غير رسميين', 'أسواق أسبوعية معينة': 'أسواق أسبوعية', 'انتاج منتجات جديدة': 'منتجات جديدة',
@@ -864,7 +865,9 @@ function baseRowValues_(row) {
   if (age === null && bd) { var t = num_(bd) !== null ? Date.UTC(1899, 11, 30) + num_(bd) * 86400000 : dParse_(bd); if (t) age = (dParse_(DB.today()) - t) / (365.25 * 86400000); }
   if (age !== null) v.Age = Math.floor(age);
   Object.keys(C.BASE_MULTI).forEach(function (n) {
-    var spec = C.BASE_MULTI[n], list = (opts[n] || []).map(function (o) { return n === '205' ? o.split(/\s/)[0] : (C.BASE_OPT_LABEL[o] || (/^أخرى/.test(o) ? 'أخرى' : o)); });
+    var spec = C.BASE_MULTI[n], whole = clean(one[n]);
+    if (!opts[n] && whole) { var hit = (C.BASE_WHOLE[n] || []).filter(function (o) { return normAr_(whole).indexOf(normAr_(o)) >= 0; }); opts[n] = hit.length ? hit : [whole]; }
+    var list = (opts[n] || []).map(function (o) { return n === '205' ? o.split(/\s/)[0] : (C.BASE_OPT_LABEL[o] || (/^أخرى/.test(o) ? 'أخرى' : o)); });
     var other = spec[1] ? clean(one[spec[1]]) : '';
     if (other) list = list.filter(function (x) { return x !== 'أخرى'; }).concat(['أخرى: ' + other]);
     if (opts[n] || other) v[spec[0]] = list.join('، ');
@@ -873,7 +876,7 @@ function baseRowValues_(row) {
   var rv = num_(v.MonthRevenue), ex = num_(v.MonthExpenses);
   if (rv !== null && ex !== null) v.MonthProfit = rv - ex;
   if (v.Description !== undefined) v.ChainRoleSuggested = netRoleSuggest_(v.Description);
-  return { values: v, surveyId: clean(one._id), name: clean(one['105']), phone: str_(one['رقم التليفون'] || one['التليفون'] || one['الهاتف']), code: str_(one['كود المشروع']) };
+  return { values: v, surveyId: clean(one._id), name: clean(one['105']), phone: str_(one['102'] || one['رقم التليفون'] || one['التليفون'] || one['الهاتف']), code: str_(one['كود المشروع']) };
 }
 /** Advanced mode: imports survey rows into the projects' profiles. dryRun → only the preview. Confirmed roles and networking lists are never overwritten. */
 function apiImportBaseline(o) {
@@ -883,15 +886,17 @@ function apiImportBaseline(o) {
   if (rows.length > 2000) throw AppError('الملف كبير جدًا — قسّمه لملفات أصغر');
   var digits = function (x) { var d = str_(x).replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
   var go = function () {
-    var P = DB.all('DB_Projects'), byId = index_(P, 'ProjectID'), byPhone = {}, B = index_(DB.all('DB_ProjectBaseline'), 'ProjectID');
+    var P = DB.all('DB_Projects'), byId = index_(P, 'ProjectID'), byPhone = {}, B = index_(DB.all('DB_ProjectBaseline'), 'ProjectID'), bySurvey = {};
+    Object.keys(B).forEach(function (id) { var k = str_(B[id].SurveyID); if (/^\d+$/.test(k) && byId[id]) bySurvey[k] = bySurvey[k] ? 'MANY' : byId[id]; });
     P.forEach(function (p) { var d = digits(p.Phone); if (d) byPhone[d] = byPhone[d] ? 'MANY' : p; });
     var matched = [], unmatched = [], seen = {};
     rows.forEach(function (r, i) {
       var x = baseRowValues_(r), p = null, how = '';
       if (x.code && byId[x.code]) { p = byId[x.code]; how = 'الكود'; }
+      else if (x.surveyId && bySurvey[x.surveyId] && bySurvey[x.surveyId] !== 'MANY') { p = bySurvey[x.surveyId]; how = 'رقم الاستبيان'; }
       else if (digits(x.phone) && byPhone[digits(x.phone)] && byPhone[digits(x.phone)] !== 'MANY') { p = byPhone[digits(x.phone)]; how = 'التليفون'; }
       if (!p) { if (x.name || x.phone || x.code) unmatched.push({ row: i + 2, name: x.name, phone: x.phone, code: x.code,
-        reason: x.code ? 'الكود مش موجود' : digits(x.phone) && byPhone[digits(x.phone)] === 'MANY' ? 'التليفون متكرر في أكتر من مشروع' : digits(x.phone) ? 'التليفون مش موجود في المشروعات' : 'مفيش تليفون ولا كود' }); return; }
+        reason: x.code ? 'الكود مش موجود' : digits(x.phone) && byPhone[digits(x.phone)] === 'MANY' ? 'التليفون متكرر في أكتر من مشروع' : digits(x.phone) ? 'التليفون مش موجود في المشروعات' : 'مفيش رقم تليفون' }); return; }
       matched.push({ row: i + 2, projectId: p.ProjectID, owner: p.OwnerName, name: x.name, how: how, update: !!B[p.ProjectID], dup: !!seen[p.ProjectID], x: x });
       seen[p.ProjectID] = 1;
     });

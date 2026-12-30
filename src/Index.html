@@ -1132,13 +1132,13 @@ function vSPSessions(){var j=S.journey,saved=j.sessions.filter(function(s){retur
 /* ============================================================ ADVANCED: survey data template (download) and import (upload) */
 function needXlsx(){return window.XLSX?Promise.resolve():new Promise(function(res,rej){var x=document.createElement('script');x.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';x.onload=res;x.onerror=function(){rej(new Error('تعذر تحميل أداة قراءة ملفات Excel — تأكد من الإنترنت'))};document.head.appendChild(x);});}
 function baseImportBox(){S.bimp=null;modal('<h3 style="margin-top:0">بيانات الاستبيان (خط الأساس)</h3>'+
-  '<div class="sm" style="margin-bottom:8px">نزّل التمبلت، واملاه بنفس أسماء أعمدة الاستبيان (أو الصق فيه تصدير الاستبيان كما هو)، وارفعه. كل صف بيتربط بمشروعه بـ<b>كود المشروع</b> لو مكتوب، وإلا بـ<b>رقم التليفون</b>.</div>'+
+  '<div class="sm" style="margin-bottom:8px">نزّل التمبلت، واملاه بنفس أسماء أعمدة الاستبيان (أو الصق فيه تصدير الاستبيان كما هو)، وارفعه. كل صف بيتربط بمشروعه بـ<b>رقم الاستبيان (_id)</b> لو متسجل عندنا، وإلا بـ<b>رقم تليفون المشارك (سؤال 102)</b>.</div>'+
   '<div class="sm" style="margin-bottom:8px">أو الصق البيانات في تاب <b>«استيراد بيانات الاستبيان»</b> جوه شيت الداتا بيز (نفس العناوين في الصف الأول) واضغط الزرار التالت.</div><div class="sm mut" style="margin-bottom:10px">الأسئلة الحساسة (الرقم القومي، العنوان، الزوج/الزوجة، دخل الأسرة، المدخرات، التهديدات) مش موجودة في التمبلت، ولو موجودة في الملف بتتجاهل. دور المشروع المؤكد وقوائم التشبيك المؤكدة مش بتتغير.</div>'+
   '<div class="row"><button class="btn sec" data-act="baseTpl">'+ico('file')+' تنزيل التمبلت</button><label class="btn">'+ico('clip')+' رفع الملف<input type="file" id="baseFile" accept=".xlsx,.xls,.csv" hidden></label><button class="btn sec" data-act="baseSheet">'+ico('list')+' من تاب «استيراد بيانات الاستبيان»</button><span class="grow"></span><button class="btn ghost" data-act="closeModal">إغلاق</button></div>'+
   '<div id="bimpOut" style="margin-top:10px"></div>');}
 function baseTpl(){run(Promise.all([needXlsx(),call('baselineTemplate')]),'تجهيز التمبلت…').then(function(r){var H=r[1].headers,wb=XLSX.utils.book_new();
   var ws=XLSX.utils.aoa_to_sheet([H]);ws['!cols']=H.map(function(h){return {wch:Math.min(40,Math.max(12,String(h).length/2))}});XLSX.utils.book_append_sheet(wb,ws,'البيانات');
-  var help=[['تعليمات'],['صف لكل صاحب مشروع. أسماء الأعمدة لازم تفضل زي ما هي.'],['«كود المشروع» (مثل R4G_AS2-12) أو «رقم التليفون» لازم واحد منهم على الأقل علشان الصف يتربط بمشروعه.'],
+  var help=[['تعليمات'],['صف لكل صاحب مشروع. أسماء الأعمدة لازم تفضل زي ما هي.'],['«102. رقم تليفون المشارك» لازم يكون نفس رقم المشروع في السيستم علشان الصف يتربط بمشروعه. لو «_id» متسجل عندنا للمشروع بيتربط بيه.'],['لو حابب تربط بالكود، زوّد عمود باسم «كود المشروع» (مثل R4G_AS2-12).'],
     ['أعمدة الاختيارات المتعددة (اللي فيها «/» في اسمها): اكتب 1 لو الاختيار ينطبق و0 لو لأ.'],['الأرقام (الإيرادات والمصروفات والأصول…) بالجنيه ومن غير كتابة.'],['تاريخ الميلاد أو السن (calculation_age) — واحد منهم يكفي.'],
     ['ينفع تلصق تصدير الاستبيان كما هو: الأعمدة الزيادة بتتجاهل.']];
   var w2=XLSX.utils.aoa_to_sheet(help);w2['!cols']=[{wch:110}];XLSX.utils.book_append_sheet(wb,w2,'تعليمات');wb.Workbook={Views:[{RTL:true}]};
@@ -1146,16 +1146,17 @@ function baseTpl(){run(Promise.all([needXlsx(),call('baselineTemplate')]),'تج�
 function baseRead(f){if(!f)return;var out=document.getElementById('bimpOut');if(out)out.innerHTML='<div class="mut">جارٍ قراءة الملف…</div>';
   needXlsx().then(function(){return f.arrayBuffer()}).then(function(buf){var wb=XLSX.read(buf,{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]];
     var rows=XLSX.utils.sheet_to_json(ws,{defval:'',raw:true}).filter(function(r){return Object.keys(r).some(function(k){return String(r[k]).trim()})});
-    rows.forEach(function(r){if(r['رقم التليفون'])return;Object.keys(r).forEach(function(k){if(/^__EMPTY/.test(k)&&!r['رقم التليفون']&&String(r[k]).replace(/\D/g,'').length>=10)r['رقم التليفون']=String(r[k]);});
-      Object.keys(r).forEach(function(k){if(/^__EMPTY/.test(k))delete r[k]});});
     rows=baseShrink(rows);
     S.bimp={rows:rows};return call('importBaseline',{dryRun:true,rows:rows});}).then(function(p){S.bimp.preview=p;baseShow();},function(e){if(out)out.innerHTML='<div class="box bad">'+esc(String(e&&e.message||e))+'</div>';});}
 function baseShrink(rows){
     // only the questions the profile uses are sent (the ID number, address, income… never leave the device); names shortened to «رقم.» or «رقم./الاختيار»
-    var keep=/^(105|107|108|109|110|111|113|114|116|118|175|177|178|184|185|190|191|192|193|194|195|196|197|198|199|200|201|203|204|205|206|207|208|209|210|211|212|216|219|220|225)$/;
+    var keep=/^(102|105|107|108|109|110|111|113|114|116|118|175|177|178|184|185|190|191|192|193|194|195|196|197|198|199|200|201|203|204|205|206|207|208|209|210|211|212|216|219|220|225)$/;
+  var mob=function(x){return /^(\+?20|0)?1[0125]\d{8}$/.test(String(x===null||x===undefined?'':x).replace(/[\s-]/g,''))};
   return rows.map(function(r){var o={};Object.keys(r).forEach(function(k){var t=String(k).trim(),m=/^(\d+)\./.exec(t);
       if(m){if(!keep.test(m[1]))return;var c=t.indexOf('/');o[m[1]+'.'+(c>0&&/^(203|205|206|208|210|219)$/.test(m[1])?'/'+t.slice(c+1).trim():'')]=r[k];}
-      else if(t==='_id'||t==='calculation_age'||t==='رقم التليفون'||t==='كود المشروع')o[t]=r[k];});return o;});}
+      else if(t==='_id'||t==='calculation_age'||t==='رقم التليفون'||t==='كود المشروع')o[t]=r[k];});
+    // no phone question: a column with no name (or «0») that holds a mobile number is the phone
+    if(!String(o['102.']||o['رقم التليفون']||'').trim())Object.keys(r).forEach(function(k){if((k==='0'||/^__EMPTY/.test(k))&&!o['رقم التليفون']&&mob(r[k]))o['رقم التليفون']=String(r[k])});return o;});}
 function baseFromSheet(){var out=document.getElementById('bimpOut');if(out)out.innerHTML='<div class="mut">جارٍ قراءة التاب من شيت الداتا بيز…</div>';
   call('baselineSheetRows').then(function(r){var rows=baseShrink(r.rows||[]);S.bimp={rows:rows,fromSheet:true};return call('importBaseline',{dryRun:true,rows:rows});}).then(function(p){S.bimp.preview=p;baseShow();},function(e){if(out)out.innerHTML='<div class="box bad">'+esc(String(e&&e.message||e))+'</div>';});}
 function baseShow(){var p=S.bimp.preview,out=document.getElementById('bimpOut');if(!out)return;var upd=p.matched.filter(function(m){return m.update&&!m.dup}).length,nw=p.matched.filter(function(m){return !m.update&&!m.dup}).length,dup=p.matched.filter(function(m){return m.dup}).length;

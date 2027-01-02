@@ -15,7 +15,8 @@ var C = {
   RS_ACTIVE: 'نشط', RS_PAUSED: 'متوقف مؤقتًا', RS_ENDED: 'منتهي',
   OCC_DONE: 'تم', OCC_PART: 'جزئي', OCC_MISS: 'لم يتم', OCC_NA: 'غير مستحق/إجازة',
   SES_DRAFT: 'مسودة', SES_SAVED: 'محفوظة',
-  REOPENED: 'REOPENED',   // UndoJSON of a saved session reopened for editing (its draft must not be discarded)
+  LOG_UNDO_EDIT: 'إلغاء التعديل والرجوع للنسخة المحفوظة',
+  REOPENED: 'REOPENED',   // UndoJSON of a saved session reopened for editing starts with this; what follows is the save itself, so the edit can be cancelled (apiUndoEdit)
   T_IMPROVE: 'تحسين', T_CORE: 'روتين أساسي', T_LINKED: 'روتين مرتبط بالاستراتيجية',
   DIAG_CONF: 'مؤكد بدليل', DIAG_LIKELY: 'مرجح ويحتاج تحقق', DIAG_NA: 'غير منطبق',
   WEEKEND: [5],          // Friday (0=Sunday). Change if the business rests on another day.
@@ -160,7 +161,7 @@ function apiListProjects(opts) {
       Round: p.Round, Status: p.Status, DataType: p.DataType, MentorID: p.MentorID, MentorName: (mentors[p.MentorID] || {}).MentorName || '',
       CoachIDs: str_(p.CoachIDs), CoachNames: ids_(p.CoachIDs).map(function (x) { return (coaches[x] || {}).CoachName || ''; }).filter(String).join('، '),
       CoachReplies: cr[p.ProjectID] || 0, FilesCount: files[p.ProjectID] || 0, SessionsCount: saved.length, LastSessionNo: last ? last.SessionNo : 0, LastSessionDate: last ? last.SessionDate : '',
-      NextSessionDate: last ? last.PlanEnd : '', OpenTasks: open, DraftSessionID: draft ? draft.SessionID : '', DraftDate: draft ? str_(draft.SessionDate) : '', DraftMentorID: draft ? str_(draft.MentorID) : '',
+      NextSessionDate: last ? last.PlanEnd : '', OpenTasks: open, DraftSessionID: draft ? draft.SessionID : '', DraftDate: draft ? str_(draft.SessionDate) : '', DraftMentorID: draft ? str_(draft.MentorID) : '', DraftReopened: !!(draft && str_(draft.ReopenedAt)),
       LastProblem: last && last.FocusProblemID ? (lib_().problem[last.FocusProblemID] || {}).ProblemName : '' };
   });
 }
@@ -470,12 +471,13 @@ function apiProjectFile(projectId) {
     var supply = l.SupplierID === projectId, oid = supply ? l.BuyerID : l.SupplierID, ext = oid === C.NET_EXT;
     return { LinkID: l.LinkID, SessionID: l.SessionID, Item: l.Item, Status: l.Status, Note: l.Note, iSupply: supply, External: ext, OtherOwner: ext ? str_(l.ExtName) : (byProj[oid] || {}).OwnerName || '',
       OtherProject: ext ? [str_(l.ExtType) || 'طرف خارجي', str_(l.ExtPlace)].filter(String).join(' — ') : (byProj[oid] || {}).BusinessType || '' }; });
-  var rtDecisions = {};
+  var rtDecisions = {}, cut = {};
   DB.all('DB_SessionHistory').forEach(function (g) {
     if (g.ProjectID !== projectId) return;
     if (g.Action === 'مراجعة روتين') rtDecisions[g.SessionID + '|' + g.EntityID] = str_(g.Details).split(' — ')[0];
     // reopened to be edited: what it had decided was undone, the next save writes it again
-    else if (g.Action === 'فتح جلسة محفوظة للتعديل') Object.keys(rtDecisions).forEach(function (k) { if (k.indexOf(g.SessionID + '|') === 0) delete rtDecisions[k]; });
+    else if (g.Action === 'فتح جلسة محفوظة للتعديل') { cut[g.SessionID] = {}; Object.keys(rtDecisions).forEach(function (k) { if (k.indexOf(g.SessionID + '|') === 0) { cut[g.SessionID][k] = rtDecisions[k]; delete rtDecisions[k]; } }); }
+    else if (g.Action === C.LOG_UNDO_EDIT) Object.assign(rtDecisions, cut[g.SessionID] || {});   // the edit was cancelled: they stand again
   });
   j.profiles = profiles; j.netLinks = netLinks; j.rtDecisions = rtDecisions;
   return j;
@@ -530,6 +532,7 @@ function sessionContext_(session) {
   var prof = latestProfile_(session.ProjectID), visits = coachVisits_(session.ProjectID);
   var lite = {};   // the session without its internal JSON columns (the page never needs them; they are big)
   Object.keys(session).forEach(function (k) { if (k !== 'DraftJSON' && k !== 'UndoJSON') lite[k] = session[k]; });
+  lite.Reopened = isReopened_(session);
   return { session: lite, project: j.project, openAssignments: open, routines: routines, previousSession: prev,
     journey: j, isFirstSession: saved.length === 0, profile: prof, profileAspects: C.PROFILE,
     // the coach's latest field visits, so the mentor sees them before the session
@@ -1153,7 +1156,7 @@ function apiToday() {
   var S = DB.all('DB_Sessions').filter(function (s) { return inP[s.ProjectID]; }), byP = group_(S, 'ProjectID');
   var mName = function (id) { return (mentors[id] || {}).MentorName || ''; };
   var drafts = S.filter(function (s) { return s.Status === C.SES_DRAFT; }).map(function (s) { var p = inP[s.ProjectID];
-    return { SessionID: s.SessionID, ProjectID: s.ProjectID, Owner: str_(p.OwnerName || p.ProjectName), SessionNo: s.SessionNo, MentorID: s.MentorID, MentorName: mName(s.MentorID), Date: str_(s.SessionDate), Days: days(s.SessionDate) || 0 }; })
+    return { SessionID: s.SessionID, ProjectID: s.ProjectID, Owner: str_(p.OwnerName || p.ProjectName), SessionNo: s.SessionNo, MentorID: s.MentorID, MentorName: mName(s.MentorID), Date: str_(s.SessionDate), Days: days(s.SessionDate) || 0, Reopened: !!str_(s.ReopenedAt) }; })
     .sort(function (a, b) { return b.Days - a.Days; });
   var stale = P.filter(function (p) { return str_(p.Status || C.ACTIVE || 'نشط') !== 'متوقف' && str_(p.Status) !== 'منتهي'; }).map(function (p) {
     var ss = (byP[p.ProjectID] || []), saved = ss.filter(function (s) { return s.Status === C.SES_SAVED; }).sort(function (a, b) { return String(a.SessionDate).localeCompare(String(b.SessionDate)); });
@@ -1489,7 +1492,7 @@ function apiDiscardDraft(sessionId) {
   return DB.withLock(function () {
     var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
     if (!s || s.Status !== C.SES_DRAFT) throw AppError('لا توجد مسودة بهذا المعرف');
-    if (s.UndoJSON === C.REOPENED) throw AppError('هذه جلسة محفوظة مفتوحة للتعديل — احفظها مرة أخرى بدل حذفها');
+    if (isReopened_(s)) throw AppError('هذه جلسة محفوظة مفتوحة للتعديل — دوس «إلغاء التعديل» علشان ترجع لآخر نسخة محفوظة، أو احفظها مرة أخرى');
     DB.remove('DB_Sessions', 'SessionID', sessionId);   // a draft holds no history yet
     var lg = nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6);
     DB.insert('DB_SessionHistory', [log_(lg, s.ProjectID, sessionId, 'حذف مسودة', 'Session', sessionId, '', s.DataType)]);
@@ -1501,7 +1504,7 @@ function apiDiscardDraft(sessionId) {
 function apiDropReopened(sessionId) {
   return DB.withLock(function () {
     var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
-    if (!s || s.Status !== C.SES_DRAFT || s.UndoJSON !== C.REOPENED) throw AppError('افتح الجلسة للتعديل أولًا');
+    if (!s || s.Status !== C.SES_DRAFT || !isReopened_(s)) throw AppError('افتح الجلسة للتعديل أولًا');
     DB.remove('DB_Sessions', 'SessionID', sessionId);
     DB.insert('DB_SessionHistory', [log_(nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), s.ProjectID, sessionId, 'حذف جلسة مُدخلة على مشروع خطأ', 'Session', sessionId, 'جلسة رقم ' + s.SessionNo, s.DataType)]);
     return { ok: true };
@@ -1696,7 +1699,7 @@ function validateFinalize_(ctx, P) {
 function apiFinalizeOrEdit(sessionId, P) {
   var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
   if (s && s.Status === C.SES_SAVED && !reopenCheck_(s)) { apiReopenSession(sessionId); fillFromDraft_(sessionId, P); }
-  else if (s && s.Status === C.SES_DRAFT && s.UndoJSON === C.REOPENED) fillFromDraft_(sessionId, P);
+  else if (s && s.Status === C.SES_DRAFT && isReopened_(s)) fillFromDraft_(sessionId, P);
   return apiFinalizeSession(sessionId, P);
 }
 /** A page opened while the session was already saved does not list the tasks that save had closed: their reviews
@@ -1966,7 +1969,7 @@ function apiFinalizeSession(sessionId, P) {
     var undoJson = JSON.stringify(undo);
     sp.DraftJSON = draftJson;                                   // the page as the mentor left it, to reopen for editing
     sp.UndoJSON = undoJson.length < 48000 ? undoJson : '';      // too big for one cell → this session cannot be reopened
-    sp.UpdatedAt = now;
+    sp.UpdatedAt = now; sp.ReopenedAt = '';
     DB.update('DB_Sessions', 'SessionID', s.SessionID, sp);
     DB.insert('DB_SessionHistory', logs);
     return { ok: true, sessionId: s.SessionID, reviews: reviews.length, newTasks: newAsg.length, newRoutines: raRows.length, occurrences: occRows.length };
@@ -2182,7 +2185,7 @@ function reopenCheck_(s, all) {
   if (!s || s.Status !== C.SES_SAVED) return 'الجلسة غير محفوظة';
   var later = (all || DB.all('DB_Sessions')).filter(function (x) { return x.ProjectID === s.ProjectID && x.SessionID !== s.SessionID && +x.SessionNo > +s.SessionNo; });
   if (later.length) return 'لا يمكن تعديل هذه الجلسة لأن بعدها جلسة أحدث لنفس المشروع';
-  if (s.UndoJSON && s.UndoJSON !== C.REOPENED) return '';
+  if (s.UndoJSON && !isReopened_(s)) return '';
   var touched = DB.all('DB_TaskReviews').some(function (r) { return r.SessionID === s.SessionID; }) ||
     DB.all('DB_RoutineOccurrences').some(function (o) { return o.SessionID === s.SessionID; });
   return touched ? 'هذه الجلسة حُفظت قبل إتاحة التعديل وتراجع مهامًا سابقة؛ لا يمكن تعديلها' : '';
@@ -2194,7 +2197,7 @@ function apiReopenSession(sessionId) {
     if (!s) throw AppError('الجلسة غير موجودة');
     var why = reopenCheck_(s, all);
     if (why) throw AppError(why);
-    var undo = s.UndoJSON && s.UndoJSON !== C.REOPENED ? JSON.parse(s.UndoJSON) : null, draft = s.DraftJSON || '';
+    var undo = s.UndoJSON && !isReopened_(s) ? JSON.parse(s.UndoJSON) : null, draft = s.DraftJSON || '';
     if (!undo) {   // older save: it only added rows of its own
       var by = function (t, k, f) { return [k, DB.all(t).filter(function (r) { return r[f || 'SessionID'] === s.SessionID; }).map(function (r) { return r[k]; })]; };
       undo = { asg: [], ra: [], ses: {}, ins: { DB_TaskAssignments: by('DB_TaskAssignments', 'AssignmentID'), DB_RoutineAssignments: by('DB_RoutineAssignments', 'RAID', 'StartSessionID'),
@@ -2206,6 +2209,7 @@ function apiReopenSession(sessionId) {
       undo.ins.DB_ProjectKPIs = ['PKID', DB.all('DB_ProjectKPIs').filter(function (k) { return k.ProjectID === s.ProjectID && mine[k.KPIID] && !elsewhere[k.KPIID]; }).map(function (k) { return k.PKID; })];
       if (!draft) draft = JSON.stringify(rebuildDraft_(s, undo));
     }
+    var redo = redoOf_(s, undo, draft);   // taken before anything is undone
     Object.keys(undo.ins).forEach(function (t) {
       var k = undo.ins[t][0], set = {}; (undo.ins[t][1] || []).forEach(function (id) { set[id] = 1; });
       if (Object.keys(set).length) DB.removeWhere(t, function (r) { return set[r[k]]; });
@@ -2213,11 +2217,57 @@ function apiReopenSession(sessionId) {
     (undo.asg || []).forEach(function (u) { DB.update('DB_TaskAssignments', 'AssignmentID', u[0], u[1]); });
     (undo.ra || []).forEach(function (u) { DB.update('DB_RoutineAssignments', 'RAID', u[0], u[1]); });
     (undo.pk || []).forEach(function (u) { DB.update('DB_ProjectKPIs', 'PKID', u[0], u[1]); });
-    var patch = Object.assign({}, undo.ses || {}, { Status: C.SES_DRAFT, SavedAt: '', UndoJSON: C.REOPENED, DraftJSON: draft, UpdatedAt: DB.now() });
+    var patch = Object.assign({}, undo.ses || {}, { Status: C.SES_DRAFT, SavedAt: '', UndoJSON: C.REOPENED + redo, DraftJSON: draft, UpdatedAt: DB.now(), ReopenedAt: DB.now() });
     DB.update('DB_Sessions', 'SessionID', s.SessionID, patch);
     DB.insert('DB_SessionHistory', [log_(nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), s.ProjectID, s.SessionID, 'فتح جلسة محفوظة للتعديل', 'Session', s.SessionID,
       'جلسة رقم ' + s.SessionNo, s.DataType)]);
     return { ok: true, sessionId: s.SessionID, projectId: s.ProjectID };
+  });
+}
+function isReopened_(s) { return str_(s && s.UndoJSON).indexOf(C.REOPENED) === 0; }
+/** The save as it stands, kept while the session is open for editing: the rows it added, the values it left in what it changed, its page and
+ *  its undo record. Empty when it is too big for one cell (then the edit can only be saved, not cancelled). */
+function redoOf_(s, undo, draft) {
+  var full = function (o) { var x = {}; Object.keys(o).forEach(function (k) { if (k !== '_row' && o[k] !== '' && o[k] !== null && o[k] !== undefined) x[k] = o[k]; }); return x; };
+  var after = function (t, key, list) { var at = index_(DB.all(t), key);
+    return (list || []).filter(function (u) { return at[u[0]]; }).map(function (u) { var o = {}; Object.keys(u[1]).forEach(function (k) { o[k] = at[u[0]][k] === undefined || at[u[0]][k] === null ? '' : at[u[0]][k]; }); return [u[0], o]; }); };
+  var ins = {};
+  Object.keys(undo.ins).forEach(function (t) {
+    var k = undo.ins[t][0], set = {}; (undo.ins[t][1] || []).forEach(function (id) { set[id] = 1; });
+    if (Object.keys(set).length) ins[t] = [k, DB.all(t).filter(function (r) { return set[r[k]]; }).map(full)];
+  });
+  var ses = { SavedAt: str_(s.SavedAt), MentorSummary: s.MentorSummary, BusinessResultNote: s.BusinessResultNote };
+  Object.keys(undo.ses || {}).forEach(function (k) { if (k !== 'DraftJSON' && k !== 'Status') ses[k] = s[k] === undefined || s[k] === null ? '' : s[k]; });
+  var u = '';
+  if (s.UndoJSON) { u = JSON.parse(s.UndoJSON); if (draft && u.ses) delete u.ses.DraftJSON; }   // the page before the save: never used once the save kept its own
+  var j = JSON.stringify({ ins: ins, asg: after('DB_TaskAssignments', 'AssignmentID', undo.asg), ra: after('DB_RoutineAssignments', 'RAID', undo.ra), pk: after('DB_ProjectKPIs', 'PKID', undo.pk),
+    ses: ses, draft: draft, undo: u });
+  return j.length < 48000 ? j : '';
+}
+/** «إلغاء التعديل»: a saved session opened for editing goes back to its last save exactly as it was; what was typed since is dropped. */
+function apiUndoEdit(sessionId) {
+  return DB.withLock(function () {
+    var s = DB.all('DB_Sessions').filter(function (x) { return x.SessionID === sessionId; })[0];
+    if (!s) throw AppError('الجلسة غير موجودة');
+    if (s.Status !== C.SES_DRAFT || !isReopened_(s)) throw AppError('الجلسة دي مش مفتوحة للتعديل — حدّث الصفحة');
+    var txt = str_(s.UndoJSON).slice(C.REOPENED.length);
+    if (!txt) throw AppError('بيانات الجلسة دي كبيرة ومينفعش التعديل يتلغي تلقائي. افتحها واحفظها تاني، أو كلّم المنسّق');
+    var R = JSON.parse(txt);
+    // a number of ours may have been given meanwhile to a row of another session: ours takes a new one, everywhere it is mentioned
+    Object.keys(R.ins).forEach(function (t) {
+      var k = R.ins[t][0], have = index_(DB.all(t), k), mine = R.ins[t][1].map(function (r) { return r[k]; }), max = 0;
+      var clash = mine.filter(function (id) { return have[id]; }); if (!clash.length) return;
+      Object.keys(have).concat(mine).forEach(function (id) { var m = /(\d+)$/.exec(id); if (m) max = Math.max(max, +m[1]); });
+      clash.forEach(function (id) { var m = /^(.*?)(\d+)$/.exec(id), to = m[1] + pad_(++max, m[2].length);
+        txt = txt.replace(new RegExp('(^|[^A-Za-z0-9-])' + id.replace(/[-]/g, '\\-') + '(?![0-9])', 'g'), function (_, a) { return a + to; }); });
+    });
+    R = JSON.parse(txt);
+    Object.keys(R.ins).forEach(function (t) { if (R.ins[t][1].length) DB.insert(t, R.ins[t][1]); });
+    [['asg', 'DB_TaskAssignments', 'AssignmentID'], ['ra', 'DB_RoutineAssignments', 'RAID'], ['pk', 'DB_ProjectKPIs', 'PKID']].forEach(function (x) {
+      var at = index_(DB.all(x[1]), x[2]); (R[x[0]] || []).forEach(function (u) { if (at[u[0]]) DB.update(x[1], x[2], u[0], u[1]); }); });
+    DB.update('DB_Sessions', 'SessionID', sessionId, Object.assign({}, R.ses, { Status: C.SES_SAVED, DraftJSON: R.draft || '', UndoJSON: R.undo ? JSON.stringify(R.undo) : '', UpdatedAt: DB.now(), ReopenedAt: '' }));
+    DB.insert('DB_SessionHistory', [log_(nextId_('DB_SessionHistory', 'LogID', 'LOG-', 6), s.ProjectID, sessionId, C.LOG_UNDO_EDIT, 'Session', sessionId, 'جلسة رقم ' + s.SessionNo, s.DataType)]);
+    return { ok: true, sessionId: sessionId, projectId: s.ProjectID };
   });
 }
 /** A page draft rebuilt from what an older save stored (used only when that save kept no draft). */
@@ -2752,7 +2802,7 @@ function apiListSessions(opts) {
       MentorID: s.MentorID, MentorName: (mentors[s.MentorID] || {}).MentorName || '',
       ProblemName: (function (pid) { return pid ? (L.problem[pid] || {}).ProblemName || '' : ''; })(s.FocusProblemID),
       NewTasks: (tasks[s.SessionID] || []).length, MentorSummary: s.MentorSummary || '',
-      DataType: s.DataType, SavedAt: s.SavedAt, IsDraft: draft, CanEdit: !draft && (+s.SessionNo || 0) >= top[s.ProjectID],
+      DataType: s.DataType, SavedAt: s.SavedAt, IsDraft: draft, IsReopened: draft && !!str_(s.ReopenedAt), CanEdit: !draft && (+s.SessionNo || 0) >= top[s.ProjectID],
       // when it was last saved: the save itself, or the latest draft save
       LastSaved: str_(draft ? (s.UpdatedAt || s.CreatedAt) : (s.SavedAt || s.UpdatedAt)) };
   }).sort(function (a, b) { return String(b.LastSaved).localeCompare(String(a.LastSaved)) || String(b.SessionDate).localeCompare(String(a.SessionDate)); });
@@ -2776,7 +2826,7 @@ function apiSessionSheetsHtml(sessionIds) {
 var API_ = { bootstrap: apiBootstrap, listProjects: apiListProjects, createProject: apiCreateProject, createMentor: apiCreateMentor, mentorsAdmin: apiMentorsAdmin, saveMentor: apiSaveMentor, setMentorDay: apiSetMentorDay, setMentorStar: apiSetMentorStar, deleteMentor: apiDeleteMentor, restoreMentor: apiRestoreMentor, setCoachStar: apiSetCoachStar,
   journey: apiProjectFile, startSession: apiStartSession, saveDraft: apiSaveDraft, getDraft: apiGetDraft, discardDraft: apiDiscardDraft, deleteSession: apiDeleteSession,
   suggest: apiSuggest, finalize: apiFinalizeOrEdit, plan: apiGetPlan, planHtml: apiPlanHtml, planText: apiPlanText,
-  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, sessionLog: apiSessionLog, restoreSessionVersion: apiRestoreSessionVersion, coachNotes: apiCoachNotes, importCoachNotes: apiImportCoachNotes, replyCoachNote: apiReplyCoachNote, markCoachReplies: apiMarkCoachReplies, coachSaveReply: apiCoachSaveReply, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, plans: apiPlans, savePlans: apiSavePlans, updatePlan: apiUpdatePlan, importPlanComments: apiImportPlanComments, savePlanComment: apiSavePlanComment, deletePlanComment: apiDeletePlanComment, setPlanComment: apiSetPlanComment, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
+  sessionSheet: apiSessionSheet, sessionSheetHtml: apiSessionSheetHtml, blankSheetHtml: apiBlankSheetHtml, listSessions: apiListSessions, reopenSession: apiReopenSession, undoEdit: apiUndoEdit, sessionLog: apiSessionLog, restoreSessionVersion: apiRestoreSessionVersion, coachNotes: apiCoachNotes, importCoachNotes: apiImportCoachNotes, replyCoachNote: apiReplyCoachNote, markCoachReplies: apiMarkCoachReplies, coachSaveReply: apiCoachSaveReply, movePage: apiMovePage, setGuidanceDay: apiSetGuidanceDay, setChainRole: apiSetChainRole, saveBaseline: apiSaveBaseline, netMatches: apiNetMatches, saveNetItems: apiSaveNetItems, addNetLink: apiAddNetLink, updateNetLink: apiUpdateNetLink, deleteNetLink: apiDeleteNetLink, baselineTemplate: apiBaselineTemplate, importBaseline: apiImportBaseline, coachNames: apiCoachNames, coachHome: apiCoachHome, coachProject: apiCoachProject, coachSaveVisit: apiCoachSaveVisit, coachVisits: apiCoachVisits, reportsOverview: apiReportsOverview, today: apiToday, templates: apiTemplates, saveTemplate: apiSaveTemplate, updateTemplate: apiUpdateTemplate, deleteTemplate: apiDeleteTemplate, saveTplCat: apiSaveTplCat, plans: apiPlans, savePlans: apiSavePlans, updatePlan: apiUpdatePlan, importPlanComments: apiImportPlanComments, savePlanComment: apiSavePlanComment, deletePlanComment: apiDeletePlanComment, setPlanComment: apiSetPlanComment, extContacts: apiExtContacts, saveExtContact: apiSaveExtContact, uxTrack: apiUxTrack, feedback: apiFeedback, updateProject: apiUpdateProject, deleteProject: apiDeleteProject, rounds: apiRounds, coaches: apiCoaches, saveCoach: apiSaveCoach, setProjectCoaches: apiSetProjectCoaches, matchSettings: apiMatchSettings, saveMatchSettings: apiSaveMatchSettings, applySchedule: apiApplySchedule, distribute: apiDistribute, mentorAreas: apiMentorAreas, projectFiles: apiProjectFiles, sessionSheetsHtml: apiSessionSheetsHtml,
   dashboard: apiDashboard, integrity: apiIntegrityCheck };
 
 function dispatch_(fn, args) {

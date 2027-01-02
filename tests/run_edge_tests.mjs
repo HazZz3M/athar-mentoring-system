@@ -17,7 +17,7 @@ for (const f of ['Schema.gs', 'Core.gs', 'TestData.gs', 'Assets.gs']) vm.runInCo
 vm.runInContext(fs.readFileSync(path.join(here, 'MemoryDb.js'), 'utf8'), X);
 X.DB = X.MemoryDb(JSON.parse(JSON.stringify(lib)), { clock: () => new Date(CLOCK().getTime() + 2 * 3600000), user: 'منار' });   // MemoryDb prints UTC; the edge prints Cairo time
 const ref = (fn, args) => { const m = { bootstrap: 'apiBootstrap', createMentor: 'apiCreateMentor', createProject: 'apiCreateProject', startSession: 'apiStartSession', saveDraft: 'apiSaveDraft',
-  getDraft: 'apiGetDraft', finalize: 'apiFinalizeSession', reopenSession: 'apiReopenSession', discardDraft: 'apiDiscardDraft', listProjects: 'apiListProjects', listSessions: 'apiListSessions', journey: 'apiProjectFile' }[fn];
+  getDraft: 'apiGetDraft', finalize: 'apiFinalizeSession', reopenSession: 'apiReopenSession', undoEdit: 'apiUndoEdit', discardDraft: 'apiDiscardDraft', listProjects: 'apiListProjects', listSessions: 'apiListSessions', journey: 'apiProjectFile' }[fn];
   X.__args = args; return JSON.parse(JSON.stringify(vm.runInContext(m + '.apply(null, __args)', X))); };
 
 // ---- the edge engine on an in-memory "Postgres"
@@ -107,6 +107,12 @@ same(edge('reopenSession', [sid2]).data, ref('reopenSession', [sid2]), 'reopen s
 same(edge('getDraft', [sid2]).data, ref('getDraft', [sid2]), 'reopened draft = the page as it was');
 same(edge('journey', [rp.ProjectID]).data, ref('journey', [rp.ProjectID]), 'reopen undid everything session 2 wrote');
 same(edge('finalize', [sid2, P2]).data, ref('finalize', [sid2, P2]), 'saved again');
+{ const jb = JSON.stringify(edge('journey', [rp.ProjectID]).data); edge('reopenSession', [sid2]); ref('reopenSession', [sid2]);
+  edge('saveDraft', [sid2, { note: 'x' }]); ref('saveDraft', [sid2, { note: 'x' }]);
+  same(edge('undoEdit', [sid2]).data, ref('undoEdit', [sid2]), 'the edit is cancelled');
+  const ja = edge('journey', [rp.ProjectID]).data; same(ja, ref('journey', [rp.ProjectID]), 'and the project is the same on both');
+  const nt = t => t.replace(/"UpdatedAt":"[^"]*"/g, ''); ok(nt(JSON.stringify(ja)) === nt(jb), 'and exactly as it was before the edit');
+  ok(!edge('undoEdit', [sid2]).ok, 'nothing more to cancel'); }
 { // a page still open on a session saved meanwhile: it lists no earlier tasks
   const before = JSON.stringify(edge('journey', [rp.ProjectID]).data);
   const bad = edge('finalize', [sid2, { ...P2, reviews: [], routineReviews: [], draftJSON: '{}' }]);

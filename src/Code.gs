@@ -130,7 +130,7 @@ function api(fn, argsJson) {
     // «احفظ وأرسل طلب طباعة»: the saved session goes to the print list shown in «السجلات» (never blocks the save)
     if (fn === 'finalize' && args[1] && args[1].printRequest) { try { addPrintRequest_(args[0]); } catch (e) { console.error('print request', e && e.stack); } }
     // keep the coordinator's sheets current: rebuilt after every saved session (a failure here never blocks the save)
-    if (fn === 'finalize' || fn === 'reopenSession' || fn === 'movePage') { try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); } }
+    if (fn === 'finalize' || fn === 'reopenSession' || fn === 'undoEdit' || fn === 'movePage') { try { refreshCoordinatorSheets_(); } catch (e) { console.error('coordinator sheets', e && e.stack); } }
     return JSON.stringify({ ok: true, data: data });
   } catch (err) {
     console.error(fn, err && err.stack);

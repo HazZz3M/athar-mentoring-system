@@ -239,6 +239,29 @@ console.log('== Editing a saved session (reopen → draft → save again)');
   ok(snap() === beforeSave, 'reopen undoes exactly what the save wrote (reviews, task/routine states, occurrences, numbers, description)');
   let e2 = ''; try { run(`apiDiscardDraft('${a2.session.SessionID}')`); } catch (e) { e2 = e.message; }
   ok(/احفظها مرة أخرى/.test(e2), 'a reopened session cannot be thrown away as a draft');
+  { // «إلغاء التعديل»: back to the last save exactly, whatever was typed since
+    const sid = a2.session.SessionID, strip = r => { const o = { ...r }; delete o._row; delete o.UpdatedAt; delete o.UndoJSON; return o; };
+    const all = () => { const T = X.DB.tables, o = {}; ['DB_TaskReviews', 'DB_TaskAssignments', 'DB_RoutineOccurrences', 'DB_RoutineAssignments', 'DB_ProjectKPIs', 'DB_KPIValues', 'DB_Diagnoses', 'DB_Evidence', 'DB_ProjectProfiles', 'DB_ProjectNumbers', 'DB_Sessions']
+      .forEach(t => { o[t] = (T[t] || []).map(strip).map(r => { const q = {}; Object.keys(r).sort().forEach(k => { if (r[k] !== '' && r[k] !== null && r[k] !== undefined) q[k] = r[k]; }); return JSON.stringify(q); }).sort(); }); return o; };
+    run(`apiFinalizeSession('${sid}', ${J(P2)})`);
+    const was = all(); run(`apiReopenSession('${sid}')`);
+    ok(run(`apiGetDraft('${sid}')`).session.Reopened === true, 'the page is told the session is a saved one open for editing');
+    ok(run(`apiListProjects({includeTest:true})`).find(x => x.ProjectID === pr.ProjectID).DraftReopened === true, 'and so are the lists');
+    run(`apiSaveDraft('${sid}', ${J({ note: 'changed by mistake' })})`); run(`apiUndoEdit('${sid}')`);
+    const now = all(); Object.keys(was).forEach(t => ok(JSON.stringify(now[t]) === JSON.stringify(was[t]), 'edit cancelled: ' + t + ' is as the save left it'));
+    ok(was.DB_TaskReviews.length > 0 && was.DB_RoutineOccurrences.length > 0, '(the save did write reviews and routine days)');
+    let e3 = ''; try { run(`apiUndoEdit('${sid}')`); } catch (e) { e3 = e.message; } ok(/مش مفتوحة للتعديل/.test(e3), 'a saved session has no edit to cancel');
+    // another session took the same numbers while this one was open
+    run(`apiReopenSession('${sid}')`);
+    const taken = JSON.parse(was.DB_TaskAssignments.find(r => JSON.parse(r).SessionID === sid)).AssignmentID;
+    X.DB.tables.DB_TaskAssignments.push({ AssignmentID: taken, ProjectID: 'OTHER', SessionID: 'OTHER-S01', TaskName: 'مهمة مشروع تاني' });
+    run(`apiUndoEdit('${sid}')`);
+    const A = X.DB.tables.DB_TaskAssignments, mine = A.filter(r => r.SessionID === sid), s9 = X.DB.tables.DB_Sessions.find(x => x.SessionID === sid);
+    ok(A.filter(r => r.AssignmentID === taken).length === 1 && A.find(r => r.AssignmentID === taken).ProjectID === 'OTHER' && mine.length === 1 && mine[0].AssignmentID !== taken, 'a number given meanwhile to another session is not taken back');
+    ok(JSON.parse(s9.UndoJSON).ins.DB_TaskAssignments[1][0] === mine[0].AssignmentID, 'the undo record follows the new number');
+    X.DB.tables.DB_TaskAssignments = A.filter(r => r.ProjectID !== 'OTHER');
+    run(`apiReopenSession('${sid}')`); ok(snap() === beforeSave, 'after cancelling, the session can still be opened for editing again');
+  }
   const c2 = run(`apiGetDraft('${a2.session.SessionID}')`);
   ok(c2.openAssignments.length === 2 && c2.routines.length === 1 && c2.draft.note === 'page2', 'reopened draft reviews the same earlier tasks and routines');
   run(`apiFinalizeSession('${a2.session.SessionID}', ${J(Object.assign({}, P2, { mentorSummary: 'رأي بعد التعديل', newTasks: [{ TaskID: 'CUSTOM', TaskName: 'مهمة معدلة' }] }))})`);

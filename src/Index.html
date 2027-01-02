@@ -235,12 +235,14 @@ var ICONS={search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',us
 function ico(n,cls){return '<svg class="ic'+(cls?' '+cls:'')+'" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-.16em;flex:none">'+(ICONS[n]||'')+'</svg>';}
 /* ============================================================ backend bridge */
 function call(fn){ var args=[].slice.call(arguments,1);
+  if(fn==='finalize'&&args[1])ldSent(args[0],args[1].draftJSON);
   return new Promise(function(res,rej){
-    var done=function(txt){ var r=typeof txt==='string'?JSON.parse(txt):txt; if(r.ok) res(r.data); else { if(!r.error||r.error==='undefined')r.error='خطأ غير معروف من السيرفر'; var e=new Error(r.error); e.details=r.details; if(!(r.details&&/^(ADV|COACH)_AUTH$/.test(r.details[0])))rpNote(fn,r.error+(r.details&&r.details.length?' — '+r.details.join(' | '):'')); if(r.details&&r.details[0]==='ADV_AUTH'){e.details=null;setTimeout(leaveAdv,0);}if(r.details&&r.details[0]==='COACH_AUTH'){e.details=null;setTimeout(coachLogout,0);} if(r.details&&r.details[0]==='REP_AUTH'){e.details=null;e.repAuth=true;lsSet('athar_rep_tok','');} rej(e);} };
+    var done=function(txt){ var r=typeof txt==='string'?JSON.parse(txt):txt; if(r.ok){ try{keptSent(fn,args)}catch(x){} res(r.data); } else { if(!r.error||r.error==='undefined')r.error='خطأ غير معروف من السيرفر'; var e=new Error(r.error); e.details=r.details; if(!(r.details&&/^(ADV|COACH)_AUTH$/.test(r.details[0])))rpNote(fn,r.error+(r.details&&r.details.length?' — '+r.details.join(' | '):'')); if(r.details&&r.details[0]==='ADV_AUTH'){e.details=null;setTimeout(leaveAdv,0);}if(r.details&&r.details[0]==='COACH_AUTH'){e.details=null;setTimeout(coachLogout,0);} if(r.details&&r.details[0]==='REP_AUTH'){e.details=null;e.repAuth=true;lsSet('athar_rep_tok','');} rej(e);} };
     if(window.google&&google.script&&google.script.run){ google.script.run.withSuccessHandler(done).withFailureHandler(function(e){rej(e)}).api(fn, JSON.stringify(args)); }
     else if(window.LocalAPI){ setTimeout(function(){ try{ done(window.LocalAPI(fn,args)); }catch(e){ rej(e);} },60); }
     else if(window.ATHAR_API){ // GitHub Pages: plain POST (text/plain = no CORS preflight) to the Apps Script web app
-      fetch(window.ATHAR_API,{method:'POST',keepalive:!!S.leaving,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,user:S.coach?'كوتش: '+S.coach.CoachName:mentorLabel(),host:location.hostname,adv:lsGet('athar_adv'),coach:lsGet('athar_coach')||'',rep:lsGet('athar_rep_tok')||'',dev:devId()})})
+      var ac=fn==='saveDraft'&&!S.leaving&&window.AbortController?new AbortController():null;if(ac)setTimeout(function(){ac.abort()},25000);   // no answer on a dropped line: try again instead of waiting for ever
+      fetch(window.ATHAR_API,{method:'POST',signal:ac?ac.signal:undefined,keepalive:!!S.leaving,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,user:S.coach?'كوتش: '+S.coach.CoachName:mentorLabel(),host:location.hostname,adv:lsGet('athar_adv'),coach:lsGet('athar_coach')||'',rep:lsGet('athar_rep_tok')||'',dev:devId()})})
         .then(function(r){return r.text()}).then(function(t){try{done(t)}catch(e){rpNote(fn,'رد غير متوقع من الخادم: '+String(t).slice(0,200));var x=new Error('رد غير متوقع من الخادم');x.temp=true;rej(x)}},function(){rpNote(fn,'تعذر الاتصال بالخادم');var x=new Error('تعذر الاتصال بالخادم');x.net=true;rej(x)}); }
     else rej(new Error('لا يوجد اتصال بالخادم'));
   });
@@ -276,11 +278,11 @@ function run(p,msg){busy(true,msg);return p.then(function(x){busy(false);return 
 function errKind(e){var m=String(e&&e.message||e||'');if(e&&e.net||/تعذر الاتصال|Failed to fetch|NetworkError|Load failed/i.test(m))return 'net';
   if(e&&e.temp||/^(undefined|Error|null)?$|خطأ غير معروف|رد غير متوقع|CPU|546|WORKER|timed? ?out|Exceeded|Service invoked|Internal/i.test(m.trim()))return 'temp';return 'msg';}
 function showErr(e){if(e&&e.repAuth){repLoginBox();return;}var d=e&&e.details,k=errKind(e),body;
-  if(k==='net')body='<p><b>مفيش اتصال بالنت، أو السيرفر مش بيرد.</b></p><p class="sm">اتأكد إن النت شغال وجرّب تاني. اللي كتبته لسه موجود في الصفحة ومتحفظ كمسودة كل شوية، فمش هيضيع.</p>';
+  if(k==='net')body='<p><b>مفيش اتصال بالنت، أو السيرفر مش بيرد.</b></p><p class="sm">اتأكد إن النت شغال وجرّب تاني. اللي كتبته لسه موجود في الصفحة ومتحفظ على الجهاز ده، فمش هيضيع.</p>';
   else if(k==='temp')body='<p><b>حصلت مشكلة مؤقتة في السيرفر.</b></p><p class="sm">استنى ثواني وجرّب تاني. لو المشكلة اتكررت، دوس «ابعت المشكلة» وهتوصل للمنسّق بكل التفاصيل.</p>';
   else body=d&&d.length?'<ul>'+d.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'<div style="white-space:pre-wrap">'+esc(e&&e.message||e)+'</div>';
   modal('<h3 style="color:var(--bad);margin-top:0">'+ico('alert')+' ماقدرناش نكمّل</h3>'+body+'<div class="row" style="justify-content:flex-end"><button class="btn sec" data-act="rpOpen" data-v="err">'+ico('flag')+' ابعت المشكلة</button><button class="btn" data-act="closeModal">تمام</button></div>');}
-function modal(html){document.getElementById('overlay').innerHTML='<div class="modal" data-act="modalBg"><div class="card">'+html+'</div></div>';}
+function modal(html){document.getElementById('overlay').innerHTML='<div class="modal" data-act="modalBg"><div class="card">'+html+'</div></div>';setTimeout(fkBack,0);}
 function closeModal(){document.getElementById('overlay').innerHTML='';}
 /* advanced mode password: asked once per device; the server checks the pass on every advanced action */
 function advLoginBox(){modal('<h3>الوضع المتقدم</h3><div class="sm mut" style="margin-bottom:8px">الوضع المتقدم محمي بكلمة سر.</div><input id="advPw" type="password" class="inp" style="width:100%" placeholder="كلمة السر" autocomplete="current-password">'+
@@ -406,7 +408,7 @@ document.addEventListener('click',function(e){var g=document.getElementById('gs'
 function mCard(ic,t,d,btn){return '<div class="card dcard"><b>'+ico(ic)+' '+t+'</b><div class="sm mut" style="margin:4px 0 10px">'+d+'</div>'+btn+'</div>';}
 function vMore(){return '<h2>المزيد</h2><div class="mgrid">'+mCard('folder','مشروع جديد','لو صاحب المشروع مش موجود في مشروعاتك.','<button class="btn sm" data-act="newProject">+ مشروع جديد</button>')+
   mCard('flag','اقتراح أو مشكلة','ابعت اقتراح أو مشكلة للمنسّق، وشوف ردوده على اللي بعته قبل كده.','<button class="btn sm" data-act="rpOpen">افتح</button>')+'</div>'+(starMe()?'<h3 style="margin:14px 2px 6px">لون الواجهة</h3>'+vStarBar():'');}
-function render(){render0();setTimeout(a11yPass,0);planViews();cnRead();navBar();psKeep();if(S.mode==='adv'){var sn=vSubnav(),a=document.getElementById('app');if(sn&&a&&!a.querySelector('.subnav'))a.insertAdjacentHTML('afterbegin',sn);}if(S.view==='ss')ssSpy();syncUrl();}
+function render(){render0();setTimeout(a11yPass,0);setTimeout(fkBack,0);planViews();cnRead();navBar();psKeep();if(S.mode==='adv'){var sn=vSubnav(),a=document.getElementById('app');if(sn&&a&&!a.querySelector('.subnav'))a.insertAdjacentHTML('afterbegin',sn);}if(S.view==='ss')ssSpy();syncUrl();}
 /** «مجتهد»: the coordinator's star. The person sees a gold interface, and can go back to red on this device. */
 function starOf(x){return x&&x.Star?' <span class="gst" title="مجتهد" role="img" aria-label="مجتهد">'+ico('star')+'</span>':'';}
 function starMe(){if(S.mode==='adv'||!S.boot)return null;if(S.coach)return S.coach.Star?{k:S.coach.CoachID,t:'كوتش مجتهد'}:null;var m=S.mentorId&&S.boot.mentors.filter(function(x){return x.MentorID===S.mentorId})[0];return m&&m.Star?{k:m.MentorID,t:'منتور مجتهد'}:null;}
@@ -1212,7 +1214,7 @@ function vCoachHelp(){if(lsGet('athar_coach_help')==='1'&&!S.coachHelp)return ''
     '<li><b>دوس «زيارة جديدة»</b> وقول اللي شفته: كل مهمة اتعملت ولا لأ، وصاحب المشروع ملتزم بالروتين ولا لأ، والأرقام اللي شفتها.</li>'+
     '<li><b>اكتب ملاحظة قصيرة والخطوة الجاية</b> واحفظ. المنتور بيشوف زيارتك أول ما يفتح جلسته الجاية.</li></ol>'+
     '<div class="sm mut">مفيش نت؟ احفظ عادي — الزيارة بتستنى على الموبايل وبتترفع لوحدها. وتقدر تكتب «تقرير مكتوب» حر من غير مهام.</div></div>';}
-function coachOpen(pid,tab){run(call('coachProject',pid),'فتح المشروع…').then(function(j){S.journey=j;S.view='cproj';S.ctab=tab||'mentor';S.cv=tab==='visit'?cvNew():null;render();window.scrollTo(0,0);});}
+function coachOpen(pid,tab){run(call('coachProject',pid),'فتح المشروع…').then(function(j){S.journey=j;S.view='cproj';S.ctab=tab||'mentor';S.cv=tab==='visit'?(cvDraftGet(pid)||cvNew()):null;render();window.scrollTo(0,0);});}
 function cvNew(){return {date:(S.ch&&S.ch.today)||'',summary:'',nextStep:'',tasks:{},routines:{},numbers:{}};}
 function vCoachProj(){var j=S.journey,p=j.project;
   var h='<div class="shead"><button class="btn ghost" data-act="coachBack">→ رجوع</button><div class="grow"><div class="own">'+esc(p.OwnerName||p.ProjectName)+'</div><div class="meta2">'+[p.ProjectName&&p.ProjectName!==p.OwnerName?p.ProjectName:'',p.BusinessType,p.Location,p.MentorName?'المنتور: '+p.MentorName:''].filter(Boolean).map(esc).join(' · ')+'</div></div>'+
@@ -1270,10 +1272,10 @@ function cvQueueFlush(){var q=cvQueue();if(!q.length||!lsGet('athar_coach')||S.c
     function(e){S.cvFlushing=false;if(errKind(e)!=='net'){var r=cvQueue().filter(function(y){return y.at!==x.at});r.push(Object.assign({},x,{err:String(e&&e.message||e)}));lsSet('athar_cv_q',JSON.stringify(r.filter(function(y){return !y.err}).concat(r.filter(function(y){return y.err}))));}});}
 window.addEventListener('online',function(){setTimeout(cvQueueFlush,1000)});setInterval(cvQueueFlush,60000);
 /* what the coach is typing is kept on the phone until it is saved (a closed page or a dropped call loses nothing) */
-function cvDraftKey(pid){return 'athar_cvd_'+pid}
-function cvDraftKeep(){if(S.cv&&S.journey&&S.journey.project)lsSet(cvDraftKey(S.journey.project.ProjectID),JSON.stringify(S.cv));}
-function cvDraftDrop(pid){lsSet(cvDraftKey(pid),'');}
-function cvDraftGet(pid){try{return JSON.parse(lsGet(cvDraftKey(pid))||'null')}catch(e){return null}}
+function cvDraftKey(pid,rep){return 'athar_cvd_'+pid+(rep?'_r':'')}   // a visit and a written report are kept apart
+function cvDraftKeep(){if(S.cv&&S.journey&&S.journey.project)lsSet(cvDraftKey(S.journey.project.ProjectID,S.cv.report),JSON.stringify(S.cv));}
+function cvDraftDrop(pid,rep){lsSet(cvDraftKey(pid,rep===undefined?S.cv&&S.cv.report:rep),'');}
+function cvDraftGet(pid,rep){try{return JSON.parse(lsGet(cvDraftKey(pid,rep))||'null')}catch(e){return null}}
 function cvRead(t){var v=S.cv;if(!v)return;setTimeout(cvDraftKeep,0);var a=t.getAttribute('data-act'),k=t.getAttribute('data-k'),id=t.getAttribute('data-id');
   if(a==='cvf')v[k]=t.value;else if(a==='cvn'){(v[k][id]=v[k][id]||{}).note=t.value;}else if(a==='cvv'){(v.numbers[id]=v.numbers[id]||{}).value=t.value;}}
 /* ============================================================ ADVANCED: coaches list */
@@ -1441,7 +1443,7 @@ function vRoutinesTab(){var rs=S.journey.routines;if(!rs.length)return '<div cla
 /* ============================================================ session */
 function startSession(){var j=S.journey;var draft=j.sessions.filter(function(s){return s.Status==='مسودة'})[0];
   var p=draft?call('getDraft',draft.SessionID):call('startSession',j.project.ProjectID,S.mentorId||j.project.MentorID,S.boot.today);
-  run(p,'تحضير الجلسة واسترجاع المهام السابقة…').then(function(ctx){S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.step=S.d.step||1;S.view='session';S.dirty=false;S.openCards={};
+  run(p,'تحضير الجلسة واسترجاع المهام السابقة…').then(function(ctx){var kept=ldOpen(ctx);S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.step=S.d.step||1;S.view='session';S.dirty=kept===1;S.saveBad=0;S.openCards={};if(kept)setTimeout(function(){ldTell(kept)},0);
     if(ctx.openAssignments.length)S.openCards['rv_'+ctx.openAssignments[0].AssignmentID]=1;render();window.scrollTo(0,0);});}
 function newDraft(ctx){var prev=ctx.previousSession;var d={step:1,sessionDate:ctx.session.SessionDate,planEnd:addDays(ctx.session.SessionDate,7),reviews:{},routineReviews:{},kpiValues:{},newProjectKPIs:{},
   diagnosis:{AreaID:'',ProblemID:'',ContinuedFocus:false,causes:{}},strategy:{PrimaryStrategyID:'',SupportingStrategyID:'',SupportJustification:''},newTasks:[],newRoutines:[],readiness:'',workloadNote:'',mentorSummary:'',businessResultNote:''};
@@ -1459,19 +1461,87 @@ function upgradeDraft(d,ctx){var nd=newDraft(ctx);if(!d.files)d.files=[];Object.
   return d;}
 
 /** Saves go out one after the other, each with the page as it was when asked; what is typed meanwhile stays marked for the next one. */
-function saveDraft(silent){if(!S.ctx)return;S.d.step=S.step;var sid=S.ctx.session.SessionID,js=JSON.stringify(S.d);S.saveAt=Date.now();
-  var send=function(){return call('saveDraft',sid,js)},wait=S.savingP&&!S.leaving,p=(wait?S.savingP.then(send,send):send()).then(function(r){if(S.savingP===p)S.savingP=null;S.saveBad=0;
+function saveDraft(silent){if(!S.ctx)return;S.d.step=S.step;var sid=S.ctx.session.SessionID,js=JSON.stringify(S.d);S.saveAt=Date.now();ldPut(js);ldSent(sid,js);
+  var send=function(){return call('saveDraft',sid,js)},wait=S.savingP&&!S.leaving,p=(wait?S.savingP.then(send,send):send()).then(function(r){if(S.savingP===p)S.savingP=null;S.saveBad=0;if(!r.alreadySaved)ldOk(sid,js);
     if(S.ctx&&S.d&&S.ctx.session.SessionID===sid){S.dirty=JSON.stringify(S.d)!==js;S.lastSaved=r.savedAt;saveSt(S.dirty?'بيتحفظ…':'اتحفظ تلقائي الساعة '+r.savedAt.slice(11));}if(r.alreadySaved&&S.ctx&&S.ctx.session.SessionID===sid){S.noAuto=S.ctx;S.dirty=true;pageSaved(sid);return;}if(!silent)toast('تم حفظ المسودة');},
-    function(e){if(S.savingP===p)S.savingP=null;S.saveBad=Date.now();saveSt('لسه ماتحفظش — بنحاول تاني، ماتقفلش الصفحة',1);throw e;});
+    function(e){if(S.savingP===p)S.savingP=null;S.saveBad=Date.now();saveSt(ssSaveTxt(),!LD.ok);throw e;});
   S.savingP=p;p.then(function(){},function(){});if(!silent)run(p,'حفظ المسودة…');else saveSt('بيتحفظ…');return p;}
+/* ---------------- what is typed in a session is kept on this device until the server has it ----------------
+   «athar_sd_<session>»: js = the page, base = the server's copy it was written over, sent = what was sent and not answered.
+   The server's copy being one of those means nobody else wrote in between, so the device's text goes back by itself. */
+var LD={sid:'',base:'',sent:[],js:'',ok:true},LD_K='athar_sd_';
+function ldH(t){t=String(t||'');var h=5381;for(var i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return t.length+'_'+h;}
+function ldGet(sid){try{return JSON.parse(localStorage.getItem(LD_K+sid)||'null')}catch(e){return null}}
+function ldSet(sid,x){try{localStorage.setItem(LD_K+sid,JSON.stringify(x));return true}catch(e){return false}}
+function ldDrop(sid){try{localStorage.removeItem(LD_K+sid)}catch(e){}if(LD.sid===sid)LD.js='';}
+function ldPut(js){var sid=S.ctx&&S.ctx.session.SessionID;if(!sid||LD.sid!==sid||LD.ask||js===LD.js)return;LD.ok=ldSet(sid,{js:js,at:Date.now(),base:LD.base,sent:LD.sent});if(LD.ok)LD.js=js;}
+/** Twice a second, and when the page is left: only when something changed. */
+function ldKeep(){if(!(S.view==='ss'||S.view==='session')||!S.ctx||!S.d||!S.dirty)return;ldPut(JSON.stringify(S.d));}
+function ldSent(sid,js){if(!js)return;var h=ldH(js),x;if(LD.sid===sid&&LD.sent.indexOf(h)<0)LD.sent=LD.sent.concat(h).slice(-12);x=ldGet(sid);if(x&&(x.sent||[]).indexOf(h)<0){x.sent=(x.sent||[]).concat(h).slice(-12);ldSet(sid,x);}}
+function ldOk(sid,js){var x=ldGet(sid),h=ldH(js);if(LD.sid===sid){LD.base=h;LD.sent=[];}if(!x)return;if(x.js===js)ldDrop(sid);else{x.base=h;x.sent=[];ldSet(sid,x);}}
+/** Opening a session: 1 = the device's text was put back, {…} = it and the server's copy both moved on, 0 = nothing kept. */
+function ldOpen(ctx){var sid=ctx.session.SessionID,sv=ctx.draft?JSON.stringify(ctx.draft):'',x=ldGet(sid),h=ldH(sv);LD={sid:sid,base:h,sent:[],js:'',ok:true};S.lastSaved='';
+  if(!x||!x.js)return 0;if(x.js===sv){ldDrop(sid);return 0;}var d;try{d=JSON.parse(x.js)}catch(e){ldDrop(sid);return 0;}
+  if(x.base===h||(x.sent||[]).indexOf(h)>=0){ctx.draft=d;LD.js='';return 1;}
+  var diff=ldDiff(ctx.draft||{},d,ctx);if(!diff.length){ldDrop(sid);return 0;}LD.ask=true;return {d:d,diff:diff,at:x.at};}
+var LD_L={mentorSummary:'رأي المنتور',businessResultNote:'التغيير في المشروع',workloadNote:'ملاحظة حجم العمل',ImplementationNote:'ملاحظة على مهمة',ActualResult:'نتيجة مهمة',BarrierNote:'عائق في مهمة',Note:'ملاحظة',TaskName:'اسم مهمة',CustomInstructions:'تفاصيل مهمة',RoutineName:'اسم روتين',text:'خطوة في مهمة',title:'خطوة في مهمة',
+  MonthRevenue:'إيراد الشهر',MonthExpenses:'مصروفات الشهر',AssetsValue:'قيمة الأصول',StockValue:'قيمة المخزون',Workers:'عدد العاملين',SuppliersCount:'عدد الموردين'};
+/** The texts on the device that the server's copy does not have. */
+function ldDiff(a,b,ctx){var out=[],lab={};(ctx.profileAspects||[]).forEach(function(x){lab[x[0]]=x[1]});
+  var go=function(x,y,k){if(y&&typeof y==='object'){Object.keys(y).forEach(function(q){if(k===''&&['step','ssStep','mode','teOpen','sessionDate','planEnd'].indexOf(q)>=0)return;go(x&&typeof x==='object'?x[q]:undefined,y[q],q)});return;}
+    if(typeof y!=='string'||!y.trim()||y===x)return;out.push([lab[k]||LD_L[k]||'',y]);};go(a,b,'');return out;}
+/** The device's text over the server's copy: nothing that only one of them has is lost. */
+function ldMerge(a,b){if(Array.isArray(b))return Array.isArray(a)?(b.length>=a.length?b.map(function(y,i){return i<a.length?ldMerge(a[i],y):y}):a):b;
+  if(b&&typeof b==='object'){var o=Object.assign({},a&&typeof a==='object'?a:{});Object.keys(b).forEach(function(k){o[k]=ldMerge(o[k],b[k])});return o;}
+  return b===''||b===undefined||b===null?(a===undefined?b:a):b;}
+function ldTell(k){if(k===1){ldKeep();toast('رجّعنا اللي كنت كاتبه على الجهاز ده قبل ما النت يقطع',5000);return;}
+  LD.kept=k;var d=new Date(k.at),p=function(n){return (n<10?'0':'')+n};
+  modal('<h3 style="margin-top:0">في كلام على الجهاز ده ماوصلش</h3><p>اتكتب يوم <bdi>'+d.getDate()+'/'+(d.getMonth()+1)+'</bdi> الساعة <bdi>'+p(d.getHours())+':'+p(d.getMinutes())+'</bdi>، والجلسة اتغيّرت بعده من مكان تاني. تحب نضيفه للجلسة؟</p><div style="max-height:40vh;overflow:auto">'+k.diff.slice(0,30).map(function(x){return '<div style="border-top:1px solid var(--line);padding:6px 0">'+(x[0]?'<b class="sm">'+esc(x[0])+'</b><br>':'')+'<span style="white-space:pre-wrap">'+esc(x[1])+'</span></div>'}).join('')+'</div>'+
+    '<div class="row" style="justify-content:flex-end;flex-wrap:wrap;margin-top:10px"><button class="btn sec" data-act="ldNo">لأ، سيب الجلسة زي ما هي</button><button class="btn" data-act="ldYes">ضيفه للجلسة</button></div>');
+  var m=document.querySelector('#overlay .modal');if(m)m.removeAttribute('data-act');}   // an answer is needed: a tap outside does not close it
+function ldAnswer(yes){var k=LD.kept;closeModal();LD.ask=false;LD.kept=null;if(!k||!S.ctx||S.ctx.session.SessionID!==LD.sid)return;
+  if(yes){S.d=upgradeDraft(ldMerge(S.d,k.d),S.ctx);S.dirty=true;ldKeep();keepScroll(render);toast('اتضاف للجلسة');}else ldDrop(LD.sid);}
+setInterval(function(){if(LD.ask&&LD.kept&&!S.busy&&S.ctx&&S.ctx.session.SessionID===LD.sid&&!document.querySelector('#overlay .modal'))ldTell(LD.kept);},1500);   // the question stays until it is answered
+function ssSaveTxt(){return S.saveBad?(LD.ok?'محفوظ على الجهاز ده — هيترفع لوحده أول ما النت يرجع':'لسه ماتحفظش — بنحاول تاني، ماتقفلش الصفحة'):S.lastSaved&&S.ctx&&LD.sid===S.ctx.session.SessionID?'اتحفظ تلقائي الساعة '+S.lastSaved.slice(11):'الحفظ تلقائي';}
+/** Sessions left while the line was down: what was kept of them goes up by itself (never over something newer). */
+function ldFlush(){if(LD.busy||!S.boot||navigator.onLine===false)return;var open=(S.view==='ss'||S.view==='session')&&S.ctx?S.ctx.session.SessionID:'',now=Date.now(),sid='',x=null,K=[];
+  try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf(LD_K)===0)K.push(k.slice(LD_K.length));}}catch(e){return;}
+  K.forEach(function(id){if(x||id===open)return;var y=ldGet(id);if(!y||!y.js||now-y.at>30*864e5){ldDrop(id);return;}if(y.skip||now-y.at<20000)return;sid=id;x=y;});
+  if(!x)return;LD.busy=true;var end=function(more){LD.busy=false;if(more)setTimeout(ldFlush,1500);},isOpen=function(){return (S.view==='ss'||S.view==='session')&&S.ctx&&S.ctx.session.SessionID===sid},
+    own=function(){var p=S.projects.filter(function(q){return sid.indexOf(q.ProjectID+'-S')===0})[0];return p?p.OwnerName||p.ProjectName:sid};
+  call('getDraft',sid).then(function(c){var sv=c.draft?JSON.stringify(c.draft):'',h=ldH(sv),y=ldGet(sid);if(!y||isOpen())return end();
+    if(y.js===sv){ldDrop(sid);return end(1);}var safe=y.base===h||(y.sent||[]).indexOf(h)>=0;
+    if(c.session.Status!=='مسودة'||!safe){var n=0;try{n=ldDiff(c.draft||{},JSON.parse(y.js),c).length}catch(e){}if(!n)ldDrop(sid);else{y.skip=1;ldSet(sid,y);toast('في كلام على الجهاز ده لجلسة '+own()+' ماوصلش. افتح الجلسة علشان تراجعه.',8000);}return end(1);}
+    return call('saveDraft',sid,y.js).then(function(r){if(r.alreadySaved){y.skip=1;ldSet(sid,y);}else{ldOk(sid,y.js);toast('اترفع الكلام اللي كان محفوظ على الجهاز — جلسة '+own(),5000);}end(1);});
+  }).catch(function(e){if(errKind(e)==='msg'){var z=ldGet(sid);if(z){z.skip=1;ldSet(sid,z);}}end();});}
+window.addEventListener('online',function(){S.saveBad=0;setTimeout(ldFlush,2500)});setInterval(ldFlush,45000);setTimeout(ldFlush,6000);
+/* ---------------- text in every other form (comments, replies, notes, a new project…) is kept on the device until it is sent or wiped ---------------- */
+var FK='athar_fk',FKP=null,FK_SEL='textarea:not([data-bind]):not([data-te]):not([data-act="cvf"]):not([data-act="dsF"]),input[data-act="extX"],input[data-act="netX"],input[data-act="netNote"],input[data-act="bf"],input[id^="np_"],input[id^="pe_"],input#tplT,input#rpName',FK_DONE={};
+function fkAll(){if(FKP)return FKP.m;try{return JSON.parse(lsGet(FK)||'{}')||{}}catch(e){return {}}}
+function fkPut(m){lsSet(FK,Object.keys(m).length?JSON.stringify(m):'');}
+function fkFlush(){if(!FKP)return;clearTimeout(FKP.t);var m=FKP.m;FKP=null;fkPut(m);}
+function fkKey(el){var M=el.closest('.modal'),g=location.pathname;if(M){var h=M.querySelector('h3');g+='|'+(h?h.textContent.trim():'')+'|'+[].map.call(M.querySelectorAll('button.btn[data-v]'),function(b){return b.getAttribute('data-v')}).join(',').slice(0,120);}
+  if(/^pc[EF]$/.test(el.id))g=location.pathname+'|'+PL.box;
+  return g+'§'+(el.id||[el.getAttribute('data-act'),el.getAttribute('data-k')||'',el.getAttribute('data-id')||''].join('|'));}
+document.addEventListener('input',function(e){var el=e.target;if(window._fk||!el.matches||!el.matches(FK_SEL))return;var k=fkKey(el),m=fkAll(),o=m[k],v=el.value,b=el.defaultValue;
+  if(o&&o.v===b)b=o.b;   // redrawn while typing: what was there before the typing is still the starting text
+  if(v===b)delete m[k];else m[k]={v:v,b:b,at:Date.now()};if(FKP)clearTimeout(FKP.t);FKP={m:m,t:setTimeout(fkFlush,300)};var n=el.nextElementSibling;if(n&&n.classList.contains('fkn'))n.remove();});
+/** After each drawing: a field whose text was typed before and never sent gets it back. */
+function fkBack(){var m=fkAll(),ks=Object.keys(m),old=0;if(!ks.length)return;ks.forEach(function(k){if(Date.now()-m[k].at>3*864e5){delete m[k];old=1;}});if(old)fkPut(m);
+  document.querySelectorAll(FK_SEL).forEach(function(el){var k=fkKey(el),o=m[k];if(!o||el===document.activeElement||el.value!==o.b||el.defaultValue!==o.b)return;el.value=o.v;
+    if(el.getAttribute('data-act')&&!FK_DONE[k]&&el.getAttribute('data-act')!=='netNote'){FK_DONE[k]=1;window._fk=true;try{el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))}finally{window._fk=false}}
+    if(!(el.nextElementSibling&&el.nextElementSibling.classList.contains('fkn'))&&el.tagName==='TEXTAREA')el.insertAdjacentHTML('afterend','<div class="sm mut fkn">رجّعنا اللي كنت كتبته هنا ولسه ماتبعتش. <a href="#" data-act="fkWipe">امسحه</a></div>');});}
+/** A save that went through: a session's copy, or the forms whose text was in what was sent, leave the device. */
+function keptSent(fn,args){if(/^(finalize|discardDraft|undoEdit|deleteSession|dropReopened)$/.test(fn)){ldDrop(args[0]);}if(fn==='saveDraft'||fn==='sessionPing')return;var m=fkAll(),ks=Object.keys(m);if(!ks.length)return;
+  var t=JSON.stringify(args),g={};ks.forEach(function(k){var v=m[k].v.trim();if(v.length>1&&t.indexOf(JSON.stringify(v).slice(1,-1))>=0)g[k.split('§')[0]]=1;});var n=0;ks.forEach(function(k){if(g[k.split('§')[0]]){delete m[k];n++;}});if(n){if(FKP){clearTimeout(FKP.t);FKP=null;}fkPut(m);}}
 function saveSt(t,bad){var el=document.getElementById('saveState');if(el){el.textContent=t;el.style.color=bad?'var(--bad)':'';}}
 document.addEventListener('input',function(){S.typedAt=Date.now()},true);
 /* autosave: two seconds after the last key or tap, and at least every eight seconds while typing goes on */
 function autoSave(){if(!(S.view==='session'||S.view==='ss')||!S.dirty||!S.ctx||S.savingP||S.busy||S.noAuto===S.ctx)return;var n=Date.now();if(S.saveBad&&n-S.saveBad<8000)return;
   if(n-(S.saveAt||0)<2000)return;if(n-(S.typedAt||0)>2000||n-(S.saveAt||0)>8000)saveDraft(true);}
-setInterval(autoSave,1000);
+setInterval(autoSave,1000);setInterval(ldKeep,500);
 /* leaving the page, locking the phone or moving to another app: what is left goes out at once */
-function saveLeaving(){if((S.view==='session'||S.view==='ss')&&S.dirty&&S.ctx){S.leaving=true;try{saveDraft(true)}finally{S.leaving=false}}}
+function saveLeaving(){ldKeep();fkFlush();if((S.view==='session'||S.view==='ss')&&S.dirty&&S.ctx){S.leaving=true;try{saveDraft(true)}finally{S.leaving=false}}}
 document.addEventListener('visibilitychange',function(){if(document.hidden)saveLeaving()});window.addEventListener('pagehide',saveLeaving);
 /* New version published while the page is open → a banner; the draft is saved before reloading. */
 function checkUpdate(){if(!window.ATHAR_BUILD||S.updateShown)return;fetch(ROOT+'version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(v){
@@ -1484,7 +1554,7 @@ function libCheck(){var v=lsGet('athar_libv');if(!window.ATHAR_API||!v||!S.boot)
 setInterval(libCheck,900000);document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-(S.libChecked||0)>300000){S.libChecked=Date.now();libCheck();}});document.addEventListener('visibilitychange',function(){if(!document.hidden)checkUpdate()});setTimeout(checkUpdate,15000);
 function appReload(){var go=function(){location.reload()};if((S.view==='session'||S.view==='ss')&&S.ctx&&S.dirty){var p=saveDraft(true);(p&&p.then?p.then(go,go):go());}else go();}
 function vFoot(){return '<div class="foot"><button class="btn sec" data-act="prevStep" '+(S.step===1?'disabled':'')+'>السابق</button><button class="btn" data-act="nextStep" '+(S.step===10?'disabled':'')+'>التالي ←</button>'+
-  '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'حُفظت المسودة '+esc(S.lastSaved.slice(11)):'الحفظ تلقائي')+'</span><button class="btn sm sec" data-act="saveDraft">حفظ المسودة</button><button class="btn sm ghost" data-act="exitSession">خروج</button></div>';}
+  '<span class="grow sm mut" id="saveState">'+esc(ssSaveTxt())+'</span><button class="btn sm sec" data-act="saveDraft">حفظ المسودة</button><button class="btn sm ghost" data-act="exitSession">خروج</button></div>';}
 function reviewProgress(){var c=S.ctx,d=S.d;var n=c.openAssignments.filter(function(a){var r=d.reviews[a.AssignmentID];return r.Status&&r.Decision}).length;
   var rn=c.routines.filter(function(r){var rr=d.routineReviews[r.RAID];return rr.Decision&&Object.keys(rr.occ).every(function(k){return rr.occ[k]})}).length;return {done:n,total:c.openAssignments.length,rdone:rn,rtotal:c.routines.length};}
 function stepAllowed(n){if(n<=2)return true;var p=reviewProgress();return p.done===p.total&&p.rdone===p.rtotal;}
@@ -1643,23 +1713,24 @@ function mteLoad(mid){if(!mid)return;S.mteMid=mid;try{S.mte=JSON.parse(lsGet('at
   call('mentorTaskEdits',mid).then(function(m){if(S.mteMid!==mid)return;S.mte=m||{};lsSet('athar_mte_'+mid,JSON.stringify(S.mte));if(S.view==='ss')softRender();},function(){});}
 function mteApply(t){var me=mte(t.TaskID);if(me){t.EditedName=me.name||'';t.EditedSteps=me.steps&&me.steps.length?JSON.parse(JSON.stringify(me.steps)):undefined;}return t;}
 function ntSteps(t){if(t.EditedSteps&&t.EditedSteps.length)return t.EditedSteps;return (S.L.steps[t.TaskID]||[]).map(function(x){return {title:x.StepTitle,text:x.Instruction}});}
-function teOpen(i){var t=S.d.newTasks[i],a=S.L.action[t.TaskID]||{};S.te={i:i,name:t.EditedName||a.TaskName||'',steps:JSON.parse(JSON.stringify(ntSteps(t))),keep:true};teRender();}
+function teOpen(i){var t=S.d.newTasks[i],a=S.L.action[t.TaskID]||{};S.te={i:i,name:t.EditedName||a.TaskName||'',steps:JSON.parse(JSON.stringify(ntSteps(t))),keep:true};var o=S.d.teOpen;if(o&&o.tid===t.TaskID&&o.i===i){S.te.name=o.name;S.te.steps=JSON.parse(JSON.stringify(o.steps));S.te.keep=o.keep;toast('رجّعنا التعديل اللي كنت كاتبه',3000);}teRender();}
 function teSync(){var X=S.te;if(!X)return;var n=document.getElementById('teName');if(n)X.name=n.value;
-  document.querySelectorAll('[data-te]').forEach(function(el){var k=el.getAttribute('data-te'),j=+el.getAttribute('data-j');if(X.steps[j])X.steps[j][k]=el.value;});var kp=document.getElementById('teKeep');if(kp)X.keep=kp.checked;}
+  document.querySelectorAll('[data-te]').forEach(function(el){var k=el.getAttribute('data-te'),j=+el.getAttribute('data-j');if(X.steps[j])X.steps[j][k]=el.value;});var kp=document.getElementById('teKeep');if(kp)X.keep=kp.checked;var t=S.d&&S.d.newTasks[X.i];if(n&&t){S.d.teOpen={tid:t.TaskID,i:X.i,name:X.name,steps:JSON.parse(JSON.stringify(X.steps)),keep:X.keep};S.dirty=true;}}
+document.addEventListener('input',function(e){if(S.te&&S.d&&(e.target.id==='teName'||e.target.getAttribute('data-te')))teSync();});
 function teRender(){var X=S.te,t=S.d.newTasks[X.i],a=S.L.action[t.TaskID]||{};
   modal('<h3 style="margin-top:0">'+ico('edit')+' تعديل المهمة</h3><div class="sm mut" style="margin-bottom:8px">التعديل ده بيظهر ليك إنت بس؛ باقي المنتورز بيشوفوا المهمة زي ما هي في المكتبة.'+(X.name!==a.TaskName?'<br>الاسم في المكتبة: '+esc(a.TaskName):'')+'</div>'+
     '<label class="f">اسم المهمة</label><input id="teName" type="text" value="'+esc(X.name)+'">'+
     '<label class="f" style="margin-top:10px">الخطوات ('+X.steps.length+')</label>'+X.steps.map(function(x,j){return '<div class="card flat" style="padding:6px 8px;margin:6px 0"><div class="row"><b class="sm">'+(j+1)+'.</b><input type="text" class="grow" data-te="title" data-j="'+j+'" value="'+esc(x.title||'')+'" placeholder="عنوان الخطوة (اختياري)">'+(j?'<button class="btn sm sec" data-act="teUp" data-i="'+j+'" title="لأعلى">↑</button>':'')+'<button class="btn sm danger" data-act="teDel" data-i="'+j+'" title="حذف الخطوة">'+ico('x')+'</button></div><textarea data-te="text" data-j="'+j+'" rows="2" placeholder="المطلوب في الخطوة">'+esc(x.text||'')+'</textarea></div>'}).join('')+
     '<button class="btn sm sec" data-act="teAdd">+ خطوة</button>'+
     '<label class="sm" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="teKeep"'+(X.keep?' checked':'')+'> احفظها نسخة ليّ — تظهر كده كل مرة أختار المهمة دي</label>'+
-    '<div class="row" style="justify-content:space-between;margin-top:10px"><button class="btn sm sec" data-act="teReset">رجوع لنسخة المكتبة</button><span><button class="btn sec" data-act="closeModal">إلغاء</button> <button class="btn" data-act="teSave">حفظ التعديل</button></span></div>');}
+    '<div class="row" style="justify-content:space-between;margin-top:10px"><button class="btn sm sec" data-act="teReset">رجوع لنسخة المكتبة</button><span><button class="btn sec" data-act="teX">إلغاء</button> <button class="btn" data-act="teSave">حفظ التعديل</button></span></div>');}
 function teSave(reset){teSync();var X=S.te,t=S.d.newTasks[X.i],a=S.L.action[t.TaskID]||{},mid=S.ctx&&S.ctx.session.MentorID;
   var steps=X.steps.filter(function(x){return String(x.title||'').trim()||String(x.text||'').trim()});
   if(!reset&&!String(X.name||'').trim()){toast('اكتب اسم المهمة');return;}
   if(!reset&&!steps.length){toast('خلي خطوة واحدة على الأقل');return;}
   var libSteps=(S.L.steps[t.TaskID]||[]).map(function(x){return {title:x.StepTitle,text:x.Instruction}}),same=!reset&&X.name.trim()===a.TaskName&&JSON.stringify(steps)===JSON.stringify(libSteps);
   if(reset||same){delete t.EditedName;delete t.EditedSteps;}else{t.EditedName=X.name.trim()===a.TaskName?'':X.name.trim();t.EditedSteps=steps;}
-  S.dirty=true;closeModal();keepScroll(render);
+  delete S.d.teOpen;S.te=null;S.dirty=true;closeModal();keepScroll(render);
   if(mid&&(reset||same||X.keep)){S.mte=S.mte||{};if(reset||same)delete S.mte[t.TaskID];else S.mte[t.TaskID]={name:t.EditedName||a.TaskName,steps:steps};lsSet('athar_mte_'+mid,JSON.stringify(S.mte));
     call('saveMentorTaskEdit',{mentorId:mid,taskId:t.TaskID,name:t.EditedName||a.TaskName,steps:steps,reset:reset||same}).then(function(m){S.mte=m||S.mte;lsSet('athar_mte_'+mid,JSON.stringify(S.mte));toast(reset||same?'رجعت لنسخة المكتبة':'اتحفظت نسختك من المهمة',3000);},function(er){toast('التعديل اتطبق على الجلسة، بس ماتحفظش كنسخة ليك: '+(er&&er.message||er),5000);});}
   else toast('اتعدلت المهمة في الجلسة دي بس');}
@@ -1813,7 +1884,7 @@ function vOpenDrafts(){var L=myProjects().filter(function(p){return p.DraftSessi
 function odDiscard(sid){var p=S.projects.filter(function(x){return x.DraftSessionID===sid})[0]||{};
   modal('<h3 style="margin-top:0">إلغاء الجلسة المفتوحة؟</h3><p>هتتمسح الجلسة المفتوحة لـ <b>'+esc(p.OwnerName||'')+'</b> وكل اللي اتكتب فيها. الجلسات المحفوظة قبلها مش هتتأثر.</p><div class="row" style="justify-content:flex-end"><button class="btn sec" data-act="closeModal">رجوع</button><button class="btn" style="background:var(--bad);border-color:var(--bad)" data-act="odDiscardDo" data-v="'+esc(sid)+'">امسحها</button></div>');}
 function ssStart(pid,draftId){var p=draftId?call('getDraft',draftId):call('startSession',pid,S.mentorId,S.boot.today);
-  run(p,'تحضير الجلسة…').then(function(ctx){if(ctx.session.Status==='محفوظة'){ssSaved(ctx);return;}S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.d.mode='simple';S.view='ss';S.dirty=false;S.openCards={};S.ssErr=null;uxTrack('ss','open');mteLoad(ctx.session.MentorID);render();window.scrollTo(0,0);setTimeout(pingSession,1500);});}
+  run(p,'تحضير الجلسة…').then(function(ctx){if(ctx.session.Status==='محفوظة'){ssSaved(ctx);return;}var kept=ldOpen(ctx);S.ctx=ctx;S.d=upgradeDraft(ctx.draft||newDraft(ctx),ctx);S.d.mode='simple';S.view='ss';S.dirty=kept===1;S.saveBad=0;if(kept)setTimeout(function(){ldTell(kept)},0);S.openCards={};S.ssErr=null;uxTrack('ss','open');mteLoad(ctx.session.MentorID);render();window.scrollTo(0,0);setTimeout(pingSession,1500);});}
 /** An old list on the screen can still offer «كمّل» for a session that was saved meanwhile: it is not opened as if it were open. */
 function ssSaved(ctx){var s=ctx.session;modal('<h3 style="margin-top:0">الجلسة دي اتحفظت خلاص</h3><p>جلسة '+esc(s.SessionNo)+' لـ <b>'+esc(ctx.project.OwnerName||ctx.project.ProjectName)+'</b> محفوظة. لو محتاج تغيّر فيها حاجة دوس «تعديل الجلسة».</p><div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="btn sec" data-act="closeModal">رجوع</button><button class="btn sec" data-act="ssSavedSheet" data-v="'+esc(s.SessionID)+'">ورقة الجلسة</button><button class="btn" data-act="ssSavedEdit" data-v="'+esc(s.SessionID)+'">تعديل الجلسة</button></div>');fetchProjects().then(softRender,function(){});}
 /** Reopens a saved session (the project's latest) as a draft, then opens it like any draft; saving it again replaces the old save. */
@@ -2130,10 +2201,10 @@ function vSS(){var c=S.ctx,d=S.d,p=c.project,L=S.L,n=0,h='';var P0=ssSections();
   return h+'<div style="height:70px"></div>';}
 function vSSBar(){var e=ssChecks();
   if(ssStepMode()&&ssCurStep()!=='s5'){var i=SS_GROUPS.map(function(g){return g.k}).indexOf(ssCurStep()),nx=SS_GROUPS[i+1];
-    return '<div class="savebar">'+(i>0?'<button class="btn sec" data-act="ssGo" data-v="'+SS_GROUPS[i-1].k+'">→ السابق</button>':'')+'<button class="btn big" data-act="ssGo" data-v="'+nx.k+'">التالي: '+esc(nx.t)+' ←</button><span class="grow sm mut" id="saveState">'+(S.lastSaved?'اتحفظت المسودة الساعة '+esc(S.lastSaved.slice(11)):'الحفظ تلقائي')+'</span>'+ssDropBtn()+'</div>';}
+    return '<div class="savebar">'+(i>0?'<button class="btn sec" data-act="ssGo" data-v="'+SS_GROUPS[i-1].k+'">→ السابق</button>':'')+'<button class="btn big" data-act="ssGo" data-v="'+nx.k+'">التالي: '+esc(nx.t)+' ←</button><span class="grow sm mut" id="saveState">'+esc(ssSaveTxt())+'</span>'+ssDropBtn()+'</div>';}
   return '<div class="savebar">'+(e.length?'<span class="sbinfo todo" data-act="jumpErr" data-v="'+esc(e[0].a||'')+'">فاضل '+e.length+(e.length===1?' حاجة':' حاجات')+' قبل الحفظ — دوس هنا</span>':'<span class="sbinfo done">'+ico('check')+' الجلسة جاهزة للحفظ</span>')+
     '<button class="btn big" data-act="ssFinalize" data-v="0">'+ico('save')+' حفظ الجلسة</button><button class="btn sec" data-act="ssFinalize" data-v="1">'+ico('printer')+' حفظ + طلب طباعة</button><button class="btn ghost" data-act="saveDraft">حفظ مسودة</button>'+
-    '<span class="grow sm mut" id="saveState">'+(S.lastSaved?'اتحفظت المسودة الساعة '+esc(S.lastSaved.slice(11)):'الحفظ تلقائي')+'</span>'+ssDropBtn()+'</div>';}
+    '<span class="grow sm mut" id="saveState">'+esc(ssSaveTxt())+'</span>'+ssDropBtn()+'</div>';}
 /* ---------------- the six basic numbers: the survey's figure beside what the mentor finds today (required every session) ---------------- */
 var NB=[['MonthRevenue','الإيرادات','جنيه في الشهر'],['MonthExpenses','المصروفات','جنيه في الشهر'],['MonthProfit','صافي الربح','بيتحسب لوحده'],
   ['AssetsValue','قيمة الأصول','جنيه'],['StockValue','قيمة البضاعة','جنيه بالتكلفة'],['Workers','عدد العاملين','فرد'],['SuppliersCount','عدد الموردين','مورّد']];
@@ -2485,6 +2556,7 @@ document.addEventListener('input',function(e){var b=e.target.getAttribute('data-
   if(/BeforeValue|AfterValue|kpiValues/.test(b)){clearTimeout(window._rr);window._rr=setTimeout(function(){var ae=document.activeElement,fb=ae&&ae.getAttribute&&ae.getAttribute('data-bind'),ss=fb?ae.selectionStart:null;
     window._noChk=true;try{keepScroll(render)}finally{window._noChk=false}if(fb){var x=document.querySelector('[data-bind="'+fb+'"]');if(x){x.focus({preventScroll:true});try{x.setSelectionRange(ss,ss)}catch(er){}}}},700);}}
   var a=e.target.getAttribute('data-act');if(a==='netQ'&&S.netUI){S.netUI[e.target.getAttribute('data-k')]=e.target.value;clearTimeout(window._sq);window._sq=setTimeout(function(){keepScroll(render);var x=document.getElementById('netQ');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250);}if(a==='tplQ'){TPL.q=e.target.value;clearTimeout(window._sq);window._sq=setTimeout(function(){keepScroll(render);var x=document.getElementById('tplQ');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250);}if(a==='pmQ'&&S.pm){S.pm.q=e.target.value;clearTimeout(window._sq);window._sq=setTimeout(function(){keepScroll(render);var x=document.getElementById('pmQ');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250);}if(a==='searchProjects'){S.q=e.target.value;clearTimeout(window._sq);window._sq=setTimeout(function(){keepScroll(render);var x=document.getElementById('pq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250);}
+  if((a==='cvf'||a==='cvn'||a==='cvv')&&S.cv)cvRead(e.target);
   if(a==='cnT'){CN.t[e.target.getAttribute('data-k')]=e.target.value;return;}
   if(a==='plNoteT'){PL.note[e.target.getAttribute('data-k')]=e.target.value;return;}
   if(a==='planQ'){PL.q=e.target.value;clearTimeout(window._sq);window._sq=setTimeout(function(){keepScroll(render);var x=document.getElementById('planQ');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250);return;}
@@ -2567,7 +2639,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   baseImport:baseImportBox,baseSheet:baseFromSheet,baseTpl:baseTpl,baseDo:baseDo,
   coachLoginBox:coachLoginBox,coachLogin:coachLogin,coachLogout:function(){if(confirm('خروج من حساب الكوتش؟'))coachLogout()},coachOpen:function(){coachOpen(v,el.getAttribute('data-t'))},
   coachBack:function(){S.cv=null;loadCoach()},coachTab:function(){S.ctab=v;render()},coachM:function(){S.cm=v;render()},
-  cvStart:function(){var d=S.journey&&cvDraftGet(S.journey.project.ProjectID);S.cv=d&&!d.report?d:cvNew();if(d&&!d.report)toast('رجّعنالك اللي كنت كتبته قبل كده',3000);uxTrack('cv','open');render()},cvFlush:function(){cvQueueFlush()},cvQClear:function(){lsSet('athar_cv_q',JSON.stringify(cvQueue().filter(function(x){return !x.err})));render()},coachHelpOff:function(){lsSet('athar_coach_help','1');S.coachHelp=false;render()},coachHelpOn:function(){S.coachHelp=true;render();window.scrollTo(0,0)},cvReport:function(){S.cv=cvNew();S.cv.report=true;S.cv.title='';render()},cvCancel:function(){if(confirm('إلغاء الزيارة؟ اللي كتبته مش هيتحفظ.')){S.cv=null;render()}},cvSave:cvSave,
+  cvStart:function(){var d=S.journey&&cvDraftGet(S.journey.project.ProjectID);S.cv=d&&!d.report?d:cvNew();if(d&&!d.report)toast('رجّعنالك اللي كنت كتبته قبل كده',3000);uxTrack('cv','open');render()},cvFlush:function(){cvQueueFlush()},cvQClear:function(){lsSet('athar_cv_q',JSON.stringify(cvQueue().filter(function(x){return !x.err})));render()},coachHelpOff:function(){lsSet('athar_coach_help','1');S.coachHelp=false;render()},coachHelpOn:function(){S.coachHelp=true;render();window.scrollTo(0,0)},cvReport:function(){var d=S.journey&&cvDraftGet(S.journey.project.ProjectID,1);if(d)toast('رجّعنالك اللي كنت كتبته قبل كده',3000);S.cv=d||cvNew();S.cv.report=true;S.cv.title=S.cv.title||'';render()},cvCancel:function(){if(confirm('إلغاء الزيارة؟ اللي كتبته مش هيتحفظ.')){if(S.journey)cvDraftDrop(S.journey.project.ProjectID);S.cv=null;render()}},cvSave:cvSave,
   cvChip:function(){document.querySelectorAll('[data-act="cvf"],[data-act="cvn"],[data-act="cvv"]').forEach(cvRead);var k=el.getAttribute('data-k'),id=el.getAttribute('data-id'),o=(S.cv[k][id]=S.cv[k][id]||{});o.status=o.status===v?'':v;cvDraftKeep();keepScroll(render)},
   mdStar:function(){var m=mdBy(v),on=!m.Star;run(call('setMentorStar',{mentorId:v,on:on}),'حفظ…').then(function(r){mdSet(r);toast(on?'اتحطت النجمة، وواجهته بقت دهبي':'اتشالت النجمة');})},
   coStar:function(){var c=(S.coaches||[]).filter(function(x){return x.CoachID===v})[0],on=!c.Star;run(call('setCoachStar',{coachId:v,on:on}),'حفظ…').then(function(L){S.coaches=L;coachesRender();toast(on?'اتحطت النجمة، وواجهته بقت دهبي':'اتشالت النجمة');})},
@@ -2587,6 +2659,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   coAdd:function(){coSetP([v],S.coProj.cid,'add','إضافة المشروع…')},
   projCoach:projCoachBox,pcSave:function(){var p=S.journey.project,cid=(document.getElementById('pcSel')||{}).value;run(call('setProjectCoaches',{projectIds:[p.ProjectID],coachId:cid,mode:'set'}),'حفظ…').then(function(L){closeModal();p.CoachIDs=cid;p.CoachNames=cid?(L.filter(function(c){return c.CoachID===cid})[0]||{}).CoachName:'';toast('اتحفظ');render();})},
   ssAsMe:function(){closeModal();ssStart(v,el.getAttribute('data-d')||'')},ssAsOwner:function(){var m=el.getAttribute('data-m');S.mentorId=m;lsSet('athar_mentor',m);document.getElementById('mentorSel').value=m;closeModal();ssStart(v,el.getAttribute('data-d')||'')},
+  ldYes:function(){ldAnswer(1)},ldNo:function(){ldAnswer(0)},fkWipe:function(){var n=el.closest('.fkn'),t=n&&n.previousElementSibling;if(!t)return;var m=fkAll(),k=fkKey(t),o=m[k];if(o){t.value=o.b;delete m[k];if(FKP){clearTimeout(FKP.t);FKP=null;}fkPut(m);}window._fk=true;try{t.dispatchEvent(new Event('input',{bubbles:true}));if(t.getAttribute('data-act'))t.dispatchEvent(new Event('change',{bubbles:true}))}finally{window._fk=false}if(n.isConnected)n.remove();t.focus();},
   undoEdit:function(){undoEdit(v,el.getAttribute('data-o')||'')},undoEditDo:function(){undoEditDo(v)},
   odDiscard:function(){odDiscard(v)},odDiscardDo:function(){run(call('discardDraft',v),'إلغاء الجلسة…').then(function(){closeModal();toast('اتلغت الجلسة المفتوحة');refreshHome();})},
   rpTpl:function(){var t=document.getElementById('rpR_'+v),x=RP_TPL[+el.getAttribute('data-i')];if(t&&x){t.value=x[1];RP.draft[v]=x[1];t.focus();}},
@@ -2669,7 +2742,7 @@ document.addEventListener('click',function(e){var el=e.target.closest('[data-act
   prAgain:function(){run(call('sessionSheetHtml',v),'تجهيز الورقة…').then(printNow)},
   prPerm:function(){try{Notification.requestPermission().then(function(){render()})}catch(e){}},
   dashDet:function(){dashDet(v)},ddF:function(){S.dd.f=v;vDashDet()},
-  teOpen:function(){teOpen(+el.getAttribute('data-i'))},teAdd:function(){teSync();S.te.steps.push({title:'',text:''});teRender();setTimeout(function(){var x=document.querySelectorAll('[data-te="title"]');if(x.length)x[x.length-1].focus()},30)},
+  teX:function(){if(S.d){delete S.d.teOpen;S.dirty=true;}S.te=null;closeModal();},teOpen:function(){teOpen(+el.getAttribute('data-i'))},teAdd:function(){teSync();S.te.steps.push({title:'',text:''});teRender();setTimeout(function(){var x=document.querySelectorAll('[data-te="title"]');if(x.length)x[x.length-1].focus()},30)},
   teDel:function(){teSync();S.te.steps.splice(+el.getAttribute('data-i'),1);teRender()},teUp:function(){teSync();var i=+el.getAttribute('data-i');if(i>0){var x=S.te.steps.splice(i,1)[0];S.te.steps.splice(i-1,0,x);teRender()}},
   teSave:function(){teSave(false)},teReset:function(){teSave(true)},
   dayTab:function(){S.dayTab=v;keepScroll(render)},dayEdit:function(){dayEdit(v)},daySet:function(){daySet([el.getAttribute('data-p')],v)},
